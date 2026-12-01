@@ -13,6 +13,16 @@ moving to this version.
   **Action**: update the harness; launch reviewers with an explicit `model`; PRs must carry the `Author model:` line
   (already in the PR template); to opt out, drop `"models"` from `merge_gate.body_lines` in `.harness/config.json`.
 
+- **Fix: `harness-sync.yml` template lost updates with conflicts or a failed PR creation** (#160): the "Sync" step ran
+  as `bash -e`, so the documented conflict status 3 of `harness-sync.sh` ended the step before it was read and no
+  draft PR (nor its conflict report) appeared; and a run that pushed the branch but failed on `gh pr create` left the
+  branch with no PR forever. Now errexit is off around the pipeline only (status 0 and 3 go on; 2, a clone failure
+  and a `tee` failure fail the step), and the PR step looks for a PR from the branch in any state: open, closed or
+  merged = no-op; branch without PR = the PR is created without a new push. Tested with stubs
+  (`scripts/tests/test_harness_sync_workflow.py`). **Action**: the template is a seed, never rewritten by the sync:
+  copy the new `Sync` and `Open the draft PR` steps of `templates/.github/workflows/harness-sync.yml` into your
+  `.github/workflows/harness-sync.yml`.
+
 ## 0.5.0 — 2026-11-28
 
 Carries the fix of `pr-hygiene.yml`, which failed on every run since its pin moved to `actions/github-script` v9
