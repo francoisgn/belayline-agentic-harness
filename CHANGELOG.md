@@ -5,6 +5,15 @@ moving to this version.
 
 ## Unreleased
 
+- **Zero-tests guard** (#126): a filtered test run whose filter matches nothing (`swift test --filter`, `cargo test`
+  with a wrong name, a Swift Testing name without its `()`) exited 0 with no test run. New vendored
+  `.harness/scripts/tests-ran.py <xcodebuild|swift|pytest|cargo> -- <test command>` runs the command and fails
+  (exit 1) when its runner's counter says zero tests ran; another runner, or an output without a counter, is
+  "could not check" (exit 2). The skeleton's example and CI-BASELINE §3 use it; LESSONS L72 moves to the Archive
+  (enforced), L01's last clause points at it. **Action**: in `scripts/local-check.sh` and the workflow step it
+  replays, prefix each test command with `python3 .harness/scripts/tests-ran.py <runner> --` (same line in both);
+  to opt out, leave the command as it is.
+
 - **Fix: a missing `REPO_ADMIN_TOKEN` left the settings job green** (#165): `repo-settings.yml` (and the harness's own
   `settings.yml`) warned and exited 0, so a description, topics and ruleset could stay unapplied unnoticed, the Monday
   drift check included. Now the job fails when `.github/repo-settings.json` exists and the token is missing; new

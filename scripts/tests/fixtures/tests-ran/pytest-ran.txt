@@ -1,0 +1,9 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.1.1, pluggy-1.6.0
+rootdir: /work/py
+plugins: anyio-4.15.1
+collected 2 items / 1 deselected / 1 selected
+
+test_a.py .                                                              [100%]
+
+======================= 1 passed, 1 deselected in 0.01s ========================
