@@ -179,13 +179,99 @@ class GuardTests(unittest.TestCase):
         self.assertAllowed("git push --dry-run --force origin main 'unterminated")
         self.assertBlocked("git push 'unterminated", cwd=self.on_protected)
 
+    # --- Reviewer subagents (L83) and detached HEAD ----------------------------------------------------------------
+    REVIEWERS = ("adversarial-reviewer", "harness:adversarial-reviewer", "compliance-reviewer", "compliance-gdpr",
+                 "security-reviewer", "Code-Reviewer")
+    BRANCH_MOVING = ("git checkout fix/x", "git checkout -b y", "git checkout -- README", "git switch -c y",
+                     "git switch --detach HEAD", "git reset --hard HEAD~1", "git reset", "git stash", "git stash push",
+                     "git stash pop", "git -C . checkout .", "cd . && git stash", "bash -c 'git reset --hard'",
+                     "git status && git switch develop", "git -c core.x=y reset --soft HEAD")
+
+    @classmethod
+    def review_worktree(cls):
+        """A linked worktree of `on_feature`, on a detached HEAD: a reviewer's throwaway checkout."""
+        path = cls.tmp / "review-wt"
+        if not path.exists():
+            git(cls.on_feature, "worktree", "add", "-q", "--detach", str(path), "HEAD")
+        return path
+
+    def agent_reason(self, command, agent, cwd=None, project=None):
+        cwd = str(cwd or self.on_feature)
+        return guard.reason_for(command, PROTECTED, cwd, agent=agent, project_dir=str(project or self.on_feature))
+
+    def test_reviewer_cannot_move_the_authors_checkout(self):
+        for agent in self.REVIEWERS:
+            for command in self.BRANCH_MOVING:
+                with self.subTest(agent=agent, command=command):
+                    reason = self.agent_reason(command, agent)
+                    self.assertIsNotNone(reason, f"should have been refused for {agent}: {command!r}")
+                    self.assertIn("git worktree add", reason)
+
+    def test_other_agents_and_main_thread_may_move_the_checkout(self):
+        for agent in (None, "", "general-purpose", "Explore", "doc-steward", 42, ["adversarial-reviewer"]):
+            for command in self.BRANCH_MOVING:
+                with self.subTest(agent=agent, command=command):
+                    self.assertIsNone(self.agent_reason(command, agent))
+
+    def test_reviewer_read_only_and_worktree_commands_pass(self):
+        worktree = self.review_worktree()
+        for command in ("git stash list", "git stash show -p", "git status -sb", "git log --oneline -3",
+                        "git diff HEAD~1", f"git worktree add --detach {self.tmp}/other HEAD --no-checkout",
+                        "git worktree list", "git fetch origin", "echo git reset --hard",
+                        f"git -C {worktree} checkout HEAD -- .", f"cd {worktree} && git reset --hard HEAD",
+                        f"git -C {worktree} switch --detach HEAD", f"git -C {worktree} stash"):
+            with self.subTest(command=command):
+                self.assertIsNone(self.agent_reason(command, "adversarial-reviewer"))
+
+    def test_reviewer_outside_any_repository_is_not_refused(self):
+        self.assertIsNone(self.agent_reason("git checkout x", "adversarial-reviewer", cwd=self.tmp, project=self.tmp))
+
+    def test_commit_on_detached_head_is_blocked(self):
+        worktree = self.review_worktree()
+        for command, cwd in (("git commit -m x", worktree), (f"git -C {worktree} commit -m x", self.on_feature),
+                             (f"cd {worktree} && git commit --allow-empty -m x", self.on_feature),
+                             ("git checkout --detach && git commit -m x", self.on_feature),
+                             ("git switch --detach HEAD; git commit -am x", self.on_feature)):
+            with self.subTest(command=command):
+                reason = self.reason(command, cwd)
+                self.assertIsNotNone(reason, f"should have been refused: {command!r}")
+                self.assertIn("detached HEAD", reason)
+
+    def test_commit_on_a_branch_passes(self):
+        worktree = self.review_worktree()
+        for command, cwd in (("git commit -m x", self.on_feature), ("git commit -m x", self.on_protected),
+                             ("git switch -c fix/y && git commit -m x", worktree),
+                             ("git checkout -b fix/y && git commit -m x", worktree),
+                             ("git commit -m x", self.tmp)):
+            with self.subTest(command=command, cwd=cwd):
+                self.assertAllowed(command, cwd)
+
+    def test_commit_during_a_rebase_passes(self):
+        repo = self.tmp / "rebasing"
+        repo.mkdir(exist_ok=True)
+        git(repo, "init", "-q", "-b", "fix/r")
+        git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "a")
+        git(repo, "checkout", "-q", "--detach")
+        (repo / ".git" / "rebase-merge").mkdir(exist_ok=True)
+        self.assertAllowed("git commit --amend --no-edit", repo)
+
     # --- Hook end to end --------------------------------------------------------------------------------------------
     def run_hook(self, stdin, project=None):
         env = {**os.environ, "CLAUDE_PROJECT_DIR": str(project or self.on_feature)}
         return subprocess.run([sys.executable, str(GUARD)], input=stdin, capture_output=True, text=True, env=env)
 
-    def payload(self, command, cwd=None):
-        return json.dumps({"tool_input": {"command": command}, "cwd": str(cwd or self.on_feature)})
+    def payload(self, command, cwd=None, **extra):
+        return json.dumps({"tool_input": {"command": command}, "cwd": str(cwd or self.on_feature), **extra})
+
+    def test_hook_refuses_branch_moves_from_a_reviewer_subagent(self):
+        r = self.run_hook(self.payload("git reset --hard HEAD", agent_id="a1", agent_type="adversarial-reviewer"))
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("adversarial-reviewer", r.stderr)
+        self.assertIn("git worktree add", r.stderr)
+        self.assertEqual(self.run_hook(self.payload("git reset --hard HEAD")).returncode, 0)
+        self.assertEqual(self.run_hook(self.payload("git reset --hard HEAD", agent_type="general-purpose")).returncode,
+                         0)
+        self.assertEqual(self.run_hook(self.payload("git reset --hard HEAD", agent_type=["x-reviewer"])).returncode, 0)
 
     def test_hook_blocks_with_doc_path_and_branch_advice(self):
         project = self.tmp / "consumer"
