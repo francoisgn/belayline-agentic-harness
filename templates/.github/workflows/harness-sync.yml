@@ -107,7 +107,7 @@ jobs:
           fi
           # No PR. Branch already there = an earlier run pushed it and `gh pr create` failed: create the PR, no new push.
           if git ls-remote --exit-code --heads "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$BRANCH" >/dev/null; then
-            echo "::notice::$BRANCH exists without a PR: creating it."
+            echo "::notice::$BRANCH exists without a PR: creating it (the body below comes from this run's log)."
           else
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

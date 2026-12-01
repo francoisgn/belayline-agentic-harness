@@ -102,11 +102,12 @@ class WorkflowTest(unittest.TestCase):
         self.assertNotIn("status=", self.output())
 
     def test_sync_tee_failure_fails_the_step(self):
-        # sync.log cannot be written: its directory is a file.
-        shutil.rmtree(self.rt)
-        self.rt.write_text("")
+        # sync.log cannot be opened for writing: it is a directory.
+        (self.rt / "sync.log").unlink()
+        (self.rt / "sync.log").mkdir()
         r = self.run_step("Sync")
-        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn("tee could not write", r.stdout)
         self.assertNotIn("status=", self.output())
 
     def test_pr_exists_is_a_noop(self):
@@ -117,6 +118,7 @@ class WorkflowTest(unittest.TestCase):
             self.assertNotIn("pr create", self.calls())
             self.assertNotIn("push", self.calls())
             self.assertIn(state.lower(), r.stdout.lower())
+            self.assertIn("--state all", self.calls())
 
     def test_branch_without_pr_creates_the_pr_without_a_push(self):
         r = self.run_step("Open the draft PR", STUB_PR_STATE="", STUB_BRANCH="1", STATUS="3")
