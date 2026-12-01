@@ -22,8 +22,10 @@ Not refused: `git push --dry-run` (`-n`), `--force-if-includes` alone, a push to
 A refused command exits with code 2: Claude Code blocks the call and shows the message to the agent. The operator
 remains free to run the command themselves if they decide to.
 The current branch is the repository's, or the one a previous command on the same line has just selected
-(`git switch [-c] <b>`, `git checkout [-b] <b>`). A wildcard refspec (`refs/heads/*`) that covers a protected branch
-is refused.
+(`git switch [-c] <b>`, `git checkout [-b] <b>`), also inside a later `bash -c` / `eval`. That switch counts alone
+only while `&&` chains it to the command checked; after `;`, `||`, `|`, `&` it may have failed, so the branch before
+it is checked too. `git switch -` / `@{-N}` reads the repository's branch again. A wildcard refspec (`refs/heads/*`,
+`refs/*`) that covers a protected branch is refused.
 Accepted limits: an agent-side hook can be bypassed (git alias, intermediate script, script passed on a shell's
 standard input (`… | sh`, `bash <<EOF`), unresolved variable, push through the API); the real protection remains the
 server-side ruleset (BRANCHING-RELEASE.md §Common rules). A reviewer is recognised by its agent name only: one
@@ -246,26 +248,28 @@ def tokenize(text: str) -> tuple[list[str], list[str]]:
     return tokens, nested
 
 
-def simple_commands(tokens: list[str]) -> list[list[str]]:
-    """Simple commands (word lists) separated by the operators; leading shell keywords removed."""
-    commands, current = [], []
+def simple_commands(tokens: list[str]) -> list[tuple[list[str], str | None]]:
+    """(words, operator that follows) of each simple command; leading shell keywords removed. The operator is the
+    first one after the command (None at the end of the line)."""
+    commands: list[tuple[list[str], str | None]] = []
+    current: list[str] = []
     for token in tokens:
         if token in OPERATORS:
             if current:
-                commands.append(current)
+                commands.append((current, token))
             current = []
         else:
             current.append(token)
     if current:
-        commands.append(current)
+        commands.append((current, None))
     cleaned = []
-    for words in commands:
+    for words, operator in commands:
         while words and words[0] in SHELL_KEYWORDS:
             words = words[1:]
         while words and words[-1] == "}":
             words = words[:-1]
         if words:
-            cleaned.append(words)
+            cleaned.append((words, operator))
     return cleaned
 
 
@@ -375,8 +379,9 @@ def _protected_match(branch: str | None, protected: list[str]) -> str | None:
         return None
     if branch in protected:
         return branch
-    if "*" in branch:
-        return next((name for name in protected if fnmatch.fnmatchcase(name, branch)), None)
+    if "*" in branch:  # `refs/*`, `refs/h*` also cover `refs/heads/<protected>`
+        return next((name for name in protected
+                     if fnmatch.fnmatchcase(name, branch) or fnmatch.fnmatchcase(f"refs/heads/{name}", branch)), None)
     return None
 
 
@@ -471,8 +476,12 @@ def local_branch_exists(cwd: str, name: str) -> bool:
     return out.returncode == 0
 
 
-def switched_branch(sub: str, args: list[str]) -> str | None:
-    """Branch that `git switch|checkout <args>` makes current ("" for a detached HEAD), or None if unknown."""
+PREVIOUS = object()  # `git switch -` / `@{-N}`: a branch the line does not name
+
+
+def switched_branch(sub: str, args: list[str]) -> str | object | None:
+    """Branch that `git switch|checkout <args>` makes current ("" for a detached HEAD), PREVIOUS for a previous
+    branch (`-`, `@{-N}`), or None if unknown."""
     create = {"-c", "-C", "--create", "--force-create"} if sub == "switch" else {"-b", "-B", "--orphan"}
     positional: list[str] = []
     for index, arg in enumerate(args):
@@ -484,6 +493,8 @@ def switched_branch(sub: str, args: list[str]) -> str | None:
             return arg.split("=", 1)[1]
         if arg in ("--detach", "-d") and sub == "switch" or arg == "--detach":
             return ""
+        if arg == "-" or arg.startswith("@{-"):
+            return PREVIOUS
         if not arg.startswith("-"):
             positional.append(arg)
     if sub == "checkout" and len(positional) != 1:
@@ -591,10 +602,16 @@ def raw_reason(command: str, protected: list[str], cwd: str, advice: str) -> str
     return None
 
 
+def _union(first: list, second: list) -> list:
+    return first + [item for item in second if item not in first]
+
+
 def reason_for(command: str, protected: list[str], cwd: str, advice: str = "go through a branch and a PR",
-               depth: int = 0, *, agent: object = None, project_dir: str | None = None) -> str | None:
+               depth: int = 0, *, agent: object = None, project_dir: str | None = None,
+               heads: dict[str, list] | None = None) -> str | None:
     """Reason for refusing the first offending command of `command`, or None. `agent`: the hook input's
-    `agent_type` (a reviewer may not move the checkout of `project_dir`, by default `cwd`)."""
+    `agent_type` (a reviewer may not move the checkout of `project_dir`, by default `cwd`). `heads`: directory →
+    the branches that may be current there after the earlier commands of an enclosing line (a nested script)."""
     if depth > MAX_DEPTH or "git" not in re.sub(r"['\"\\]", "", command):
         return None
     reviewer = agent if is_reviewer(agent) else None
@@ -604,50 +621,70 @@ def reason_for(command: str, protected: list[str], cwd: str, advice: str = "go t
     except ParseError:
         return raw_reason(command, protected, cwd, advice)
     for script in nested:
-        reason = reason_for(script, protected, cwd, advice, depth + 1, agent=reviewer, project_dir=project_dir)
+        reason = reason_for(script, protected, cwd, advice, depth + 1, agent=reviewer, project_dir=project_dir,
+                            heads=heads)
         if reason:
             return reason
     base = cwd
-    heads: dict[str, str] = {}  # directory → branch selected earlier on the line ("": detached HEAD)
-    for words in simple_commands(tokens):
-        words, script = unwrap(words)
-        if script is not None:
-            reason = reason_for(script, protected, base, advice, depth + 1, agent=reviewer, project_dir=project_dir)
-            if reason:
-                return reason
-            continue
-        if words[:1] == ["cd"] and len(words) == 2 and not words[1].startswith("-"):
-            base = os.path.join(base, os.path.expanduser(words[1]))
-            continue
-        sub, args, dirs = git_subcommand(words)
-        where = base
-        for directory in dirs:
-            where = os.path.join(where, os.path.expanduser(directory))
-        if reviewer and sub:
-            reason = check_reviewer(sub, args, reviewer, where, project_dir)
-            if reason:
-                return reason
-        if sub in ("switch", "checkout"):
-            switched = switched_branch(sub, args)
-            if sub == "checkout" and switched and not any(a in ("-b", "-B", "--orphan") or a.startswith("--orphan=")
-                                                          for a in args):
-                # `checkout <name>` changes branch only if <name> is one (otherwise it is a file)
-                switched = switched if switched in protected or local_branch_exists(where, switched) else None
-            if switched is not None:
-                heads[os.path.normpath(where)] = switched
-            continue
-        if sub == "push":
-            reason = check_push(args, protected, where, advice, heads.get(os.path.normpath(where)))
-        elif sub == "commit":
-            head = heads.get(os.path.normpath(where))
-            reason = check_commit(args)
-            if reason is None and (head == "" or head is None and detached_head(where)):
-                reason = ("`git commit` on a detached HEAD forbidden (the commit would reach no branch): "
-                          "`git switch <branch>` or `git switch -c <type>/<short-name>` first, then commit")
-        else:
+    # directory → branches that may be current there after the earlier commands of the line ("": detached HEAD,
+    # None: the repository's, read with git). A switch counts alone only while `&&` chains it to what follows:
+    # after `;`, `||`, `|`, `&` it may have failed, so the branches before it stay possible (`before`).
+    heads = {directory: list(branches) for directory, branches in (heads or {}).items()}
+    before: dict[str, list] = {}
+    for words, operator in simple_commands(tokens):
+        reason = _analyse(words, protected, advice, depth, reviewer, project_dir, base, heads, before)
+        if isinstance(reason, tuple):  # `cd <dir>`
+            base = reason[1]
             reason = None
         if reason:
             return reason
+        if operator != "&&":
+            for directory, branches in before.items():
+                heads[directory] = _union(heads.get(directory, [None]), branches)
+            before.clear()
+    return None
+
+
+def _analyse(words: list[str], protected: list[str], advice: str, depth: int, reviewer: str | None,
+             project_dir: str, base: str, heads: dict[str, list], before: dict[str, list]):
+    """Reason for refusing one simple command, None, or ("cd", new base); updates `heads` and `before`."""
+    words, script = unwrap(words)
+    if script is not None:
+        return reason_for(script, protected, base, advice, depth + 1, agent=reviewer, project_dir=project_dir,
+                          heads=heads)
+    if words[:1] == ["cd"] and len(words) == 2 and not words[1].startswith("-"):
+        return ("cd", os.path.join(base, os.path.expanduser(words[1])))
+    sub, args, dirs = git_subcommand(words)
+    where = base
+    for directory in dirs:
+        where = os.path.join(where, os.path.expanduser(directory))
+    if reviewer and sub:
+        reason = check_reviewer(sub, args, reviewer, where, project_dir)
+        if reason:
+            return reason
+    if sub in ("switch", "checkout"):
+        switched = switched_branch(sub, args)
+        creates = any(a in ("-b", "-B", "--orphan") or a.startswith("--orphan=") for a in args)
+        if sub == "checkout" and isinstance(switched, str) and switched and not creates:
+            # `checkout <name>` changes branch only if <name> is one (otherwise it is a file)
+            switched = switched if switched in protected or local_branch_exists(where, switched) else None
+        if switched is not None:
+            key = os.path.normpath(where)
+            before[key] = _union(before.get(key, []), heads.get(key, [None]))
+            heads[key] = [None if switched is PREVIOUS else switched]
+        return None
+    candidates = heads.get(os.path.normpath(where), [None])
+    if sub == "push":
+        for head in candidates:
+            reason = check_push(args, protected, where, advice, head)
+            if reason:
+                return reason
+    elif sub == "commit":
+        reason = check_commit(args)
+        if reason is None and any(head == "" or head is None and detached_head(where) for head in candidates):
+            reason = ("`git commit` on a detached HEAD forbidden (the commit would reach no branch): "
+                      "`git switch <branch>` or `git switch -c <type>/<short-name>` first, then commit")
+        return reason
     return None
 
 

@@ -100,6 +100,50 @@ class GuardTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertBlocked(command, cwd=self.on_protected if "x.txt" in command else self.on_feature)
 
+    def test_previous_branch_reads_the_repository(self):
+        # #4 item 1: `-` / `@{-1}` go back to a branch the line does not name: the repository's is read again
+        for command in ("git checkout -b fix/y && git checkout - && git push",
+                        "git switch -c fix/y && git switch - && git push",
+                        "git switch -c fix/y && git checkout @{-1} && git push origin HEAD"):
+            with self.subTest(command=command):
+                self.assertBlocked(command, cwd=self.on_protected)
+        for command, cwd in (("git switch -c fix/y && git switch - && git push", self.on_feature),
+                             ("git checkout -b fix/y && git checkout -- x.txt && git push", self.on_protected)):
+            with self.subTest(command=command):
+                self.assertAllowed(command, cwd)
+
+    def test_branch_change_counts_only_when_chained_by_and(self):
+        # #4 item 2: after `;`, `||`, `|` or `&` the switch may have failed: both branches are possible
+        for command in ("git switch -c fix/y; git push", "git switch -c fix/y || true; git push",
+                        "git checkout -b fix/y; git push origin HEAD", "git switch -c fix/y & git push",
+                        "git switch -c fix/y && git status; git push", "git switch -c fix/y\ngit push"):
+            with self.subTest(command=command):
+                self.assertBlocked(command, cwd=self.on_protected)
+        for command in ("git switch -c fix/y && git status && git push", "git switch -c fix/y && git push; true"):
+            with self.subTest(command=command):
+                self.assertAllowed(command, cwd=self.on_protected)
+        self.assertBlocked("git switch main; git push", cwd=self.on_feature)
+
+    def test_nested_script_inherits_the_branch_chosen_on_the_line(self):
+        # #4 item 3: `bash -c` / `eval` after a switch see the branch it selected
+        for command in ("git switch -c fix/y && bash -c 'git push'", "git switch -c fix/y && eval git push -u origin HEAD",
+                        "git checkout -b fix/y && sh -c 'git push origin HEAD'"):
+            with self.subTest(command=command):
+                self.assertAllowed(command, cwd=self.on_protected)
+        for command in ("git switch main && bash -c 'git push'", "git switch develop && eval git push"):
+            with self.subTest(command=command):
+                self.assertBlocked(command, cwd=self.on_feature)
+
+    def test_wildcard_under_refs_covers_protected_branches(self):
+        # #4 item 4
+        for command in ("git push origin 'refs/*:refs/*'", "git push origin refs/*:refs/*",
+                        "git push origin 'refs/heads/*:refs/heads/*'", "git push origin 'refs/h*'"):
+            with self.subTest(command=command):
+                self.assertBlocked(command)
+        for command in ("git push origin 'refs/tags/*:refs/tags/*'", "git push origin 'refs/heads/fix/*:refs/heads/fix/*'"):
+            with self.subTest(command=command):
+                self.assertAllowed(command)
+
     def test_tags_at_sign_no_dry_run_and_wildcards(self):
         for command in ("git push --tags", "git push origin --tags", "git push origin v1.0.0"):
             with self.subTest(command=command):
