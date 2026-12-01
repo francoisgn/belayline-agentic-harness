@@ -53,6 +53,9 @@ jobs:
           if [ "$APPLY" = "true" ]; then
             python3 "$SCRIPT" --repo "$GITHUB_REPOSITORY" --file "$FILE" --require-token "$REQUIRE_TOKEN" --apply
           else
-            python3 "$SCRIPT" --repo "$GITHUB_REPOSITORY" --file "$FILE" --require-token "$REQUIRE_TOKEN" \
-              || { echo "::error::Drift: a setting was changed outside the file (see the plan above)"; exit 1; }
+            python3 "$SCRIPT" --repo "$GITHUB_REPOSITORY" --file "$FILE" --require-token "$REQUIRE_TOKEN" || {
+              rc=$?
+              [ "$rc" -eq 2 ] && echo "::error::Drift: a setting was changed outside the file (see the plan above)"
+              exit 1
+            }
           fi

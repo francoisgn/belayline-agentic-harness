@@ -11,7 +11,7 @@ Sections (all optional; a missing section is left untouched):
   Description or topics missing or invalid: warning, without blocking (CONVENTIONS.md §Repository identity).
   "rulesets":   managed rulesets, identified by their `name` (created or updated; a ruleset missing from the file is
                 never deleted: remove it by hand, on purpose).
-Usage: repo-settings.py --repo owner/name [--file .github/repo-settings.json] [--apply]
+Usage: repo-settings.py --repo owner/name [--file .github/repo-settings.json] [--apply] [--require-token true|false]
 Without --apply: prints the plan and exits 2 if there are gaps (drift check), 0 otherwise.
 Token: GH_TOKEN variable (fine-grained, "Administration: write" on the repository). Standard library only.
 """

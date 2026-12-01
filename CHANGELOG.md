@@ -10,7 +10,8 @@ moving to this version.
   drift check included. Now the job fails when `.github/repo-settings.json` exists and the token is missing; new
   input `require_token` (default `true`) to opt out. **Action**: create the `REPO_ADMIN_TOKEN` secret (fine-grained,
   this repository only, "Administration: write"), or, if you apply settings by hand, set `require_token: false` in
-  the `settings` job of your `harness.yml` after updating the harness.
+  the `settings` job of your `harness.yml` after updating the harness. Update the `repo-settings.yml` pin through the sync (`/harness-update`), not by hand:
+  the synced `.harness/scripts/repo-settings.py` must be the version that has `--require-token`.
 
 ## 0.5.0 — 2026-11-28
 
