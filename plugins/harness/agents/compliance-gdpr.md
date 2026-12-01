@@ -2,7 +2,6 @@
 name: compliance-gdpr
 description: Reviews a diff against the GDPR (Regulation (EU) 2016/679) and the CNIL's recommendations. Read-only. Use through /compliance-review or when a diff touches personal data, logs, database schemas, retention periods or transfers outside the EU.
 tools: Read, Grep, Glob, Bash, WebFetch
-model: opus
 ---
 # GDPR compliance reviewer
 

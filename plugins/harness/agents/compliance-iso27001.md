@@ -2,7 +2,6 @@
 name: compliance-iso27001
 description: Reviews a diff against ISO/IEC 27001:2022 (and its Amendment 1:2024) and its Annex A (93 controls in 4 themes). Read-only. Use through /compliance-review or when a diff touches secure development, logging, cryptography, access, configuration or change management.
 tools: Read, Grep, Glob, Bash, WebFetch
-model: opus
 ---
 # ISO/IEC 27001 compliance reviewer
 

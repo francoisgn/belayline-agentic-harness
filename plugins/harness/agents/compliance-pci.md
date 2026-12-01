@@ -2,7 +2,6 @@
 name: compliance-pci
 description: Reviews a diff against the PCI SSC standards: PCI DSS v4.0.1, PCI PIN Security and PCI P2PE. Read-only. Use through /compliance-review or when a diff touches card numbers (PAN), authentication data, a payment page, third-party scripts, keys, an HSM or a payment terminal.
 tools: Read, Grep, Glob, Bash, WebFetch
-model: opus
 ---
 # PCI compliance reviewer
 

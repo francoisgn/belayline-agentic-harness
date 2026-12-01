@@ -45,7 +45,7 @@ Rules:
    authentication or security call for the highest tier.
 3. When a non-Anthropic model wrote or reviewed, add a high-tier Claude review (Opus or Fable): the harness lessons
    and conventions were built and measured with them.
-4. Every PR and every verdict name the exact model (`Author model:`, `(<model>, …)` in the verdict).
+4. Every PR and every verdict name the exact model (`Author model:`, `(<model>, …)` in the verdict). The **author** is the model that wrote the code (the sub-agent's), not its orchestrator's. The merge gate (`body_lines` → `models`) refuses a PR without the `Author model: … · reviewer: …` line, or whose two models are equal.
 5. Model names change fast: reason in **tiers** (fast, solid, strong, frontier), take the most recent of the tier.
 
 The `difficulty:` labels point to these **tiers**, whatever the provider:
@@ -62,7 +62,7 @@ the review service on the PR) is a separate review with a separate input; the ta
 [REVIEW-ROUNDS](REVIEW-ROUNDS.md) §The two reviews.
 
 Before moving the PR to "Ready for review":
-- start a **fresh subagent on another model** (agent `adversarial-reviewer`, model overridden if needed), read-only (no push, no merge, no comment);
+- start a **fresh subagent on another model** (agent `adversarial-reviewer`; the agent pins no model, so **always pass `model` explicitly**: a launch without it inherits the launcher's model, which can be the author's), read-only (no push, no merge, no comment);
 - it works only in a **throwaway worktree** (`git worktree add <tmp> <sha>`, removed at the end) and never runs
   `checkout`, `switch`, `reset` or `stash` in the author's checkout; after a review, the author checks `git status -sb`
   before committing (LESSONS L83);

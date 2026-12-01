@@ -2,7 +2,6 @@
 name: compliance-nis2
 description: Reviews a diff against the NIS 2 directive (Directive (EU) 2022/2555): risk-management measures (art. 21) and incident notification (art. 23). Read-only. Use through /compliance-review or when a diff touches authentication, cryptography, the supply chain, incident detection, backups or CI/CD.
 tools: Read, Grep, Glob, Bash, WebFetch
-model: opus
 ---
 # NIS 2 compliance reviewer
 
