@@ -171,7 +171,10 @@ def check(root):
         for key in ("description", "tools"):
             if not meta.get(key):
                 errors.append(f"{rel}: `{key}` missing")
-        if meta.get("model") not in MODELS:
+        if agent.stem == "adversarial-reviewer" or agent.stem.startswith("compliance-"):
+            if "model" in meta:  # a pin can equal the author's model (#136): the launcher passes `model` explicitly
+                errors.append(f"{rel}: a reviewer agent must not pin `model` (the launcher passes one other than the author's)")
+        elif meta.get("model") not in MODELS:
             errors.append(f"{rel}: `model` must be one of {sorted(MODELS)}")
         if agent.stem.startswith("compliance-"):
             if agent.stem != GENERIC_REVIEWER:  # the generic one takes its sections from the project spec

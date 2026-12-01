@@ -5,6 +5,14 @@ moving to this version.
 
 ## Unreleased
 
+- **Fix: a pinned reviewer model could equal the author's** (#136): `adversarial-reviewer` and the compliance agents
+  pinned `model: opus`, so an Opus-authored PR reviewed without an explicit `model` was reviewed by Opus. The pin is
+  gone (`check-framework.py` now refuses one on these agents); the launcher passes `model` explicitly
+  (ORCHESTRATION §3, `/lot-finish`). The merge gate's new `models` body line fails a PR with no
+  `Author model: … · reviewer: …` line or with equal models (self-reported, [L84](docs/lessons-inventory.md)).
+  **Action**: update the harness; launch reviewers with an explicit `model`; PRs must carry the `Author model:` line
+  (already in the PR template); to opt out, drop `"models"` from `merge_gate.body_lines` in `.harness/config.json`.
+
 - **Fix: `harness-sync.yml` template lost updates with conflicts or a failed PR creation** (#160): the "Sync" step ran
   as `bash -e`, so the documented conflict status 3 of `harness-sync.sh` ended the step before it was read and no
   draft PR (nor its conflict report) appeared; and a run that pushed the branch but failed on `gh pr create` left the

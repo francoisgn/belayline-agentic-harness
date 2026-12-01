@@ -2,7 +2,6 @@
 name: compliance-hds
 description: Reviews a diff against the rules for hosting health data in France (Code de la santé publique, art. L1111-8, and the ANS's HDS certification framework). Read-only. Use through /compliance-review or when a diff touches health data, the choice of hosting provider or cloud region, infrastructure, backups or archiving.
 tools: Read, Grep, Glob, Bash, WebFetch
-model: opus
 ---
 # HDS compliance reviewer
 

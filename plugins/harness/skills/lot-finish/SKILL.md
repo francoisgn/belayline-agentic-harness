@@ -20,7 +20,7 @@ References: `.harness/docs/CONVENTIONS.md` (§Pull requests, §Ledger, §GitHub 
    the modules or flows changed; `.harness/docs/README-STANDARD.md`). Version and ledger files (CHANGELOG, What's
    New…) **not** touched.
 3. **Adversarial review** (the intent review: "does the change do what the issue asks?"): a fresh subagent,
-   **of another model** than the author, read-only, **isolated from your context**, receives only the diff
+   **of another model** than the author (the model that wrote the code; pass `model` explicitly, the agent pins none), read-only, **isolated from your context**, receives only the diff
    (`git diff origin/<integration>...HEAD`), the spec, `ESSENTIALS.md`, `LESSONS.md`, with the instruction from
    ORCHESTRATION.md §3. Never your conclusions. If it cannot be isolated it gives no verdict and the PR is not
    Ready. Post its verdict on the PR. Fix each High/Medium finding in **one** commit, have it rechecked: a round

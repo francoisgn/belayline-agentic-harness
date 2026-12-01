@@ -19,7 +19,7 @@ Exit codes: 0 may merge (the expected head sha is printed: pass it to the merge,
 `gh pr merge <pr> --match-head-commit <sha>` or `sha` in the REST merge call); 1 not ready (a line is missing);
 2 could not check (no token, no network, API error, unreadable config, or a line unchecked): never "may merge".
 Config (`.harness/config.json` › `merge_gate`, every key optional): `required_labels` (default none),
-`security_labels` (default ["type: security"]), `body_lines` (subset of issue, claim, docs; default all three);
+`security_labels` (default ["type: security"]), `body_lines` (subset of issue, claim, docs, models; default all four);
 `ledger.enabled` adds the `### Ledger` section.
 Token: GH_TOKEN (or GITHUB_TOKEN), read access to pull requests, checks, commit statuses and issues.
 API (REST, 2022-11-28): GET /repos/{o}/{r}/pulls/{n} (docs.github.com/en/rest/pulls/pulls#get-a-pull-request:
@@ -46,7 +46,7 @@ EXIT_MAY_MERGE, EXIT_NOT_READY, EXIT_COULD_NOT_CHECK = 0, 1, 2
 OK, MISSING, UNCHECKED = "ok", "missing", "unchecked"
 # A comment that carries this marker is a report: its `Open questions` section is read (latest one wins)
 REPORT_MARKER = "<!-- harness:report -->"
-DEFAULTS = {"required_labels": [], "security_labels": ["type: security"], "body_lines": ["issue", "claim", "docs"]}
+DEFAULTS = {"required_labels": [], "security_labels": ["type: security"], "body_lines": ["issue", "claim", "docs", "models"]}
 CI_OK = ("success", "neutral", "skipped")
 
 SECTION_RE = re.compile(r"^(?:#{1,6}[ \t]*|\*\*)Open questions\b[*: \t]*(.*)$", re.I)
@@ -56,6 +56,7 @@ COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
 ISSUE_LINE_RE = re.compile(r"^(?:(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?)\b:?\s+#\d+|Direct-PR:[ \t]*\S)",
                            re.I | re.M)
 CLAIM_RE = re.compile(r"^Claim:[ \t]*\S", re.M)
+MODELS_RE = re.compile(r"^Author model:[ \t]*(.*?)[ \t]*[·|;][ \t]*reviewer:[ \t]*(.*?)[ \t]*$", re.M | re.I)
 DOCS_RE = re.compile(r"^Docs:[ \t]*(\S.*)$", re.M)
 DOCS_NONE_RE = re.compile(r"^none\b(?!\s*\(\s*[^)\s])", re.I)
 LEDGER_RE = re.compile(r"^###[ \t]+Ledger\b", re.M)
@@ -246,6 +247,13 @@ def check_body(body, lines, ledger):
         gaps.append("Closes/Refs #n (or Direct-PR:)")
     if "claim" in lines and not CLAIM_RE.search(text):
         gaps.append("Claim:")
+    if "models" in lines:
+        m = MODELS_RE.search(text)
+        names = [re.sub(r"\s+", " ", re.sub(r"\(.*?\)", "", g)).strip().lower() for g in m.groups()] if m else []
+        if not m or any(n.strip("…. ") in ("", "tbd", "?") for n in names):
+            gaps.append("Author model: … · reviewer: … (both models named)")
+        elif names[0] == names[1]:
+            gaps.append("Author model and reviewer model must differ")
     docs_scope = text
     if ledger:
         m = LEDGER_RE.search(text)

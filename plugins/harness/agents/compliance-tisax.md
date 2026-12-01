@@ -2,7 +2,6 @@
 name: compliance-tisax
 description: Reviews a diff against TISAX (ENX) and the VDA ISA catalogue (information security, prototype protection, data protection). Read-only. Use through /compliance-review or when a diff touches data from a car manufacturer, prototype data, access, encryption or personal data processed for an automotive customer.
 tools: Read, Grep, Glob, Bash, WebFetch
-model: opus
 ---
 # TISAX compliance reviewer
 
