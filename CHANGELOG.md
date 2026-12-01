@@ -5,6 +5,13 @@ moving to this version.
 
 ## Unreleased
 
+- **Fix: a missing `REPO_ADMIN_TOKEN` left the settings job green** (#165): `repo-settings.yml` (and the harness's own
+  `settings.yml`) warned and exited 0, so a description, topics and ruleset could stay unapplied unnoticed, the Monday
+  drift check included. Now the job fails when `.github/repo-settings.json` exists and the token is missing; new
+  input `require_token` (default `true`) to opt out. **Action**: create the `REPO_ADMIN_TOKEN` secret (fine-grained,
+  this repository only, "Administration: write"), or, if you apply settings by hand, set `require_token: false` in
+  the `settings` job of your `harness.yml` after updating the harness.
+
 ## 0.5.0 — 2026-11-28
 
 Carries the fix of `pr-hygiene.yml`, which failed on every run since its pin moved to `actions/github-script` v9

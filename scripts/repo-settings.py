@@ -160,15 +160,32 @@ def describe(a):
     return f"ruleset \"{a['ruleset']['name']}\": {'create' if a['op'] == 'create-ruleset' else 'update'}"
 
 
+def token_gate(token, file_exists, require):
+    """What to do when GH_TOKEN is empty: (exit code, message), or None when the token is there.
+    No settings file: nothing to apply, fine. File but no token: an error by default (#165: a green job hid
+    settings that were never applied), a warning when the project applies settings by hand (`require_token: false`)."""
+    if token:
+        return None
+    if not file_exists:
+        return 0, "Settings file absent and secret REPO_ADMIN_TOKEN missing: nothing to apply."
+    msg = ("Secret REPO_ADMIN_TOKEN missing: the settings file is NOT applied "
+           "(docs/ADOPTION.md §Repository settings; `require_token: false` to apply settings by hand)")
+    return (1, f"::error::{msg}") if require else (0, f"::warning::{msg}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--repo", required=True)
     ap.add_argument("--file", default=".github/repo-settings.json")
     ap.add_argument("--apply", action="store_true")
+    ap.add_argument("--require-token", choices=["true", "false"], default="true",
+                    help="missing GH_TOKEN with a settings file present: fail (true, default) or warn (false)")
     a = ap.parse_args()
     token = os.environ.get("GH_TOKEN")
-    if not token:
-        raise SystemExit("✘ GH_TOKEN missing (secret REPO_ADMIN_TOKEN: token with \"Administration: write\" on the repository)")
+    gate = token_gate(token, os.path.exists(a.file), a.require_token == "true")
+    if gate:
+        print(gate[1])
+        return gate[0]
     with open(a.file, encoding="utf-8") as f:
         desired = json.load(f)
     for gap in identity_gaps(desired):
