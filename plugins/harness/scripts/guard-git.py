@@ -23,8 +23,8 @@ A refused command exits with code 2: Claude Code blocks the call and shows the m
 remains free to run the command themselves if they decide to.
 The current branch is the repository's, or the one a previous command on the same line has just selected
 (`git switch [-c] <b>`, `git checkout [-b] <b>`), also inside a later `bash -c` / `eval`. That switch counts alone
-only while `&&` chains it to the command checked; after `;`, `||`, `|`, `&` it may have failed, so the branch before
-it is checked too. `git switch -` / `@{-N}` reads the repository's branch again. A wildcard refspec (`refs/heads/*`,
+only while `&&` chains it to the command checked (a later pipeline `a | b` keeps the chain); after `;`, `||`, `&`, a
+newline, a parenthesis or a pipe right after the switch, it may have failed, so the branch before it is checked too. `git switch -` / `@{-N}` reads the repository's branch again. A wildcard refspec (`refs/heads/*`,
 `refs/*`) that covers a protected branch is refused.
 Accepted limits: an agent-side hook can be bypassed (git alias, intermediate script, script passed on a shell's
 standard input (`… | sh`, `bash <<EOF`), unresolved variable, push through the API); the real protection remains the
@@ -213,7 +213,7 @@ def tokenize(text: str) -> tuple[list[str], list[str]]:
             end = text.find("\n", i)
             i = len(text) if end < 0 else end
             continue
-        if c in "<>":
+        if c in "<>" or text.startswith("&>", i):  # `&>file`, `&>>file`: a redirection, not `&`
             if in_word and "".join(word).isdigit():
                 word, in_word = [], False  # file descriptor (`2>`)
             flush()
@@ -627,27 +627,33 @@ def reason_for(command: str, protected: list[str], cwd: str, advice: str = "go t
             return reason
     base = cwd
     # directory → branches that may be current there after the earlier commands of the line ("": detached HEAD,
-    # None: the repository's, read with git). A switch counts alone only while `&&` chains it to what follows:
-    # after `;`, `||`, `|`, `&` it may have failed, so the branches before it stay possible (`before`).
+    # None: the repository's, read with git). A switch counts alone only while `&&` chains it to what follows (a
+    # later pipeline `b | c` keeps the chain, a pipe right after the switch does not: its status is the last
+    # command's); after `;`, `||`, `&`, a newline or a parenthesis it may have failed, so the branches before it stay
+    # possible (`before`).
     heads = {directory: list(branches) for directory, branches in (heads or {}).items()}
     before: dict[str, list] = {}
     for words, operator in simple_commands(tokens):
-        reason = _analyse(words, protected, advice, depth, reviewer, project_dir, base, heads, before)
+        switched: list[str] = []
+        reason = _analyse(words, protected, advice, depth, reviewer, project_dir, base, heads, before, switched)
         if isinstance(reason, tuple):  # `cd <dir>`
             base = reason[1]
             reason = None
         if reason:
             return reason
-        if operator != "&&":
-            for directory, branches in before.items():
-                heads[directory] = _union(heads.get(directory, [None]), branches)
-            before.clear()
+        if operator == "&&" or operator in ("|", "|&") and not switched:
+            continue
+        for directory, branches in before.items():
+            heads[directory] = _union(heads.get(directory, [None]), branches)
+        before.clear()
     return None
 
 
 def _analyse(words: list[str], protected: list[str], advice: str, depth: int, reviewer: str | None,
-             project_dir: str, base: str, heads: dict[str, list], before: dict[str, list]):
-    """Reason for refusing one simple command, None, or ("cd", new base); updates `heads` and `before`."""
+             project_dir: str, base: str, heads: dict[str, list], before: dict[str, list],
+             switched_dirs: list[str]):
+    """Reason for refusing one simple command, None, or ("cd", new base); updates `heads` and `before`, and adds to
+    `switched_dirs` the directory whose branch this command changes."""
     words, script = unwrap(words)
     if script is not None:
         return reason_for(script, protected, base, advice, depth + 1, agent=reviewer, project_dir=project_dir,
@@ -672,6 +678,7 @@ def _analyse(words: list[str], protected: list[str], advice: str, depth: int, re
             key = os.path.normpath(where)
             before[key] = _union(before.get(key, []), heads.get(key, [None]))
             heads[key] = [None if switched is PREVIOUS else switched]
+            switched_dirs.append(key)
         return None
     candidates = heads.get(os.path.normpath(where), [None])
     if sub == "push":

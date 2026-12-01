@@ -116,10 +116,17 @@ class GuardTests(unittest.TestCase):
         # #4 item 2: after `;`, `||`, `|` or `&` the switch may have failed: both branches are possible
         for command in ("git switch -c fix/y; git push", "git switch -c fix/y || true; git push",
                         "git checkout -b fix/y; git push origin HEAD", "git switch -c fix/y & git push",
-                        "git switch -c fix/y && git status; git push", "git switch -c fix/y\ngit push"):
+                        "git switch -c fix/y && git status; git push", "git switch -c fix/y\ngit push",
+                        "git switch -c fix/y | cat && git push", "git switch -c fix/y && true || git push",
+                        "(git switch -c fix/y) ; git push"):
             with self.subTest(command=command):
                 self.assertBlocked(command, cwd=self.on_protected)
-        for command in ("git switch -c fix/y && git status && git push", "git switch -c fix/y && git push; true"):
+        for command in ("git switch -c fix/y && git status && git push", "git switch -c fix/y && git push; true",
+                        "git switch -c fix/y && make test | tail -5 && git push",
+                        "git switch -c fix/y && git commit -m m 2>&1 | tail -1 && git push",
+                        "git switch -c fix/y && git commit -m m &>/dev/null && git push",
+                        "git switch -c fix/y && git commit -m m &>> log && git push -u origin HEAD",
+                        "git switch -c fix/y && echo ok | git push"):
             with self.subTest(command=command):
                 self.assertAllowed(command, cwd=self.on_protected)
         self.assertBlocked("git switch main; git push", cwd=self.on_feature)

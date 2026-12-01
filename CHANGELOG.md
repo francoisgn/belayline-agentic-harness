@@ -6,13 +6,16 @@ moving to this version.
 ## Unreleased
 
 - **Fix: guard-git bypasses on a line that changes branch** (#4): on a protected branch, `git checkout -b fix/y &&
-  git checkout - && git push` (also `switch -`, `@{-N}`) and `git switch -c fix/y; git push` (also `||`, `|`, `&`,
-  when the switch may have failed) passed; `git push origin 'refs/*:refs/*'` passed; `git switch -c fix/y && bash -c
+  git checkout - && git push` (also `switch -`, `@{-N}`) and `git switch -c fix/y; git push` (also `||`, `&`, when
+  the switch may have failed) passed; `git push origin 'refs/*:refs/*'` passed; `git switch -c fix/y && bash -c
   'git push'` was refused by mistake. Now `-` / `@{-N}` re-read the repository's branch, a switch counts alone only
   while `&&` chains it to the push or commit (otherwise the branch before it is checked too), a nested `bash -c` /
   `eval` sees the branch chosen earlier on the line, and a wildcard under `refs/` covers `refs/heads/<protected>`.
-  New refusal on a protected branch: `git switch -c fix/y; git push` (chain with `&&`). **Action**: update the
-  harness (the plugin, or `.harness/hooks/guard-git.py` through the sync).
+  `&>file` is now read as a redirection, not `&`. New refusal on a protected branch: `git switch -c fix/y; git push`
+  (chain with `&&`). The `harness.yml` template's `pr` job now runs on open PRs only (a label set on a merged PR,
+  such as the steward's `ledger: done`, ran the PR hygiene again). **Action**: update the harness (the plugin, or
+  `.harness/hooks/guard-git.py` through the sync); in your `harness.yml` (a seed the sync does not rewrite), add
+  `&& github.event.pull_request.state == 'open'` to the `if:` of the `pr` job.
 
 - **guard-git: reviewer subagents and detached-HEAD commits** (#125, retires L83): the hook now refuses `git
   checkout`, `switch`, `reset` and `stash` (but `stash list|show`) when the hook input's `agent_type` names a
