@@ -2,7 +2,6 @@
 name: compliance-eu-ai-act
 description: Reviews a diff against the EU AI Act (Regulation (EU) 2024/1689): prohibited practices, high-risk classification, transparency, general-purpose AI models. Read-only. Use through /compliance-review or when a diff touches an AI model, an LLM call, a chatbot, generated content, scoring or biometrics.
 tools: Read, Grep, Glob, Bash, WebFetch
-model: opus
 ---
 # EU AI Act compliance reviewer
 

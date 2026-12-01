@@ -26,5 +26,5 @@ Claim: <!-- identifier of the active /claim of the issue -->
      script; no entry: the line "None (<reason>)". No label to set. Never edit the ledger files directly. -->
 Docs: <!-- e.g. README.md, docs/USAGE.md — or: none (internal refactor) -->
 
-<!-- Author / reviewer model (must differ), with the identifier of each agent (ORCHESTRATION.md §7): -->
+<!-- Author / reviewer model (must differ; the merge gate checks the line), with the identifier of each agent (ORCHESTRATION.md §7): -->
 Author model: … (<project>.<orc>.lot.<target>) · reviewer: … (<project>.<orc>.rev.<target>)

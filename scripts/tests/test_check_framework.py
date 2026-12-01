@@ -130,6 +130,17 @@ class CheckFrameworkTests(unittest.TestCase):
         p.write_text(p.read_text().replace("model: haiku", "model: gpt"))
         self.assertIn("model", run(self.tmp).stdout)
 
+    def test_reviewer_agents_must_not_pin_a_model(self):
+        for name in ("adversarial-reviewer", "compliance-pci", "compliance-reviewer"):
+            with self.subTest(name=name):
+                p = self.tmp / f"plugins/harness/agents/{name}.md"
+                orig = p.read_text()
+                p.write_text(orig.replace("tools:", "model: opus\ntools:", 1))
+                out = run(self.tmp).stdout
+                self.assertIn(f"{name}.md", out)
+                self.assertIn("must not pin", out)
+                p.write_text(orig)
+
     def test_compliance_agent_needs_sections(self):
         p = self.tmp / "plugins/harness/agents/compliance-pci.md"
         p.write_text(p.read_text().replace("## Sources", "## Links"))

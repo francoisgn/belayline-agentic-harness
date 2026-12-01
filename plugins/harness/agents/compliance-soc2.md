@@ -2,7 +2,6 @@
 name: compliance-soc2
 description: Reviews a diff against the AICPA Trust Services Criteria (2017, points of focus revised in 2022) used for SOC 2 reports, with priority on the common criteria (CC series). Read-only. Use through /compliance-review or when a diff touches access, change management, monitoring, vendors or availability.
 tools: Read, Grep, Glob, Bash, WebFetch
-model: opus
 ---
 # SOC 2 compliance reviewer
 

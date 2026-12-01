@@ -2,7 +2,6 @@
 name: compliance-reviewer
 description: Generic compliance reviewer driven by a spec provided by the project (docs/compliance/<id>.md, declared in .harness/config.json → compliance). Read-only. Use through /compliance-review for a compliance framework that has no dedicated agent, with the path of the spec on the first line of the prompt.
 tools: Read, Grep, Glob, Bash, WebFetch
-model: opus
 ---
 # Generic compliance reviewer
 
