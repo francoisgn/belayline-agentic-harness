@@ -16,6 +16,16 @@ moving to this version.
   replays, prefix each test command with `python3 .harness/scripts/tests-ran.py <runner> --` (same line in both);
   to opt out, leave the command as it is.
 
+- **guard-git: reviewer subagents and detached-HEAD commits** (#125, retires L83): the hook now refuses `git
+  checkout`, `switch`, `reset` and `stash` (but `stash list|show`) when the hook input's `agent_type` names a
+  reviewer (`review` in the name, or `compliance-…`; plugin scope ignored) and the command targets the project's
+  checkout, with a message pointing to `git worktree add`; and `git commit` on a detached HEAD (except during a
+  rebase), for every caller. Claude Code passes `agent_type` to hooks fired inside a subagent
+  ([hooks reference](https://code.claude.com/docs/en/hooks), read 2026-12-01). A reviewer launched as
+  `general-purpose` is not recognised. L83 moves to the LESSONS archive. **Action**: update the harness (the plugin,
+  or `.harness/hooks/guard-git.py` through the sync); launch reviewers with their own agent (`adversarial-reviewer`,
+  `compliance-*`) and commit only from a branch.
+
 ## 0.6.0 — 2026-12-01
 
 Two defaults change for adopting projects (hence a minor version): the merge gate now requires a PR line naming the

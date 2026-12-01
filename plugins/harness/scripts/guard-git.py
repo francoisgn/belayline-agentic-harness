@@ -7,7 +7,11 @@ Refuses, before execution, the commands that break the shared rules (BRANCHING-R
   - a `git push` to a protected branch (`protected_branches` in `.harness/config.json`), including `HEAD`, a bare
     `git push` or `git push origin` when the current branch is protected, and the deletion of a protected branch
     (`--delete`, `-d`, refspec `:branch`);
-  - `--no-verify` on `git commit` (also `-n`, grouped or not) or `git push` (bypasses gitleaks and the hooks).
+  - `--no-verify` on `git commit` (also `-n`, grouped or not) or `git push` (bypasses gitleaks and the hooks);
+  - `git commit` on a detached HEAD (the commit would reach no branch), except while a rebase is in progress;
+  - from a reviewer subagent (hook input `agent_type` whose name contains `review` or starts with `compliance-`,
+    plugin scope `<plugin>:` ignored), `git checkout`, `switch`, `reset` and `stash` (but `stash list|show`) in the
+    project's checkout (`CLAUDE_PROJECT_DIR`): a reviewer works in its own throwaway worktree (LESSONS L83).
 The command is split the way the shell would: separators `;` `&&` `||` `|` `&` and newlines, subshells `( … )`,
 groups `{ …; }`, substitutions `$( … )` and `` `…` ``, here-documents, redirections, wrappers `env`, `command`,
 `exec`, `nohup`, `time`, `nice`, `timeout`, `sudo`, `xargs`, `eval`, `bash -c` / `sh -c`, global options
@@ -22,7 +26,8 @@ The current branch is the repository's, or the one a previous command on the sam
 is refused.
 Accepted limits: an agent-side hook can be bypassed (git alias, intermediate script, script passed on a shell's
 standard input (`… | sh`, `bash <<EOF`), unresolved variable, push through the API); the real protection remains the
-server-side ruleset (BRANCHING-RELEASE.md §Common rules).
+server-side ruleset (BRANCHING-RELEASE.md §Common rules). A reviewer is recognised by its agent name only: one
+launched as `general-purpose` is not, and an unsplittable command skips the reviewer and detached-HEAD checks.
 Standard library only; an unreadable hook input or an internal error lets the command through (the hook never blocks
 work through its own fault), as does a missing python3.
 """
@@ -52,6 +57,9 @@ PUSH_WITH_VALUE = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
 # Short `git commit` options whose value follows (attached or separate); -u and -S only take an attached value
 COMMIT_SHORT_VALUE = {"m", "F", "c", "C", "t"}
 COMMIT_SHORT_ATTACHED = {"u", "S"}
+# Subcommands that move the branch, the index or the working tree of a checkout (L83)
+CHECKOUT_MOVING = {"checkout", "switch", "reset", "stash"}
+REVIEWER_NAME = re.compile(r"review|^compliance-", re.I)
 
 
 class ParseError(ValueError):
@@ -510,6 +518,50 @@ def check_commit(args: list[str]) -> str | None:
     return None
 
 
+def git_toplevel(cwd: str) -> str | None:
+    """Real path of the working tree that contains `cwd`, or None (not a repository, git missing)."""
+    try:
+        out = subprocess.run(["git", "-C", cwd, "rev-parse", "--show-toplevel"], capture_output=True, text=True,
+                             timeout=5, check=False)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    top = out.stdout.strip()
+    return os.path.realpath(top) if out.returncode == 0 and top else None
+
+
+def detached_head(cwd: str) -> bool:
+    """`cwd` is in a repository whose HEAD is detached and no rebase is in progress (an unreadable state: False)."""
+    try:
+        out = subprocess.run(["git", "-C", cwd, "symbolic-ref", "-q", "HEAD"], capture_output=True, text=True,
+                             timeout=5, check=False)
+        if out.returncode != 1:  # 0: on a branch; 128: not a repository
+            return False
+        paths = subprocess.run(["git", "-C", cwd, "rev-parse", "--path-format=absolute", "--git-path", "rebase-merge",
+                                "--git-path", "rebase-apply"], capture_output=True, text=True, timeout=5, check=False)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return False
+    if paths.returncode != 0:
+        return False
+    return not any(os.path.isdir(path) for path in paths.stdout.split("\n") if path)
+
+
+def is_reviewer(agent: object) -> bool:
+    """The hook input's `agent_type` names a reviewer subagent (`<plugin>:` scope ignored)."""
+    return isinstance(agent, str) and bool(REVIEWER_NAME.search(agent.rsplit(":", 1)[-1]))
+
+
+def check_reviewer(sub: str, args: list[str], agent: str, where: str, project_dir: str) -> str | None:
+    """Reason for refusing a reviewer's `checkout|switch|reset|stash` in the project's checkout, or None."""
+    if sub not in CHECKOUT_MOVING or sub == "stash" and args[:1] in (["list"], ["show"]):
+        return None
+    target = git_toplevel(where)
+    if target is None or target != git_toplevel(project_dir):
+        return None  # outside the project's checkout: its own throwaway worktree, say
+    return (f"reviewer subagent `{agent}` must not run `git {sub}` in the author's checkout: review in a throwaway "
+            f"worktree (`git worktree add --detach <tmp> <sha>`, work under `<tmp>`, `git worktree remove <tmp>` at "
+            f"the end)")
+
+
 # --- Analysis -------------------------------------------------------------------------------------------------------
 
 RAW_PUSH = re.compile(r"\bgit\b[^;&|\n]*?\bpush\b(?P<args>[^;&|\n]*)")
@@ -540,16 +592,19 @@ def raw_reason(command: str, protected: list[str], cwd: str, advice: str) -> str
 
 
 def reason_for(command: str, protected: list[str], cwd: str, advice: str = "go through a branch and a PR",
-               depth: int = 0) -> str | None:
-    """Reason for refusing the first offending command of `command`, or None."""
+               depth: int = 0, *, agent: object = None, project_dir: str | None = None) -> str | None:
+    """Reason for refusing the first offending command of `command`, or None. `agent`: the hook input's
+    `agent_type` (a reviewer may not move the checkout of `project_dir`, by default `cwd`)."""
     if depth > MAX_DEPTH or "git" not in re.sub(r"['\"\\]", "", command):
         return None
+    reviewer = agent if is_reviewer(agent) else None
+    project_dir = project_dir or cwd
     try:
         tokens, nested = tokenize(command)
     except ParseError:
         return raw_reason(command, protected, cwd, advice)
     for script in nested:
-        reason = reason_for(script, protected, cwd, advice, depth + 1)
+        reason = reason_for(script, protected, cwd, advice, depth + 1, agent=reviewer, project_dir=project_dir)
         if reason:
             return reason
     base = cwd
@@ -557,7 +612,7 @@ def reason_for(command: str, protected: list[str], cwd: str, advice: str = "go t
     for words in simple_commands(tokens):
         words, script = unwrap(words)
         if script is not None:
-            reason = reason_for(script, protected, base, advice, depth + 1)
+            reason = reason_for(script, protected, base, advice, depth + 1, agent=reviewer, project_dir=project_dir)
             if reason:
                 return reason
             continue
@@ -568,6 +623,10 @@ def reason_for(command: str, protected: list[str], cwd: str, advice: str = "go t
         where = base
         for directory in dirs:
             where = os.path.join(where, os.path.expanduser(directory))
+        if reviewer and sub:
+            reason = check_reviewer(sub, args, reviewer, where, project_dir)
+            if reason:
+                return reason
         if sub in ("switch", "checkout"):
             switched = switched_branch(sub, args)
             if sub == "checkout" and switched and not any(a in ("-b", "-B", "--orphan") or a.startswith("--orphan=")
@@ -580,7 +639,11 @@ def reason_for(command: str, protected: list[str], cwd: str, advice: str = "go t
         if sub == "push":
             reason = check_push(args, protected, where, advice, heads.get(os.path.normpath(where)))
         elif sub == "commit":
+            head = heads.get(os.path.normpath(where))
             reason = check_commit(args)
+            if reason is None and (head == "" or head is None and detached_head(where)):
+                reason = ("`git commit` on a detached HEAD forbidden (the commit would reach no branch): "
+                          "`git switch <branch>` or `git switch -c <type>/<short-name>` first, then commit")
         else:
             reason = None
         if reason:
@@ -625,7 +688,8 @@ def main() -> int:
         protected = _string_list(config.get("protected_branches"), DEFAULT_PROTECTED)
         types = _string_list(config.get("branch_types"), DEFAULT_BRANCH_TYPES)
         advice = f"create a `<type>/<short-name>` branch (types: {', '.join(types)}) and a PR"
-        reason = reason_for(command, protected, cwd, advice)
+        reason = reason_for(command, protected, cwd, advice, agent=payload.get("agent_type"),
+                            project_dir=project_dir)
         doc = doc_path(project_dir)
     except Exception:  # noqa: BLE001 (a broken hook never blocks work)
         return 0
