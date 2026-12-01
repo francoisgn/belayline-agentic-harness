@@ -34,7 +34,9 @@ hotfix/* (from master) ──PR──▶ master, then carried over master → be
   protection or gitleaks.
 - Two lines of defence: the `guard-git` hook on the agent side refuses, before execution, force pushes, pushes to a
   protected branch (also `HEAD` or a bare `git push` from it), their deletion and `--no-verify`, through grouped
-  options, `git -C`/`-c` and the common shell wrappers; it lets `--dry-run` through. It fails **open** (unreadable
+  options, `git -C`/`-c` and the common shell wrappers; it lets `--dry-run` through. It also refuses a `git commit`
+  on a detached HEAD (outside a rebase), and, from a reviewer subagent (its `agent_type` names a reviewer),
+  `checkout`, `switch`, `reset` and `stash` in the author's checkout: a reviewer works in a throwaway worktree. It fails **open** (unreadable
   input, python3 missing) and can be bypassed (git alias, intermediate script or one passed on a shell's standard
   input, API): **the real protection remains the server-side ruleset** (PR required, no force-push, no deletion),
   always enabled.
