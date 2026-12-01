@@ -34,7 +34,9 @@ class Counters(unittest.TestCase):
 
     def test_runs_with_tests_pass(self):
         for runner, fixture in [("pytest", "pytest-ran.txt"), ("pytest", "pytest-q-ran.txt"),
-                                ("cargo", "cargo-ran.txt"), ("swift", "swift-xctest-ran.txt"),
+                                ("pytest", "pytest-color-ran.txt"),
+                                ("cargo", "cargo-ran.txt"), ("cargo", "cargo-color-ran.txt"),
+                                ("swift", "swift-xctest-ran.txt"),
                                 ("swift", "swift-swift-testing-ran.txt"), ("xcodebuild", "xcodebuild-ran.txt")]:
             with self.subTest(fixture=fixture):
                 proc = replay(runner, fixture)
@@ -43,7 +45,9 @@ class Counters(unittest.TestCase):
 
     def test_filter_matching_nothing_fails(self):
         for runner, fixture in [("pytest", "pytest-filter-matches-nothing.txt"), ("pytest", "pytest-all-skipped.txt"),
+                                ("pytest", "pytest-color-filter-matches-nothing.txt"),
                                 ("cargo", "cargo-filter-matches-nothing.txt"),
+                                ("cargo", "cargo-color-filter-matches-nothing.txt"),
                                 ("swift", "swift-filter-matches-nothing.txt"),
                                 ("xcodebuild", "xcodebuild-filter-matches-nothing.txt")]:
             with self.subTest(fixture=fixture):
@@ -58,6 +62,15 @@ class Counters(unittest.TestCase):
     def test_failing_command_keeps_its_exit_code(self):
         self.assert_exit(replay("cargo", "cargo-ran.txt", exit_code=101), 101)
         self.assert_exit(replay("pytest", "pytest-filter-matches-nothing.txt", exit_code=5), 5)
+
+    def test_reader_closing_early_keeps_the_verdict(self):
+        """`tests-ran.py … | head -1`: a closed pipe is not "zero tests ran"; the count is still read."""
+        fixture = FIXTURES / "cargo-ran.txt"
+        line = (f'"{sys.executable}" "{SCRIPT}" cargo -- sh -c \'yes x | head -n 200000; cat "$1"\' sh "{fixture}"'
+                ' | head -1; exit "${PIPESTATUS[0]}"')
+        proc = subprocess.run(["bash", "-c", line], capture_output=True, text=True)
+        self.assert_exit(proc, EXIT_OK)
+        self.assertNotIn("Traceback", proc.stderr)
 
     def test_no_counter_could_not_check(self):
         proc = replay("cargo", "no-counter.txt")

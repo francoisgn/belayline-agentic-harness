@@ -52,7 +52,8 @@ and every fix costs a run.
   a typo in `-only-testing`, `--filter`, `-k`) leaves most runners green. The step runs its command through the
   zero-tests guard, in the local command and in the workflow alike:
   `python3 .harness/scripts/tests-ran.py <xcodebuild|swift|pytest|cargo> -- <test command>` (exit 1 when zero tests
-  ran, 2 "could not check" for another runner or an output without counter; header of `scripts/tests-ran.py`).
+  ran, 2 "could not check" for another runner or an output without counter, shown as `FAILED (exit 2)` by the
+  local command; header of `scripts/tests-ran.py`).
   To switch it off, call the test command without it.
 - `CLAUDE.md` › Build and tests names it. The pre-commit hook runs its fast part.
 

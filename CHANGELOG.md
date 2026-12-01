@@ -10,7 +10,9 @@ moving to this version.
   `.harness/scripts/tests-ran.py <xcodebuild|swift|pytest|cargo> -- <test command>` runs the command and fails
   (exit 1) when its runner's counter says zero tests ran; another runner, or an output without a counter, is
   "could not check" (exit 2). The skeleton's example and CI-BASELINE §3 use it; LESSONS L72 moves to the Archive
-  (enforced), L01's last clause points at it. **Action**: in `scripts/local-check.sh` and the workflow step it
+  (enforced), L01's last clause points at it. Not yet verified on a Mac: the `xcodebuild` counters are those of
+  `swift test` (XCTest, Swift Testing); an `xcodebuild` output without them gives "could not check", never a pass.
+  **Action**: in `scripts/local-check.sh` and the workflow step it
   replays, prefix each test command with `python3 .harness/scripts/tests-ran.py <runner> --` (same line in both);
   to opt out, leave the command as it is.
 
