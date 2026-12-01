@@ -5,6 +5,18 @@ moving to this version.
 
 ## Unreleased
 
+- **Fix: guard-git bypasses on a line that changes branch** (#4): on a protected branch, `git checkout -b fix/y &&
+  git checkout - && git push` (also `switch -`, `@{-N}`) and `git switch -c fix/y; git push` (also `||`, `&`, when
+  the switch may have failed) passed; `git push origin 'refs/*:refs/*'` passed; `git switch -c fix/y && bash -c
+  'git push'` was refused by mistake. Now `-` / `@{-N}` re-read the repository's branch, a switch counts alone only
+  while `&&` chains it to the push or commit (otherwise the branch before it is checked too), a nested `bash -c` /
+  `eval` sees the branch chosen earlier on the line, and a wildcard under `refs/` covers `refs/heads/<protected>`.
+  `&>file` is now read as a redirection, not `&`. New refusal on a protected branch: `git switch -c fix/y; git push`
+  (chain with `&&`). The `harness.yml` template's `pr` job now runs on open PRs only (a label set on a merged PR,
+  such as the steward's `ledger: done`, ran the PR hygiene again). **Action**: update the harness (the plugin, or
+  `.harness/hooks/guard-git.py` through the sync); in your `harness.yml` (a seed the sync does not rewrite), add
+  `&& github.event.pull_request.state == 'open'` to the `if:` of the `pr` job.
+
 - **Zero-tests guard** (#126): a filtered test run whose filter matches nothing (`swift test --filter`, `cargo test`
   with a wrong name, a Swift Testing name without its `()`) exited 0 with no test run. New vendored
   `.harness/scripts/tests-ran.py <xcodebuild|swift|pytest|cargo> -- <test command>` runs the command and fails

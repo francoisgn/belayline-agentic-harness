@@ -41,7 +41,8 @@ jobs:
     uses: francoisgn/belayline-agentic-harness/.github/workflows/issue-hygiene.yml@v0.6.0
 
   pr:
-    if: github.event_name == 'pull_request' && github.event.action != 'closed'
+    # Open PRs only: a label set on a merged PR (`ledger: done` by the steward) must not run the hygiene again.
+    if: github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.pull_request.state == 'open'
     permissions:
       contents: read
       issues: write
