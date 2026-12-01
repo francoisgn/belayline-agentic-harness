@@ -80,7 +80,7 @@ to the session; on the Mac: `gh auth login && gh auth setup-git`).
 7. **After the merge** (operator): run the "Harness" workflow by hand (`workflow_dispatch`) to create the labels;
    upload the social preview (Settings → General → Social preview);
    create the secret `REPO_ADMIN_TOKEN` (fine-grained token, this repository only, "Administration: read and write",
-   [§Repository settings](#repository-settings)), or set `require_token: false` on the `settings` job: the first push
+   [§Repository settings](#repository-settings-as-code)), or set `require_token: false` on the `settings` job: the first push
    fails that job otherwise;
    if this harness repository is private, check Actions access ([ADR 0001](adr/0001-distribution-mechanism.md)).
 
