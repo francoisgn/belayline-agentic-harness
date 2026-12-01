@@ -148,6 +148,35 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual((cur["topics"], cur["rulesets"][0]["rules"]), (["a"], RULESET["rules"]))
 
 
+class TokenGateTests(unittest.TestCase):
+    """#165: a missing REPO_ADMIN_TOKEN must not leave the job green when a settings file exists."""
+
+    def test_token_present_no_gate(self):
+        self.assertIsNone(rs.token_gate("t", True, True))
+
+    def test_file_without_token_fails_by_default(self):
+        code, msg = rs.token_gate("", True, True)
+        self.assertEqual(code, 1)
+        self.assertTrue(msg.startswith("::error::"))
+
+    def test_opt_out_warns_and_passes(self):
+        code, msg = rs.token_gate(None, True, False)
+        self.assertEqual(code, 0)
+        self.assertTrue(msg.startswith("::warning::"))
+
+    def test_no_file_nothing_to_apply(self):
+        self.assertEqual(rs.token_gate("", False, True)[0], 0)
+
+    def test_cli_exits_non_zero_without_token_and_zero_with_opt_out(self):
+        import os, subprocess, sys
+        env = {k: v for k, v in os.environ.items() if k != "GH_TOKEN"}
+        run = lambda *x: subprocess.run([sys.executable, str(ROOT / "scripts/repo-settings.py"), "--repo", "o/r",
+                                         "--file", str(ROOT / ".github/repo-settings.json"), *x],
+                                        env=env, capture_output=True, text=True).returncode
+        self.assertEqual(run(), 1)
+        self.assertEqual(run("--require-token", "false"), 0)
+
+
 class ShippedSettingsTests(unittest.TestCase):
     def test_framework_and_template_settings_are_valid(self):
         for p in (ROOT / ".github/repo-settings.json", ROOT / "templates/.github/repo-settings.json"):

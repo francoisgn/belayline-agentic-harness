@@ -79,6 +79,9 @@ to the session; on the Mac: `gh auth login && gh auth setup-git`).
    moved; no `### Ledger`: tooling).
 7. **After the merge** (operator): run the "Harness" workflow by hand (`workflow_dispatch`) to create the labels;
    upload the social preview (Settings → General → Social preview);
+   create the secret `REPO_ADMIN_TOKEN` (fine-grained token, this repository only, "Administration: read and write",
+   [§Repository settings](#repository-settings-as-code)), or set `require_token: false` on the `settings` job: the first push
+   fails that job otherwise;
    if this harness repository is private, check Actions access ([ADR 0001](adr/0001-distribution-mechanism.md)).
 
 ### Integration branch that is not the default branch
@@ -243,7 +246,9 @@ script `.harness/scripts/repo-settings.py`) applies it at merge:
 | `rulesets` | Rulesets managed by name (created or updated, never deleted automatically): default branch protection, required checks |
 
 - **Once, by the owner**: create a fine-grained token limited to the repository, "Administration: read and write",
-  and store it as the repository secret `REPO_ADMIN_TOKEN`. Without it, the job warns and does nothing.
+  and store it as the repository secret `REPO_ADMIN_TOKEN`. Without it the job **fails** (on push, manual run and the Monday check) while
+  `.github/repo-settings.json` exists, so the gap is visible; a project that applies settings by hand on purpose sets
+  `require_token: false` on the `settings` job (the job then only warns, when the settings file exists). Part of the adoption checklist.
 - **Drift**: every Monday the job compares the repository to the file and fails if a setting was changed by hand.
 - Required checks: the name of a direct job of a workflow triggered by `pull_request` (the check of a reusable
   workflow's job is called `caller / called`). A wrong name would block every PR: `check-framework.py` verifies it

@@ -5,7 +5,9 @@ name: Repository settings (reusable)
 #   - `apply: true` (push to the default branch, manual run): applies the differences;
 #   - `apply: false` (scheduled): drift check; fails if someone changed a setting by hand.
 # Secret REPO_ADMIN_TOKEN: fine-grained token limited to THIS repository, "Administration: read and write" (+ "Metadata:
-# read"). Missing → a warning and nothing else (the repository stays usable before the token is created).
+# read"). Missing while the settings file exists → the job FAILS (a green job hid settings never applied, #165),
+# on push, manual run and the weekly drift check alike; `require_token: false` turns it into a warning (settings
+# applied by hand on purpose).
 on:
   workflow_call:
     inputs:
@@ -18,6 +20,9 @@ on:
       script:
         type: string
         default: ".harness/scripts/repo-settings.py"
+      require_token:
+        type: boolean
+        default: true
     secrets:
       REPO_ADMIN_TOKEN:
         required: false
@@ -43,14 +48,14 @@ jobs:
           APPLY: ${{ inputs.apply }}
           FILE: ${{ inputs.file }}
           SCRIPT: ${{ inputs.script }}
+          REQUIRE_TOKEN: ${{ inputs.require_token }}
         run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::warning::Secret REPO_ADMIN_TOKEN missing: settings not applied (docs/ADOPTION.md §Repository settings)"
-            exit 0
-          fi
           if [ "$APPLY" = "true" ]; then
-            python3 "$SCRIPT" --repo "$GITHUB_REPOSITORY" --file "$FILE" --apply
+            python3 "$SCRIPT" --repo "$GITHUB_REPOSITORY" --file "$FILE" --require-token "$REQUIRE_TOKEN" --apply
           else
-            python3 "$SCRIPT" --repo "$GITHUB_REPOSITORY" --file "$FILE" \
-              || { echo "::error::Drift: a setting was changed outside the file (see the plan above)"; exit 1; }
+            python3 "$SCRIPT" --repo "$GITHUB_REPOSITORY" --file "$FILE" --require-token "$REQUIRE_TOKEN" || {
+              rc=$?
+              [ "$rc" -eq 2 ] && echo "::error::Drift: a setting was changed outside the file (see the plan above)"
+              exit 1
+            }
           fi

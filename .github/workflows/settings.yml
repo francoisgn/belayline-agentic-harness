@@ -3,7 +3,7 @@ name: Settings
 # Repository settings of the harness "as code" (.github/repo-settings.json): applied on merge, drift checked every
 # week. Same logic as the reusable workflow repo-settings.yml used by projects, as a direct job here (the harness runs
 # its own script; a local call `uses: ./…` is flagged by zizmor, audit self-repository).
-# Secret REPO_ADMIN_TOKEN: fine-grained token limited to this repository, "Administration: read and write". Missing → warning.
+# Secret REPO_ADMIN_TOKEN: fine-grained token limited to this repository, "Administration: read and write". Missing → the job fails (#165); a fork that does not manage settings disables this workflow.
 # The labels of the harness repository are synced by labels-sync.yml itself (its `push` trigger).
 on:
   push:
@@ -36,13 +36,12 @@ jobs:
           GH_TOKEN: ${{ secrets.REPO_ADMIN_TOKEN }}
           EVENT: ${{ github.event_name }}
         run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::warning::Secret REPO_ADMIN_TOKEN missing: settings not applied (docs/ADOPTION.md §Repository settings)"
-            exit 0
-          fi
           if [ "$EVENT" = "schedule" ]; then
-            python3 scripts/repo-settings.py --repo "$GITHUB_REPOSITORY" \
-              || { echo "::error::Drift: a setting was changed outside the file (see the plan above)"; exit 1; }
+            python3 scripts/repo-settings.py --repo "$GITHUB_REPOSITORY" || {
+              rc=$?
+              [ "$rc" -eq 2 ] && echo "::error::Drift: a setting was changed outside the file (see the plan above)"
+              exit 1
+            }
           else
             python3 scripts/repo-settings.py --repo "$GITHUB_REPOSITORY" --apply
           fi

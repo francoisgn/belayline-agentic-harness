@@ -5,6 +5,14 @@ moving to this version.
 
 ## Unreleased
 
+- **Fix: a missing `REPO_ADMIN_TOKEN` left the settings job green** (#165): `repo-settings.yml` (and the harness's own
+  `settings.yml`) warned and exited 0, so a description, topics and ruleset could stay unapplied unnoticed, the Monday
+  drift check included. Now the job fails when `.github/repo-settings.json` exists and the token is missing; new
+  input `require_token` (default `true`) to opt out. **Action**: create the `REPO_ADMIN_TOKEN` secret (fine-grained,
+  this repository only, "Administration: write"), or, if you apply settings by hand, set `require_token: false` in
+  the `settings` job of your `harness.yml` after updating the harness. Update the `repo-settings.yml` pin through the sync (`/harness-update`), not by hand:
+  the synced `.harness/scripts/repo-settings.py` must be the version that has `--require-token`.
+
 - **Fix: a pinned reviewer model could equal the author's** (#136): `adversarial-reviewer` and the compliance agents
   pinned `model: opus`, so an Opus-authored PR reviewed without an explicit `model` was reviewed by Opus. The pin is
   gone (`check-framework.py` now refuses one on these agents); the launcher passes `model` explicitly
