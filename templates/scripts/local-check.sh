@@ -132,9 +132,11 @@ finish() {
 # >>> steps
 # Skeleton: no step yet, so the result is INCOMPLETE. Run the skill /local-check, or copy each step of the project's
 # CI workflows here, with the same name and command. Examples:
-#   step "Tests" "cargo" "src/* tests/* Cargo.*" <<'CMD'
-#   cargo test --workspace
+#   step "Tests" "python3 cargo" "src/* tests/* Cargo.*" <<'CMD'
+#   python3 .harness/scripts/tests-ran.py cargo -- cargo test --workspace
 #   CMD
+# A test step goes through the zero-tests guard (runners xcodebuild, swift, pytest, cargo), here and in CI: a filter
+# that matches nothing fails instead of passing with no test run (CI-BASELINE.md §3).
 #   step "iOS build" "os:Darwin xcodebuild" "App/*" <<'CMD'
 #   xcodebuild -scheme App -destination 'generic/platform=iOS Simulator' build
 #   CMD

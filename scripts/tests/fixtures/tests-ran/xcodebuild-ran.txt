@@ -1,0 +1,19 @@
+Test Suite 'Selected tests' started at 2026-11-20 10:04:51.118.
+Test Suite 'AppTests.xctest' started at 2026-11-20 10:04:51.119.
+Test Suite 'AppTests.xctest' passed at 2026-11-20 10:04:51.119.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'Selected tests' passed at 2026-11-20 10:04:51.120.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.002) seconds
+◇ Test run started.
+↳ Testing Library Version: 124.4
+↳ Target Platform: arm64e-apple-ios14.0-simulator
+◇ Suite ReaderTests started.
+◇ Test opensLink() started.
+✔ Test opensLink() passed after 0.012 seconds.
+✔ Suite ReaderTests passed after 0.012 seconds.
+✔ Test run with 1 test passed after 0.013 seconds.
+
+Test session results, code coverage, and logs:
+	/Users/runner/Library/Developer/Xcode/DerivedData/App/Logs/Test/Test-App-2026.11.20_10-04-43-+0000.xcresult
+
+** TEST SUCCEEDED **

@@ -1,0 +1,12 @@
+Test Suite 'Selected tests' started at 2026-12-01 22:11:17.577
+Test Suite 'XCLibTests' started at 2026-12-01 22:11:17.578
+Test Case 'XCLibTests.testOne' started at 2026-12-01 22:11:17.578
+Test Case 'XCLibTests.testOne' passed (0.001 seconds)
+Test Suite 'XCLibTests' passed at 2026-12-01 22:11:17.579
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'Selected tests' passed at 2026-12-01 22:11:17.579
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+◇ Test run started.
+↳ Testing Library Version: 6.2.4 (5ee435b15ad40ec)
+↳ Target Platform: x86_64-unknown-linux-gnu
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.

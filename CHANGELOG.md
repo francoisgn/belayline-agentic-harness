@@ -17,6 +17,17 @@ moving to this version.
   `.harness/hooks/guard-git.py` through the sync); in your `harness.yml` (a seed the sync does not rewrite), add
   `&& github.event.pull_request.state == 'open'` to the `if:` of the `pr` job.
 
+- **Zero-tests guard** (#126): a filtered test run whose filter matches nothing (`swift test --filter`, `cargo test`
+  with a wrong name, a Swift Testing name without its `()`) exited 0 with no test run. New vendored
+  `.harness/scripts/tests-ran.py <xcodebuild|swift|pytest|cargo> -- <test command>` runs the command and fails
+  (exit 1) when its runner's counter says zero tests ran; another runner, or an output without a counter, is
+  "could not check" (exit 2). The skeleton's example and CI-BASELINE §3 use it; LESSONS L72 moves to the Archive
+  (enforced), L01's last clause points at it. Not yet verified on a Mac: the `xcodebuild` counters are those of
+  `swift test` (XCTest, Swift Testing); an `xcodebuild` output without them gives "could not check", never a pass.
+  **Action**: in `scripts/local-check.sh` and the workflow step it
+  replays, prefix each test command with `python3 .harness/scripts/tests-ran.py <runner> --` (same line in both);
+  to opt out, leave the command as it is.
+
 - **guard-git: reviewer subagents and detached-HEAD commits** (#125, retires L83): the hook now refuses `git
   checkout`, `switch`, `reset` and `stash` (but `stash list|show`) when the hook input's `agent_type` names a
   reviewer (`review` in the name, or `compliance-…`; plugin scope ignored) and the command targets the project's
