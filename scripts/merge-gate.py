@@ -250,7 +250,7 @@ def check_body(body, lines, ledger):
     if "models" in lines:
         m = MODELS_RE.search(text)
         names = [re.sub(r"\s+", " ", re.sub(r"\(.*?\)", "", g)).strip().lower() for g in m.groups()] if m else []
-        if not m or not all(names) or names[0].strip("…. ") == "":
+        if not m or any(n.strip("…. ") in ("", "tbd", "?") for n in names):
             gaps.append("Author model: … · reviewer: … (both models named)")
         elif names[0] == names[1]:
             gaps.append("Author model and reviewer model must differ")

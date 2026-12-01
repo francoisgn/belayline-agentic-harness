@@ -45,7 +45,7 @@ Rules:
    authentication or security call for the highest tier.
 3. When a non-Anthropic model wrote or reviewed, add a high-tier Claude review (Opus or Fable): the harness lessons
    and conventions were built and measured with them.
-4. Every PR and every verdict name the exact model (`Author model:`, `(<model>, …)` in the verdict). The **author** is the model that wrote the code (the sub-agent's), not its orchestrator's. The merge gate (`body_lines` → `models`) refuses a PR without the `Author model: … · reviewer: …` line, or whose two models are equal.
+4. Every PR and every verdict name the exact model (`Author model:`, `(<model>, …)` in the verdict). The **author** is the model that wrote the code (the sub-agent's), not its orchestrator's. The merge gate (`body_lines` → `models`) refuses a PR without the `Author model: … · reviewer: …` line, or whose two models are equal (names compared literally, self-reported).
 5. Model names change fast: reason in **tiers** (fast, solid, strong, frontier), take the most recent of the tier.
 
 The `difficulty:` labels point to these **tiers**, whatever the provider:

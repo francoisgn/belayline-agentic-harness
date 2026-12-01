@@ -85,7 +85,7 @@ git clone --depth 1 --branch v0.5.0 https://github.com/francoisgn/belayline-agen
 3. TDD in `HFRKit` (engine, testable on Linux): red Swift Testing tests, then code, then green
    (`swift test --filter`, checking that tests did run: L01). The SwiftUI UI is reviewed with a compiler's rigour
    (L58); the Xcode build is done on a Mac ([MAC-HANDOFF](MAC-HANDOFF.md)).
-4. `/lessons-check` (lessons of the harness **and** of HFRnow), then the `adversarial-reviewer` subagent on Opus
+4. `/lessons-check` (lessons of the harness **and** of HFRnow), then the `adversarial-reviewer` subagent on Opus (passed explicitly as `model`; the agent pins none)
    (`hfrnow.orc-0711.rev.pr340`), then `/compliance-review`: the diff touches cookie storage → `compliance-gdpr`
    (`hfrnow.orc-0711.conf-gdpr.pr340`).
 5. Frequent pushes to the draft PR (body: `LOT-082`, `Closes #312`, `Claim: hfrnow.orc-0711.lot.LOT-082`, and

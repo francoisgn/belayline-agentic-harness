@@ -15,7 +15,7 @@ Reference: `.harness/docs/COMPLIANCE.md`.
    required by a `compliance: <id>` label on the linked issues. None → "no compliance framework enabled", stop.
 2. **Scope**: `out of scope` (configured paths and keywords not touched) → `OUT OF SCOPE` without launching;
    `to assess` → read the "When to step in" section of the agent or the spec and decide.
-3. **Launch in parallel** the relevant subagents (`compliance-<id>`), named `<project>.<orc>.conf-<id>.<target>`
+3. **Launch in parallel** (pass `model` explicitly, never the author's: the agents pin none) the relevant subagents (`compliance-<id>`), named `<project>.<orc>.conf-<id>.<target>`
    (ORCHESTRATION §7; description `conf-<id> <target> — compliance`); in `spec` mode, the `compliance-reviewer` agent
    gets `Spec: <file>` at the top of its prompt. Each one receives: the diff, the head (SHA), the linked spec,
    `ESSENTIALS.md`. Never the author's conclusions. They are read-only.

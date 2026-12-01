@@ -290,6 +290,8 @@ class BodyTests(unittest.TestCase):
         same = base + "Author model: Opus 5.5 (a.b.lot.7) · reviewer: opus 5.5 (a.b.rev.7)\n"
         row = self.body_row(same)
         self.assertTrue(row.startswith("missing") and "differ" in row, row)
+        half = base + "Author model: Sonnet 5.5 (a.b.lot.7) · reviewer: … (a.b.rev.7)\n"
+        self.assertTrue(self.body_row(half).startswith("missing"))
         ok = base + "Author model: Sonnet 5.5 (a.b.lot.7) · reviewer: Opus 5.5 (a.b.rev.7)\n"
         self.assertTrue(self.body_row(ok).startswith("ok"))
         self.assertIsNone(self.body_row(same, {"merge_gate": {"body_lines": []}}))
