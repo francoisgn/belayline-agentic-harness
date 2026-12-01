@@ -1,0 +1,7 @@
+[1m[92m    Finished[0m `test` profile [unoptimized + debuginfo] target(s) in 0.00s
+[1m[92m     Running[0m unittests src/lib.rs (target/debug/deps/rs-ffdf3d4f8e2db1ed)
+
+running 0 tests
+
+test result: [32mok[m. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+

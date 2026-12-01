@@ -1,0 +1,15 @@
+Test Suite 'Selected tests' started at 2026-11-20 10:02:11.204.
+Test Suite 'AppTests.xctest' started at 2026-11-20 10:02:11.205.
+Test Suite 'AppTests.xctest' passed at 2026-11-20 10:02:11.205.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'Selected tests' passed at 2026-11-20 10:02:11.206.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.002) seconds
+◇ Test run started.
+↳ Testing Library Version: 124.4
+↳ Target Platform: arm64e-apple-ios14.0-simulator
+✔ Test run with 0 tests passed after 0.001 seconds.
+
+Test session results, code coverage, and logs:
+	/Users/runner/Library/Developer/Xcode/DerivedData/App/Logs/Test/Test-App-2026.11.20_10-02-03-+0000.xcresult
+
+** TEST SUCCEEDED **
