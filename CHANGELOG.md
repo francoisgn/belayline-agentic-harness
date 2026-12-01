@@ -15,6 +15,13 @@ moving to this version.
   or `.harness/hooks/guard-git.py` through the sync); launch reviewers with their own agent (`adversarial-reviewer`,
   `compliance-*`) and commit only from a branch.
 
+## 0.6.0 — 2026-12-01
+
+Two defaults change for adopting projects (hence a minor version): the merge gate now requires a PR line naming the
+author and reviewer models and refuses equal ones (#136), and the settings job fails when `.github/repo-settings.json`
+exists without `REPO_ADMIN_TOKEN` (#165). Both can be switched off. The `harness-sync.yml` template fix (#160) is a
+seed: copy its two steps by hand.
+
 - **Fix: a missing `REPO_ADMIN_TOKEN` left the settings job green** (#165): `repo-settings.yml` (and the harness's own
   `settings.yml`) warned and exited 0, so a description, topics and ruleset could stay unapplied unnoticed, the Monday
   drift check included. Now the job fails when `.github/repo-settings.json` exists and the token is missing; new
