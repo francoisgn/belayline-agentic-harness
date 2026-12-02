@@ -19,6 +19,73 @@ moving to this version.
   **Action**: none for a project without Xcode; an iOS project lists its signed release workflow or script in
   `xcodebuild_signing.allow` (or fixes the call) before the next sync.
 
+- **Documented: a user-scope plugin lists the harness skills and agents twice in an adopted project** (#135): checked
+  in a real session (Claude Code 2.1.334), both the skills and the agents appear bare and as `belayline:<name>`
+  (~1,900 tokens per session: 12 skill and 13 agent descriptions). ADOPTION §Optional: the plugin for local sessions now says so and gives the per-project
+  switch-off (`enabledPlugins` `false` in `.claude/settings.local.json` or `.claude/settings.json`). No code change.
+  **Action**: an operator with the plugin at user scope adds that line to their adopted projects.
+
+- **Code Mode documented as an option for local sessions, `guard-git` tested on its commands** (#142): `docs/FINOPS.md`
+  §3 and `docs/factory/spawn-economics.md` describe Claude Code's experimental Code Mode (fewer tokens on tasks with
+  many related tool calls, per the vendor doc read 2026-12-02): terminal sessions only, never cloud sessions, enabled
+  by the user, how rules and hooks apply; a measurement protocol with an empty results table. No rule, nothing turned
+  on. `test_guard_git.py` gains `test_code_mode_command_forms` (`cd 'app' && git push …` forms, seen failing when the
+  hook stops splitting compound commands). **Action**: none.
+
+- **github-script compile test: extractor hardened** (#159): `scripts/tests/test_github_script.py` took the first
+  `script:` of a step (an `env:` key named `script` won), read only the first line of a multi-line inline scalar,
+  merged a step opened by a bare `-` into the previous one, and ignored an explicit indentation indicator
+  (`script: >2`), so a script could be compiled as other text than github-script runs while the test stayed green.
+  `script:` is now read only as a child of the step's `with:`, a bare `-` opens a step, `|N`/`>N` set the content
+  indentation to the key's plus N, and a multi-line, unterminated or `#`-commented plain inline scalar is reported as an unextracted
+  step (the test fails). Test-only; no switch needed. **Action**: none.
+
+- **Shorter skill and agent descriptions, capped** (#133): `compliance-review`, `readme-update`, `local-check`,
+  `lot-finish` and `doc-steward` descriptions cut to 258-325 characters with their trigger conditions kept (319 characters,
+  ~80 tokens per session saved in an adopted project). `check-framework.py` now fails a skill or agent `description` over 350
+  characters (`DESCRIPTION_LIMIT`). **Action**: none.
+
+- **Seeded `docs/DECISIONS.md` names the checker that runs** (#162): the template said `scripts/decisions-check.py`,
+  a path that exists in the harness repository only; in an adopting project the vendored copy is
+  `.harness/scripts/decisions-check.py` (`harness.manifest`; what `docs-security.yml` runs).
+  The template now names it. A test pins it. **Action**: none; a project that already seeded the file may fix
+  the one line by hand (the sync never overwrites a seeded file).
+
+- **Fix: `pr-issue-line.py` warned on every run** (#189 follow-up): its docstring held `\d` in a non-raw string
+  (`SyntaxWarning: invalid escape sequence`, an error in a later Python). Raw docstring; a test now compiles every
+  `scripts/*.py` with warnings as errors. **Action**: none (the sync brings the script).
+
+- **Binary delivery artefacts: a release asset plus off-git storage, never in git** (#112): store visuals, videos,
+  signed builds and PDFs in git (even with LFS) weigh on every clone and spend a quota for no useful diff.
+  BRANCHING-RELEASE gains §Binary artefacts (six points, the public-repository warning: release assets are public
+  there). New vendored `.harness/scripts/archive-artifact.py <name> <version> <files…>`: reproducible zip with
+  `SHA256SUMS`, manifest and explicit order, plus `.sha256`; attached to the existing release `v<version>`, removed
+  from the previous release only once the upload is listed; refused in a release for an artefact declared
+  `sensitive`, or not declared `publishable` in a public repository; copied to
+  `<storage root>/<repo>/<artefact>/<version>/` (`HARNESS_ARTIFACT_STORAGE` or `artifacts.storage_root`), reported
+  "not done" (exit 3, with the `--no-release` command for a machine that reaches it) when the root is unset or
+  unreachable. `/lot-finish` runs `archive-artifact.py --check` (the project's `artifacts.production_check` per
+  artefact), skipped when none is declared. New `.harness/config.json` key `artifacts` (seed and ADOPTION table).
+  **Action**: none unless the project ships binary artefacts; then declare them in `.harness/config.json` ›
+  `artifacts.items` (the seed is never rewritten: add the key by hand), set `HARNESS_ARTIFACT_STORAGE` on the machine
+  that reaches the storage, and, for the end-of-lot check, an `artifacts.production_check` command.
+
+- **One parser for a PR's issue line** (#148): pr-hygiene.yml, the merge gate and the README progress / status sweep
+  (`readme-progress.py`, `issue-reconcile.py`) each carried their own `Closes/Refs #n` pattern, so a body one check
+  accepted could be one another ignored (`- Closes #12`, `**Closes #12**`, `LOT-012 · Closes #12` passed
+  pr-hygiene but failed the merge gate's line-start rule). New `scripts/pr-issue-line.py` (vendored to
+  `.harness/scripts/`) holds the one grammar, stated in CONVENTIONS §Pull requests: a GitHub closing keyword or
+  `Refs`, an optional `:`, `#n` of this repository, anywhere in a line, never in an HTML comment; it returns
+  `closes` and `refs`, and the PR's issue is the first `Closes`, else the first `Refs`. The merge gate and
+  `readme-progress.py` import it; pr-hygiene.yml carries its pattern verbatim (checked by a test). Changes: the
+  merge gate now accepts decorated lines; pr-hygiene no longer counts `Closes owner/repo#n` (another repository's
+  issue) as this PR's issue line; the README progress block ignores issue lines inside HTML comments; everywhere, the keyword
+  and `#n` must share a line (`Closes\n#4` no longer counts) and `#n` must end on a word boundary (`Closes #4abc` no longer
+  counts).
+  **Action**: update the harness (`pr-issue-line.py` arrives next to `merge-gate.py`). A project with its own
+  issue-line regex (claim check, sweep, ledger) can load `.harness/scripts/pr-issue-line.py` by path and call
+  `parse`, `issue` or `linked` instead.
+
 - **Compliance agents vendored only when enabled** (#132): `harness-sync.sh` vendored the whole agents folder, so the
   descriptions of the 9 compliance agents and of `/compliance-review` (~750 tokens, chars/4) loaded in every session
   of an adopted project, whatever `.harness/config.json` › `compliance` said. The sync now vendors

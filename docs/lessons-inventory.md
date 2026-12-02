@@ -178,8 +178,10 @@ Count check: yes 7 (L50, L52, L59, L64, L72, L74, L83); partly 41; no 41; total 
 | **Total** | **~15,508** | **~15,535** | **~3,877** |
 
 If the operator also has the Belayline plugin installed at user scope in an adopted project, its skills are listed
-again under `belayline:<name>` (+~900 tokens); its agents share names with the vendored ones, which win by priority.
-The hook already silences the plugin's copy. Whether the duplicate skill listing appears is to verify in a session.
+again under `belayline:<name>`, and so are its agents (+~1,900 tokens: the plugin ships all 12 skills and 13 agents).
+The hook already silences the plugin's copy. Verified in a session (#135, 2026-12-02, Claude Code 2.1.334): the skills
+**and the agents** are listed twice (bare and `belayline:<name>`); `enabledPlugins` set to `false` for the project
+removes the plugin's copy. Documented in ADOPTION §Optional: the plugin for local sessions.
 
 ### Measured: per skill and agent
 
@@ -238,10 +240,10 @@ Context cost (`type: feature` unless noted):
 1. `harness-sync.sh`: vendor a compliance agent (and `/compliance-review`, `compliance-reviewer`) only when
    `.harness/config.json` › `compliance` enables it; up to ~750 tokens per session.
 2. Shorten the five longest descriptions (`compliance-review`, `readme-update`, `local-check`, `lot-finish`,
-   `doc-steward`), and add a description length limit to `check-framework.py` (`type: chore`); ~200 tokens.
+   `doc-steward`), and add a description length limit to `check-framework.py` (`type: chore`); ~80 tokens (done, #133).
 3. `disable-model-invocation: true` on `harness-update`, `feedback-triage`, `status-report` (operator decision on
    the trade-off above); ~190 tokens.
 4. Verify in a session whether the user-scope plugin duplicates the skill listing in an adopted project; if so,
-   document disabling it per project in ADOPTION (`type: chore`).
+   document disabling it per project in ADOPTION (`type: chore`). Done (#135): duplicated, documented.
 
 The "Overlap" column goes to #114 as input, unchanged.

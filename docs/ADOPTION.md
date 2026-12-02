@@ -16,15 +16,17 @@ Why this mechanism (vendoring + plugin + reusable workflows) and its limits: [AD
 | `.claude/skills/<skill>/SKILL.md` | copy | Harness (`/intent`, `/lot-start`, `/lot-finish`, `/review-round`, `/feedback-triage`, `/lessons-check`, `/lesson-propose`, `/compliance-review`, `/status-report`, `/harness-update`) |
 | `.claude/agents/*.md` | copy | Harness: `adversarial-reviewer`, `issue-steward`, `doc-steward`, `flow-monitor`, `compliance-*` (only those `compliance` enables in `.harness/config.json`, [COMPLIANCE](COMPLIANCE.md) §2) |
 | `.harness/scripts/flow-metrics.py` | copy | Harness: flow dashboard (`flow-report.yml`, `/status-report`) |
-| `.harness/scripts/merge-gate.py` | copy | Harness: merge gate, "may merge now" or why not (CONVENTIONS.md §Pull requests); needs `flow-metrics.py` next to it |
-| `.harness/scripts/readme-progress.py` | copy | Harness: README progress table generated from the issues (`/readme-update`) |
-| `.harness/scripts/issue-reconcile.py` | copy | Harness: `status:` labels brought in line with issues, PRs and claims, no workflow needed (session start, after a merge, `issue-reconcile.yml`); imports `readme-progress.py` |
+| `.harness/scripts/merge-gate.py` | copy | Harness: merge gate, "may merge now" or why not (CONVENTIONS.md §Pull requests); needs `flow-metrics.py` and `pr-issue-line.py` next to it |
+| `.harness/scripts/pr-issue-line.py` | copy | Harness: the one parser of a PR's issue line, `Closes/Refs #n` (CONVENTIONS.md §Pull requests); imported by `merge-gate.py` and `readme-progress.py` |
+| `.harness/scripts/readme-progress.py` | copy | Harness: README progress table generated from the issues (`/readme-update`); needs `pr-issue-line.py` next to it |
+| `.harness/scripts/issue-reconcile.py` | copy | Harness: `status:` labels brought in line with issues, PRs and claims, no workflow needed (session start, after a merge, `issue-reconcile.yml`); imports `readme-progress.py` (and so `pr-issue-line.py`) |
 | `.harness/scripts/decisions-check.py` | copy | Harness: `docs/DECISIONS.md` has at most one decision in force per scope key (`docs-security.yml`, input `decisions`) |
 | `.harness/scripts/toolchain-parity.py` | copy | Harness: the cloud setup script (default `scripts/cloud-setup.sh`) pins the toolchain versions the workflows pin (`docs-security.yml`, input `toolchain-parity`; patterns and exceptions in `.harness/config.json` › `toolchain_parity`) |
 | `.harness/scripts/xcodebuild-signing.py` | copy | Harness: no `xcodebuild` call in a workflow or script signs (`-allowProvisioningUpdates`, or a build without `CODE_SIGNING_ALLOWED=NO`); nothing to check without Xcode (`docs-security.yml`, input `xcodebuild-signing`; a signed release build and the switch in `.harness/config.json` › `xcodebuild_signing`) |
 | `.harness/scripts/job-timeout.py` | copy | Harness: every job of `.github/workflows/` that runs steps has `timeout-minutes` (`docs-security.yml`, input `job-timeout`; exceptions and ceiling in `.harness/config.json` › `job_timeout`) |
 | `.harness/scripts/orch-state.py`, `.harness/templates/child-report.md` | copy | Harness: the orchestrator's State comment on its memory issue, and the report template a child posts on its PR ([ORCHESTRATION](ORCHESTRATION.md) §8); the script needs `decisions-check.py` and `flow-metrics.py` next to it |
 | `.harness/scripts/doc-steward.py` | copy | Harness: doc steward's "anything to fold?" decision, the one-fold-at-a-time guard (`fold-guard`), the `note` helper, docs PR body and weekly audit issues (`doc-steward.yml`) |
+| `.harness/scripts/archive-artifact.py` | copy | Harness: binary delivery artefacts as a release asset plus off-git storage, and the end-of-lot check of `/lot-finish` ([BRANCHING-RELEASE](BRANCHING-RELEASE.md#binary-artefacts)) |
 | `.claude/settings.json` | merge | Project; the harness only **adds** its two hooks if they are missing |
 | `CLAUDE.md`, `AGENTS.md` | marked block | Project, except the block `<!-- harness:begin harness -->…<!-- harness:end harness -->` |
 | `.harness/config.json`, `.github/labels.local.json`, issue and PR templates, `docs/lots/TEMPLATE.md`, `docs/DECISIONS.md`, `.markdownlint-cli2.jsonc`, `.coderabbit.yaml`, `.github/workflows/harness.yml`, `.github/workflows/harness-sync.yml` | seed | Project: created if missing, never rewritten (except the `@vX.Y.Z` references of `harness.yml`) |
@@ -132,8 +134,8 @@ claude plugin marketplace add francoisgn/belayline-agentic-harness
 claude plugin install belayline@belayline        # user scope
 ```
 Its skills are then called `/belayline:lot-start`, etc. Automatic update: `/plugin` → Marketplaces →
-Belayline → Enable auto-update. To declare it in a repository (local sessions only; a cloud session
-ignores it), add to `.claude/settings.json`, with `ref` set to a harness tag:
+Belayline → Enable auto-update. To declare it in a repository that has **not** adopted the harness (local sessions
+only; a cloud session ignores it), add to `.claude/settings.json`, with `ref` set to a harness tag:
 ```json
 {
   "extraKnownMarketplaces": {
@@ -146,8 +148,21 @@ The plugin is named `belayline` on `master` and in every tag after v0.3.0
 ([ADR 0004](adr/0004-plugin-named-belayline.md)). With `ref` v0.3.0 or earlier it is `belay@belayline`, with skills
 `/belay:<skill>`. A marketplace added without `ref` follows `master`; refresh it with
 `claude plugin marketplace update belayline`.
-In an adopted repository, prefer **not** to enable it (the skills would exist twice, `/lot-start` and
-`/belayline:lot-start`).
+In an adopted repository, **do not enable it**: with the vendored `.claude/skills/` and `.claude/agents/` present, a
+plugin installed at user scope lists every skill and every agent twice (`/lot-start` and `/belayline:lot-start`,
+`doc-steward` and `belayline:doc-steward`), about 1,900 tokens of descriptions in every session for nothing.
+Checked on 2026-12-02 with Claude Code 2.1.334, plugin installed at user scope, skills and agents vendored in a test
+project: the `skills` and `agents` lists of the session `init` event (`claude -p … --output-format stream-json
+--verbose`) held both names, and held only the bare ones once the plugin was disabled as below. This agrees with the
+official docs: a plugin skill is namespaced `/plugin-name:skill-name`, so "both load" when a project skill has the same
+name ([Skills › Resolve skills that share a name](https://code.claude.com/docs/en/skills)). To keep the user-scope
+plugin out of one project, set it to `false` there; the local setting overrides the project one, which overrides the
+user one ([Plugin loading › Find where a plugin is enabled](https://code.claude.com/docs/en/plugins/loading)):
+```json
+{ "enabledPlugins": { "belayline@belayline": false } }
+```
+in `.claude/settings.local.json` (yours alone; `harness-sync.sh` normally gitignores it) or in the committed
+`.claude/settings.json` (everyone's), then `/reload-plugins` or a new session. (A managed policy or the `--settings` flag still wins over both files.)
 
 ## Updates
 - Skill `/harness-update` (step-by-step guide), or by hand:
@@ -194,6 +209,7 @@ Other keys, read by the hooks and the skills (missing: default values):
 | `default_branch_check` | `true` | When `integration_branch` is not the repository's default branch (GitHub runs `issues`, `issue_comment`, `pull_request_target` and `schedule` workflows from the default branch only), a first adoption stops and later syncs, the session start and `pr-hygiene.yml` print a 🟠 warning ([above](#integration-branch-that-is-not-the-default-branch)); `false` does neither (the adoption says once what will not run) |
 | `merge_gate.required_labels`, `merge_gate.security_labels`, `merge_gate.body_lines` | `[]`, `["type: security"]`, `["issue", "claim", "docs", "models"]` | Merge gate (`merge-gate.py`, [CONVENTIONS](CONVENTIONS.md) §Pull requests): labels a PR needs before merge, labels that block until the operator decides, PR body lines checked (`models`: the `Author model: … · reviewer: …` line is present and the two models differ); `[]` leaves the line out |
 | `ledger.enabled`, `ledger.label`, `ledger.fold_command` | `false`, `"ledger"`, `""` | Ledger ([CONVENTIONS](CONVENTIONS.md) §Ledger): `### Ledger` section of the PRs (the entry), label the steward marks `<label>: done`, the steward's fold command |
+| `artifacts.items`, `artifacts.storage_root`, `artifacts.production_check` | `{}`, `""`, `""` | Binary delivery artefacts ([BRANCHING-RELEASE](BRANCHING-RELEASE.md#binary-artefacts)): each artefact `archive-artifact.py` may archive (`publishable`: may be attached in a public repository; `sensitive`: never in a release), the storage root (the variable `HARNESS_ARTIFACT_STORAGE` wins; keep a personal path out of the repository), the project's command that says whether the latest archived version matches production (`ARTIFACT_NAME` set; exit 0 yes, 1 no). `{}`: no artefact, the `/lot-finish` check is skipped |
 | `post_merge_verification.enabled`, `post_merge_verification.max_checks` | `false`, `3` | Off: the merge closes the issue. `true` (teams with SLOs and metrics an agent can read): the PR says `Refs #n`, the agent checks the issue's "Success in production" after the merge, at most `max_checks` times, posts the evidence and closes the issue once verified, else hands it to a human; needs an `Observability:` line in `AGENTS.md` ([METHODOLOGY](METHODOLOGY.md) §2 bis). To keep it off: leave the key out or `false` |
 | `coderabbit.agent_requests_review` | `false` | `true`: `/review-round` posts `@coderabbitai review` itself, once per ready head the bot has not reviewed, never on a draft ([REVIEW-SERVICE](REVIEW-SERVICE.md#5-coderabbit-in-a-harness-project) §5); `false`: it asks the operator |
 
