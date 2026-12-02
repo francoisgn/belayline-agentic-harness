@@ -142,6 +142,20 @@ Nothing changes for a project that skips this: the files under `.harness/lanes/`
 Once on, every ready PR already open fails the check until its body gets a `Lane:` line: announce it, or turn it
 on right after a merge wave. Off again: remove `lanes: true`. The labels stay (the sync never deletes); remove them by hand if unwanted.
 
+### Optional: batches by intent
+For a project whose maintainers cannot review and merge PR by PR: one roadmap row is delivered as small slices into
+a `batch/<key>` branch, then reviewed, tested and merged once ([CONVENTIONS](CONVENTIONS.md#batches-by-intent-opt-in)).
+Nothing changes for a project that skips this: `batch-prefix` defaults to empty and `batches.enabled` to `false`.
+To turn it on (an admin, once):
+1. in `harness.yml`, job `pr`: `batch-prefix: "batch/"` (with `lanes: true`, a batch is keyed by a roadmap id:
+   `batch/<id>`, the id present in the roadmap; an epic without a row cannot have a batch);
+2. in `.harness/config.json`: `"batches": { "enabled": true, "prefix": "batch/" }` (the merge gate);
+3. the CI: the full suite on PRs into the integration branch (a `pull_request: branches: [<integration>]` filter
+   already skips slices), the tests the project wants on pushes to `batch/**`, so a slice that breaks another shows;
+4. optional: a ruleset on `batch/**` (PR required, no force-push).
+
+Off again: remove both settings; open slices keep working as ordinary PRs into a branch.
+
 ### Optional: the plugin for local sessions
 In a repository that has adopted the harness, the vendored skills and hooks are enough (and work in the cloud). The
 plugin is useful on the Mac for repositories **not yet** adopted:
@@ -228,6 +242,7 @@ Other keys, read by the hooks and the skills (missing: default values):
 | `artifacts.items`, `artifacts.storage_root`, `artifacts.production_check` | `{}`, `""`, `""` | Binary delivery artefacts ([BRANCHING-RELEASE](BRANCHING-RELEASE.md#binary-artefacts)): each artefact `archive-artifact.py` may archive (`publishable`: may be attached in a public repository; `sensitive`: never in a release), the storage root (the variable `HARNESS_ARTIFACT_STORAGE` wins; keep a personal path out of the repository), the project's command that says whether the latest archived version matches production (`ARTIFACT_NAME` set; exit 0 yes, 1 no). `{}`: no artefact, the `/lot-finish` check is skipped |
 | `post_merge_verification.enabled`, `post_merge_verification.max_checks` | `false`, `3` | Off: the merge closes the issue. `true` (teams with SLOs and metrics an agent can read): the PR says `Refs #n`, the agent checks the issue's "Success in production" after the merge, at most `max_checks` times, posts the evidence and closes the issue once verified, else hands it to a human; needs an `Observability:` line in `AGENTS.md` ([METHODOLOGY](METHODOLOGY.md) §2 bis). To keep it off: leave the key out or `false` |
 | `pr_kpis.enabled` | `false` | Off: no `kpis` block is asked and `pr-kpis.py` does not report its absence (it still reports the KPIs it derives). `true` (projects whose merges are the bottleneck): `/lot-finish` writes one `kpis` block in each PR body (review rounds, agent relaunches, tokens and cost when the tool reports them); the orchestrator runs `pr-kpis.py` for the bottlenecks ([FINOPS](FINOPS.md) §4). No check fails on it. To keep it off: leave the key out or `false` |
+| `batches.enabled`, `batches.prefix` | `false`, `"batch/"` | Off: no batch rule. `true` (with `batch-prefix` in `harness.yml`): the merge gate accepts a slice (PR into `<prefix><key>`) with no adversarial verdict, the intent review being given once on the batch PR, and asks the batch PR for no open slice ([CONVENTIONS](CONVENTIONS.md#batches-by-intent-opt-in)). To keep it off: leave the key out or `false` |
 | `coderabbit.agent_requests_review` | `false` | `true`: `/review-round` posts `@coderabbitai review` itself, once per ready head the bot has not reviewed, never on a draft ([REVIEW-SERVICE](REVIEW-SERVICE.md#5-coderabbit-in-a-harness-project) §5); `false`: it asks the operator |
 
 `.harness/config.json` is a project file (created once): a key added by a new version of the harness does not add

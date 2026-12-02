@@ -62,6 +62,9 @@ jobs:
       # names its lane; `Lane: roadmap <id>` must exist in the roadmap document on the base.
       # lanes: true
       # roadmap-file: docs/ROADMAP.md
+      # Batches by intent (CONVENTIONS.md §Batches, opt-in; needs a harness version that has this input; with
+      # `.harness/config.json` › batches.enabled for the merge gate): PRs into `batch/<key>` are slices of one intent.
+      # batch-prefix: "batch/"
 
   # Repository settings "as code" (.github/repo-settings.json): applied on push, drift checked on Monday.
   # Secret REPO_ADMIN_TOKEN (fine-grained, this repository only, "Administration: write"); missing → the job fails (the

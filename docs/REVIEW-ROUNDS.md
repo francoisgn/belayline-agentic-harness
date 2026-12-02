@@ -14,6 +14,8 @@ checks the change against the **intent**, the second checks the **code** on its 
 | Adversarial | Does the change do what the issue asks? | Issue intent (spec, error behaviours, definition of done) + diff + LESSONS | A fresh sub-agent of another model than the author, read-only, isolated from the author's context (`adversarial-reviewer`) | Before "Ready for review" |
 | Code | Is the code correct and clean? | The diff only | The review service on the PR (CodeRabbit or [the in-house service](REVIEW-SERVICE.md)) | On the ready PR, once per head |
 
+- **Batches** ([CONVENTIONS](CONVENTIONS.md#batches-by-intent-opt-in), opt-in): the adversarial review is given once,
+  on the batch PR, against the roadmap row or epic; each slice still gets its code review.
 - **Isolation.** An adversarial reviewer that cannot be isolated from the author's context (same session, no
   sub-agent tool) says so and gives **no verdict**: a review in the author's context is not an adversarial review.
 - **No review service.** A project without one has the code review done by the AI review workflow or by a human, and

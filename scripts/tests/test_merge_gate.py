@@ -72,6 +72,9 @@ def fake_http(s, fail=()):
             return s["reviews"] if path.endswith("page=1") else []
         if path.startswith(f"{base}/issues/12/comments?"):
             return s["comments"] if path.endswith("page=1") else []
+        if path.startswith(f"{base}/pulls?state=open&base="):
+            assert path.split("base=", 1)[1].split("&", 1)[0] == s["pull"]["head"]["ref"].replace("/", "%2F"), path
+            return s.get("open_slices", []) if path.endswith("page=1") else []
         raise AssertionError(f"unexpected request {path}")
     return http
 
@@ -358,3 +361,89 @@ class SharedParsingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def batch_state(base="master", head="batch/R-4", **over):
+    """A PR of a batch (#209): base and head refs set; the rest as `state()`."""
+    s = state(**over)
+    s["pull"]["base"] = {"ref": base}
+    s["pull"]["head"] = {"sha": HEAD, "ref": head}
+    return s
+
+
+ON = {"batches": {"enabled": True}}
+
+
+class BatchTests(unittest.TestCase):
+    """Batches by intent (#209, CONVENTIONS.md §Batches): opt-in; off, nothing changes."""
+
+    def test_off_by_default_a_slice_still_needs_its_own_verdict(self):
+        for config in (None, {}, {"batches": {"enabled": False}}, {"batches": {"prefix": "batch/"}}):
+            code, out = gate(batch_state(base="batch/R-4", head="feat/x", comments=[]), config=config)
+            self.assertEqual(code, mg.EXIT_NOT_READY, (config, out))
+            self.assertIn("no adversarial verdict", line(out, "adversarial review"), config)
+
+    def test_off_by_default_a_batch_pr_gets_no_extra_line_or_request(self):
+        # fake_http asserts on any unexpected request: off, the open slices are never listed
+        code, out = gate(batch_state(open_slices=[{"number": 13}]), config={"batches": {"enabled": False}})
+        self.assertEqual(code, mg.EXIT_MAY_MERGE, out)
+        self.assertIsNone(line(out, "no open slice"), out)
+
+    def test_a_slice_without_verdict_defers_its_intent_review_to_the_batch_pr(self):
+        code, out = gate(batch_state(base="batch/R-4", head="feat/x", comments=[]), config=ON)
+        self.assertEqual(code, mg.EXIT_MAY_MERGE, out)
+        row = line(out, "adversarial review")
+        self.assertTrue(row.startswith("ok"), row)
+        self.assertIn("batch R-4", row)
+        self.assertIn("batch PR", row)
+
+    def test_a_slice_with_a_negative_or_stale_verdict_is_still_blocked(self):
+        for comments in ([approval(verdict="CHANGES REQUESTED")], [approval(sha=OLD)]):
+            code, out = gate(batch_state(base="batch/R-4", head="feat/x", comments=comments), config=ON)
+            self.assertEqual(code, mg.EXIT_NOT_READY, out)
+            self.assertTrue(line(out, "adversarial review").startswith("missing"), out)
+
+    def test_a_slice_still_needs_green_ci(self):
+        s = batch_state(base="batch/R-4", head="feat/x", comments=[])
+        s["check_runs"][0]["conclusion"] = "failure"
+        code, out = gate(s, config=ON)
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+
+    def test_the_batch_pr_needs_its_intent_review_and_no_open_slice(self):
+        code, out = gate(batch_state(), config=ON)
+        self.assertEqual(code, mg.EXIT_MAY_MERGE, out)
+        self.assertTrue(line(out, "no open slice into batch/R-4").startswith("ok"), out)
+        code, out = gate(batch_state(comments=[]), config=ON)
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+        self.assertIn("no adversarial verdict", line(out, "adversarial review"))
+        code, out = gate(batch_state(open_slices=[{"number": 13, "html_url": "u13"}, {"number": 14}]), config=ON)
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+        row = line(out, "no open slice")
+        self.assertTrue(row.startswith("missing"), row)
+        self.assertIn("#13", row)
+        self.assertIn("#14", row)
+
+    def test_slices_that_cannot_be_listed_are_unchecked_never_may_merge(self):
+        code, out = gate(batch_state(), config=ON, fail=("pulls?state=open",))
+        self.assertEqual(code, mg.EXIT_COULD_NOT_CHECK, out)
+        self.assertTrue(line(out, "no open slice").startswith("unchecked"), out)
+
+    def test_custom_prefix(self):
+        config = {"batches": {"enabled": True, "prefix": "intent/"}}
+        code, out = gate(batch_state(base="intent/R-4", head="feat/x", comments=[]), config=config)
+        self.assertEqual(code, mg.EXIT_MAY_MERGE, out)
+        code, out = gate(batch_state(base="batch/R-4", head="feat/x", comments=[]), config=config)
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+
+    def test_a_bad_prefix_of_enabled_batches_could_not_check(self):
+        for bad in ({"batches": {"enabled": True, "prefix": ""}}, {"batches": {"enabled": True, "prefix": 3}}):
+            code, out = gate(batch_state(), config=bad)
+            self.assertEqual(code, mg.EXIT_COULD_NOT_CHECK, (bad, out))
+
+    def test_any_value_but_enabled_true_is_off_as_before(self):
+        for odd in ({"batches": False}, {"batches": []}, {"batches": 0}, {"batches": "on"},
+                    {"batches": {"enabled": "false"}}, {"batches": {"enabled": 1}},
+                    {"batches": {"enabled": False, "prefix": ""}}):
+            code, out = gate(batch_state(base="batch/R-4", head="feat/x", comments=[]), config=odd)
+            self.assertEqual(code, mg.EXIT_NOT_READY, (odd, out))
+            self.assertIn("no adversarial verdict", line(out, "adversarial review"), odd)

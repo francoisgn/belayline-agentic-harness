@@ -29,6 +29,12 @@ hotfix/* (from master) ──PR──▶ master, then carried over master → be
 - If merges do not close issues (integration branch that is not the default branch), whoever merges closes the
   issue with "Done in #PR (merged as `<sha>`)" and checks that it is closed.
 
+### Batch branches (opt-in, either model)
+`batch/<key>`, cut from the integration branch for one roadmap row or epic: slices merge into it, then one batch PR
+merges it into the integration branch, and it is deleted. Shared like any integration branch: never rebased or
+force-pushed; it takes the base by a merge. Rules, order and what to do when two green slices break each other:
+[CONVENTIONS](CONVENTIONS.md#batches-by-intent-opt-in).
+
 ## Common rules
 - **No direct push** to a protected branch; **never force-push** a shared branch; never bypass a ruleset, push
   protection or gitleaks.
