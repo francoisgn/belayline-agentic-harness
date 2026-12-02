@@ -13,8 +13,9 @@ References: `.harness/docs/CONVENTIONS.md` (§Pull requests, §Ledger, §GitHub 
 
 1. **Local checks**: the project's local check, `scripts/local-check.sh` (or the command `CLAUDE.md` › Build and
    tests names; none: `/local-check`). FAILED: fix. INCOMPLETE: the lot is **not** called verified; the PR's
-   **Tests** says which steps did not run and why (from the summary). `git status`: no tracked file forgotten, no artefact. Each new test has been seen **failing** without the
-   change. App code that cannot be compiled here (Linux cloud): reread with compiler-level rigour, and noted.
+   **Tests** says which steps did not run and why (from the summary). `git status`: no tracked file forgotten, no artefact.
+   Each new test seen **failing** without the change. App code not compilable here (Linux cloud): reread with compiler rigour, noted. **Binary artefacts**:
+   `python3 .harness/scripts/archive-artifact.py --check` (1: rebuild, archive; 2: say it in the PR).
 2. **Self-review**: skill `/lessons-check` (or by hand against `LESSONS.md`). Docs, plan, regulation updated in the
    same commits; **README**: `/readme-update` (the lot's row in the progress table, badges, architecture diagram if
    the modules or flows changed; `.harness/docs/README-STANDARD.md`). Version and ledger files (CHANGELOG, What's

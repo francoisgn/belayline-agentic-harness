@@ -72,6 +72,49 @@ hotfix/* (from master) ──PR──▶ master, then carried over master → be
   when a harness clone is at hand (`HARNESS_CLONE`, `../belayline`); never a network call.
 - Build number: incremented at each TestFlight / App Store upload, independent of the version.
 
+## Binary artefacts
+Heavy delivery outputs that are not code (store visuals, videos, signed builds, PDFs) never go in git, even on a
+separate branch or with LFS: no useful diff, every version weighs on history and clones, LFS spends a quota with no
+real increment. Pattern proven on a published app (2026-11). Six points:
+1. **Readable reference**: `<artefact>-X.Y.Z.zip` and its `.sha256` attached to the release `vX.Y.Z`. Nothing in
+   git history; the asset can be deleted at any time.
+2. **Invariant**: the latest release carrying the artefact holds exactly what is in production. Any change, even
+   partial: rebuild the archive, attach it to the new release, remove it from the previous one.
+3. **Built from production, not from the disk**: the project's script asks the source of truth (a store API, a
+   CMS…), finds each local file by checksum, fails if one is missing, and passes the list to the archive script,
+   which adds a manifest, a `SHA256SUMS` and the explicit order.
+4. **History and backup off GitHub**: `<storage root>/<repo>/<artefact>/<version>/`, backed up with deduplication
+   (snapshots, NAS backup, S3 copy). The increment is managed there.
+5. **Sensitive data** (a demo video that shows an identifier): only in the private storage, never in a release.
+6. **In the repo, only pointers**: the doc gives the rule, the locations and the script; the generating tooling is
+   versioned, its outputs are not.
+
+> **Public repository: release assets are public.** "Anyone with read access to a repository can view and compare
+> releases" ([GitHub docs](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases),
+> read 2026-12-02), and everyone has read access to a public repository. Signed builds and anything with personal
+> data go to the private storage only.
+
+**Tooling.** Declare each artefact in `.harness/config.json` › `artifacts.items`
+(`{"store-visuals": {"publishable": true}, "demo-video": {"sensitive": true}}`), then
+`python3 .harness/scripts/archive-artifact.py <name> <version> <files…>` (the docstring is the reference):
+- builds the archive reproducibly (same files, same checksum), attaches it and its `.sha256` to the **existing**
+  release `v<version>` (creating the release and its tag stays the operator's), checks that the release lists both,
+  and only then removes the artefact from every other release, newer ones included (archiving a hotfix `1.1.1`
+  strips it from `v1.2.0`: what you archive is what is in production); a missing file, a checksum conflict or a
+  failed upload removes nothing;
+- refuses to attach an artefact declared `sensitive`, or one not declared `publishable` when the repository is
+  public (or its visibility unknown): it goes to the private storage only;
+- copies to the storage root, from `HARNESS_ARTIFACT_STORAGE` (prefer it: a personal path stays out of the
+  repository) or `artifacts.storage_root`. Unset or unreachable (a cloud session cannot reach a home NAS): the release
+  step still runs and the copy is reported **not done**, exit 3, with the `--no-release` command to run on a machine
+  that reaches the storage ([MAC-HANDOFF](MAC-HANDOFF.md)); never skipped silently;
+- reads and prints no credential (`gh` authenticates itself).
+
+**End of lot.** `/lot-finish` runs `archive-artifact.py --check`: with artefacts declared, it runs the project's
+`artifacts.production_check` once per artefact (`ARTIFACT_NAME` set; exit 0 matches production, 1 does not); no
+command: "could not check", said in the PR. Switched off: declare no artefact (the check prints "skipped").
+Store-specific production readers (App Store Connect, Play Console…) and backup tooling stay the project's.
+
 ## Deployment
 TestFlight on the candidate branch, App Store on the production branch: Apple Developer account, then App Store
 Connect API key (GitHub secrets) or Xcode Cloud. Until this is wired up, a `type: chore` issue tracks it.
