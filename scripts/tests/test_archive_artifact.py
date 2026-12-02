@@ -198,6 +198,22 @@ class Release(Base):
         self.assertEqual(self.archive(gh), EXIT_FAILED, self.out)
         self.assertEqual([c[0] for c in gh.calls], ["upload"])
 
+    def test_failed_removal_still_copies_and_fails(self):
+        gh = FakeGitHub(releases=self.two_releases())
+
+        def refuse(repo, asset_id):
+            gh.calls.append(("delete", asset_id))
+            raise aa.GitHubError("HTTP 403")
+        gh.delete_asset = refuse
+        self.assertEqual(self.archive(gh), EXIT_FAILED, self.out)
+        self.assertEqual(sorted(c[1] for c in gh.calls if c[0] == "delete"), [2, 3])  # tries every one
+        self.assertIn("remove it by hand", self.out)
+        self.assertTrue((self.storage / "app" / "visuals" / "1.2.0" / "visuals-1.2.0.zip").is_file())
+
+    def test_items_not_an_object_is_a_usage_error(self):
+        (self.project / ".harness" / "config.json").write_text('{"artifacts": {"items": ["visuals"]}}')
+        self.assertEqual(self.archive(FakeGitHub(releases=self.two_releases())), EXIT_USAGE, self.out)
+
     def test_missing_target_release_fails_without_creating_it(self):
         gh = FakeGitHub(releases=self.two_releases())
         self.assertEqual(self.archive(gh, version="1.3.0"), EXIT_FAILED, self.out)
@@ -266,6 +282,14 @@ class Storage(Base):
         self.assertIn("not done", self.out)
         self.assertIn("MAC-HANDOFF", self.out)
         self.assertIn("--no-release", self.out)
+        self.assertIn("python3 .harness/scripts/archive-artifact.py", self.out)
+
+    def test_handoff_command_quotes_paths(self):
+        spaced = self.src / "my shot.png"
+        spaced.write_bytes(b"x")
+        self.run_main(["visuals", "1.2.0", str(spaced), "--repo", REPO], FakeGitHub(releases=self.two_releases()),
+                      storage=None)
+        self.assertIn(f"'{spaced}'", self.out)
 
     def test_storage_unreachable_release_still_runs_copy_reported_not_done(self):
         gh = FakeGitHub(releases=self.two_releases())

@@ -99,8 +99,9 @@ real increment. Pattern proven on a published app (2026-11). Six points:
 `python3 .harness/scripts/archive-artifact.py <name> <version> <files…>` (the docstring is the reference):
 - builds the archive reproducibly (same files, same checksum), attaches it and its `.sha256` to the **existing**
   release `v<version>` (creating the release and its tag stays the operator's), checks that the release lists both,
-  and only then removes the artefact from every other release; a missing file, a checksum conflict or a failed
-  upload removes nothing;
+  and only then removes the artefact from every other release, newer ones included (archiving a hotfix `1.1.1`
+  strips it from `v1.2.0`: what you archive is what is in production); a missing file, a checksum conflict or a
+  failed upload removes nothing;
 - refuses to attach an artefact declared `sensitive`, or one not declared `publishable` when the repository is
   public (or its visibility unknown): it goes to the private storage only;
 - copies to the storage root, from `HARNESS_ARTIFACT_STORAGE` (prefer it: a personal path stays out of the

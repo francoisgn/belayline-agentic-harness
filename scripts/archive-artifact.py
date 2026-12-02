@@ -2,16 +2,17 @@
 """Binary delivery artefacts: a release asset plus off-git storage, never in git (BRANCHING-RELEASE.md §Binary
 artefacts; standard library only, `gh` for the release API).
 
-  archive-artifact.py <name> <version> <source>... [--repo owner/name] [--no-release] [--out DIR]
+  archive-artifact.py <name> <version> [--repo owner/name] [--no-release] [--out DIR] [--] <source>...
     1. builds <name>-<version>.zip, reproducibly: the sources in the order given (a directory adds its files, sorted,
        under its own name), then SHA256SUMS and MANIFEST.json (name, version, order, path, sha256, size of each
        file); next to it <name>-<version>.zip.sha256. A missing source, two files with the same path in the archive
        or a source named like SHA256SUMS / MANIFEST.json: nothing is done.
     2. release: attaches both files to the EXISTING release v<version> (creating a release or a tag is the
        operator's), checks that the release lists them, and only then removes <name>-X.Y.Z.zip(.sha256) from every
-       other release, so the latest release carrying the artefact is the one in production. Any failure: nothing is
-       removed. Not attached, the copy alone counts: an artefact declared `sensitive`, or one not declared
-       `publishable` in a public repository (release assets are public there); an unknown visibility counts as public.
+       other release, newer ones included (what you archive is what is in production). A failure before that:
+       nothing is removed; a removal that fails is reported (exit 1) after the others and the storage copy. Not
+       attached, the copy alone counts: an artefact declared `sensitive`, or one not declared `publishable`
+       in a public repository (release assets are public there); an unknown visibility counts as public.
     3. storage: copies both files to <root>/<repo name>/<name>/<version>/, root from the environment variable
        HARNESS_ARTIFACT_STORAGE, else `.harness/config.json` › artifacts.storage_root. Unset or unreachable: reported
        "not done", with the command to run on a machine that reaches it (`--no-release`), never skipped silently.
@@ -32,6 +33,7 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -204,7 +206,8 @@ def copy_to_storage(dest, paths):
 
 
 def release_step(github, repo, name, version, zip_path, sum_path):
-    """Attaches, verifies, then removes the artefact from the other releases. Raises Failure, nothing removed."""
+    """Attaches, verifies, then removes the artefact from the other releases. Raises Failure before any removal;
+    returns the removals that failed (each one is tried, the storage copy still runs)."""
     tag = f"v{version}"
     try:
         releases = github.list_releases(repo)
@@ -223,6 +226,7 @@ def release_step(github, repo, name, version, zip_path, sum_path):
             raise Failure(f"release: {p.name} not listed on {tag} after the upload; nothing removed from the "
                           "previous release")
     print(f"release: {zip_path.name} and its .sha256 attached to {tag}")
+    leftovers = []
     ours = re.compile(rf"^{re.escape(name)}-\d+\.\d+\.\d+\.zip(?:\.sha256)?$")
     for r in releases:
         if r.get("tag_name") == tag:
@@ -232,8 +236,10 @@ def release_step(github, repo, name, version, zip_path, sum_path):
                 try:
                     github.delete_asset(repo, a["id"])
                 except GitHubError as e:
-                    raise Failure(f"release: {a['name']} still on {r['tag_name']} ({e}); remove it by hand") from None
+                    leftovers.append(f"release: {a['name']} still on {r['tag_name']} ({e}); remove it by hand")
+                    continue
                 print(f"release: {a['name']} removed from {r['tag_name']}")
+    return leftovers
 
 
 def attach_refusal(github, repo, item):
@@ -254,6 +260,10 @@ def attach_refusal(github, repo, item):
 def archive(args, github, environ, cwd):
     artifacts = load_config(cwd)
     items = artifacts.get("items") or {}
+    if not isinstance(items, dict):
+        print("archive-artifact: .harness/config.json › artifacts.items must be an object {\"<name>\": {…}}",
+              file=sys.stderr)
+        return EXIT_USAGE
     if args.name not in items:
         print(f"archive-artifact: {args.name} is not declared in .harness/config.json › artifacts.items",
               file=sys.stderr)
@@ -271,7 +281,7 @@ def archive(args, github, environ, cwd):
         if dest and stored_conflict(dest, zip_path):
             raise Failure(f"storage: {dest / zip_path.name} already holds another archive for this version; "
                           "nothing done (a version is immutable: archive a new version)")
-        released = False
+        released, leftovers = False, []
         if args.no_release:
             print("release: skipped (--no-release)")
         else:
@@ -279,20 +289,28 @@ def archive(args, github, environ, cwd):
             if refusal:
                 print(f"release: refused, {refusal}; private storage only")
             else:
-                release_step(github, repo, args.name, args.version, zip_path, sum_path)
+                leftovers = release_step(github, repo, args.name, args.version, zip_path, sum_path)
                 released = True
+        code = EXIT_OK
         if dest:
             copy_to_storage(dest, [zip_path, sum_path])
             print(f"storage: copied to {dest}")
-            return EXIT_OK
-        rerun = " ".join(["archive-artifact.py", args.name, args.version, *args.sources, "--repo", repo,
-                          "--no-release"])
-        print(f"storage: not done, {unreachable}. Run on a machine that reaches the storage (MAC-HANDOFF.md), "
-              f"with the same files (the build is reproducible): {rerun}")
-        if released:
-            return EXIT_PARTIAL
-        print("archive-artifact: neither attached nor stored", file=sys.stderr)
-        return EXIT_FAILED
+        else:
+            code = handoff(args, repo, unreachable, released)
+        for line in leftovers:
+            print(f"archive-artifact: {line}", file=sys.stderr)
+        return EXIT_FAILED if leftovers else code
+
+
+def handoff(args, repo, unreachable, released):
+    rerun = shlex.join(["python3", ".harness/scripts/archive-artifact.py", args.name, args.version, "--repo", repo,
+                        "--no-release", "--", *args.sources])
+    print(f"storage: not done, {unreachable}. Run on a machine that reaches the storage (MAC-HANDOFF.md), "
+          f"with the same files (the build is reproducible): {rerun}")
+    if released:
+        return EXIT_PARTIAL
+    print("archive-artifact: neither attached nor stored", file=sys.stderr)
+    return EXIT_FAILED
 
 
 def check(environ, cwd):
@@ -306,6 +324,9 @@ def check(environ, cwd):
         print("artefacts: could not check, no artifacts.production_check in .harness/config.json")
         return EXIT_UNCHECKED
     mismatch = unchecked = False
+    if not isinstance(items, dict):
+        print("artefacts: could not check, artifacts.items must be an object")
+        return EXIT_UNCHECKED
     for name in sorted(items):
         code = subprocess.run(command, shell=True, cwd=cwd, env={**os.environ, **environ, "ARTIFACT_NAME": name}
                               ).returncode
