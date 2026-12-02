@@ -11,6 +11,12 @@ moving to this version.
   switch-off (`enabledPlugins` `false` in `.claude/settings.local.json` or `.claude/settings.json`). No code change.
   **Action**: an operator with the plugin at user scope adds that line to their adopted projects.
 
+- **Seeded `docs/DECISIONS.md` names the checker that runs** (#162): the template said `scripts/decisions-check.py`,
+  a path that exists in the harness repository only; in an adopting project the vendored copy is
+  `.harness/scripts/decisions-check.py` (`harness.manifest`; what `docs-security.yml` runs).
+  The template now names it. A test pins it. **Action**: none; a project that already seeded the file may fix
+  the one line by hand (the sync never overwrites a seeded file).
+
 - **Fix: `pr-issue-line.py` warned on every run** (#189 follow-up): its docstring held `\d` in a non-raw string
   (`SyntaxWarning: invalid escape sequence`, an error in a later Python). Raw docstring; a test now compiles every
   `scripts/*.py` with warnings as errors. **Action**: none (the sync brings the script).

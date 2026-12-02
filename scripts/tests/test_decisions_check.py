@@ -92,6 +92,12 @@ class DecisionsCheckTests(unittest.TestCase):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             self.assertEqual(dc.main(["--file", str(template)]), 0, out.getvalue())
 
+    def test_seeded_template_names_the_vendored_checker_path(self):
+        # The template is only ever seeded into adopting projects, where the checker is vendored (harness.manifest).
+        text = (ROOT / "templates/docs/DECISIONS.md").read_text(encoding="utf-8")
+        self.assertIn(".harness/scripts/decisions-check.py", text)
+        self.assertNotRegex(text, r"(?<![./\w])scripts/decisions-check\.py")
+
 
 if __name__ == "__main__":
     unittest.main()
