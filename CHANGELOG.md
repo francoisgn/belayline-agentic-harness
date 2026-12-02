@@ -14,6 +14,35 @@ moving to this version.
   it), with the taxonomy read from `templates/.github/labels.json`. Projects calling the workflow are unchanged.
   **Action**: none.
 
+- **Bot review rounds and CodeRabbit's free tier** (#163): REVIEW-ROUNDS now says a round is one fix commit whatever
+  reviewer triggered it, that minor bot findings after round 3 go to the next needed push or a follow-up issue, and
+  that a 4th round for a real defect needs the operator (asked once on the PR, no stalling). New outcome tag `[deferred: #n]` for a minor finding carried past the bound
+  (REVIEW-ROUNDS §Convergence, both PR templates, FINOPS §5 search). `/review-round` batches CodeRabbit threads (one summary comment, resolve, reply in a thread only to decline or ask for a decision). The seeded
+  `.coderabbit.yaml` gains `reviews.path_filters` excluding `.harness/**`, `.claude/skills/**`, `.claude/agents/**`.
+  REVIEW-SERVICE §5 documents the free-tier limits with sources read 2026-12-02. **Action**: update the harness; the
+  seed is never rewritten, so in an existing `.coderabbit.yaml` add the `path_filters` block under `reviews:` (every project that
+  vendors `.harness/` wants it; narrow the `.claude/` globs if it has its own skills or agents).
+
+- **Fix: README progress block and its check agree; an epic is no longer 🔴 for one blocked sub-issue** (#178):
+  `readme-progress.py` wrote one row per epic while `readme-check.py` requires every `LOT-…` id of `docs/LOTS.md` in
+  the block, so a project with one epic per milestone failed the check right after regenerating. The block now gets
+  a **Lots** column with the `LOT-…` ids at the start of the sub-issues' titles (absent when none has one, so a
+  project with one epic per lot sees no change). An epic reads 🔴 only when it is itself blocked, or its open
+  sub-issues are blocked and none is `status: ready` or claimed; otherwise "⚪ to do (N waiting)" / "🔵 in progress
+  (N waiting)". `readme-check.py` only warns (⚠, exit 0) about ids of `docs/LOTS.md` missing from a block that has a
+  Lots column (lots without issue yet). **Action**: regenerate the block (`/readme-update`, or `readme-progress.py`) after updating; name
+  each lot issue `LOT-… title` so its id can be read.
+
+- **Success in production** (#167): `/intent`, METHODOLOGY §2 bis and the issue forms (feature: required; bug,
+  task: optional) gain a `Success in production` field: the signal that shows the change works for users and the
+  expected noise; "Not applicable (<reason>)" is valid. Merge = issue closed stays the default. Opt-in, off by
+  default (teams with SLOs and metrics an agent can read): `.harness/config.json` ›
+  `post_merge_verification.enabled: true` (`max_checks`, default 3) with an `Observability:` line in `AGENTS.md`;
+  the PR then says `Refs #n`, the agent schedules its own checks after the merge, posts the evidence on the issue
+  and closes it once verified, or leaves it to a human (`status: needs-decision`). No deploy or monitoring
+  integration in the harness. **Action**: none (the issue forms are seeds: copy the new field by hand if you want
+  it; to turn the opt-in on, add the key, METHODOLOGY §2 bis).
+
 - **Fix: `local-check.sh --quick` missed renamed files** (#161): `git diff --name-only` lists only the destination of a
   rename (`diff.renames` is on by default), so renaming a file did not select the checks of its old path and quick
   mode could report OK on an unchecked change. Now `--no-renames`: both paths are listed. **Action**: in your

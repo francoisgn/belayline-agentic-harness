@@ -59,6 +59,9 @@ ok "idempotence and --check"
 # CodeRabbit template (REVIEW-SERVICE.md §3): seeded once with one review per ready head, never rewritten after.
 grep -qE '^ +auto_incremental_review: false' "$T/.coderabbit.yaml" 2>/dev/null \
   && grep -qE '^ +drafts: false' "$T/.coderabbit.yaml" || fail ".coderabbit.yaml not seeded with drafts and incremental review off"
+for p in '.harness/**' '.claude/skills/**' '.claude/agents/**'; do
+  grep -qF "\"!$p\"" "$T/.coderabbit.yaml" || fail ".coderabbit.yaml seed does not exclude $p"
+done
 printf 'reviews:\n  profile: assertive\n' >"$T/.coderabbit.yaml"
 [ "$(run)" = 0 ] && [ "$(cat "$T/.coderabbit.yaml")" = "$(printf 'reviews:\n  profile: assertive')" ] \
   || fail ".coderabbit.yaml of the project rewritten by the sync"

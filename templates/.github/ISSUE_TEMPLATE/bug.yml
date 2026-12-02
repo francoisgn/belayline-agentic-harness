@@ -22,6 +22,13 @@ body:
       description: They become the first (red) test of the fix (METHODOLOGY.md §2 ter).
     validations:
       required: true
+  - type: textarea
+    id: success
+    attributes:
+      label: Success in production
+      description: 'The signal that shows it works for users (metric, log, error rate, behaviour) and the expected noise that is not alarming. "Not applicable" for a library, docs, internal tooling (METHODOLOGY.md §2 bis).'
+    validations:
+      required: false
   - type: input
     id: introduced
     attributes:
