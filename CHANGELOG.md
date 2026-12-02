@@ -5,6 +5,13 @@ moving to this version.
 
 ## Unreleased
 
+- **Warning for default-branch-only files changed on another base** (#127, retires L50): `pr-hygiene.yml` now warns
+  (never fails, drafts included) when a PR's base is not the repository default branch and it adds or changes a
+  workflow triggered by `issues`, `issue_comment`, `schedule`, `workflow_dispatch` or `pull_request_target`, an issue
+  form (`.github/ISSUE_TEMPLATE/`) or `dependabot.yml`: GitHub runs them from the default branch only, so they stay
+  inert until promoted. The warning lists the files. LESSONS L50 moves to the archive as enforced.
+  **Action**: none (the check needs no input; it reads the default branch from the event).
+
 - **Toolchain pin parity: the cloud setup script installs the CI's versions** (#128, retires L59):
   `toolchain-parity.py` (vendored as `.harness/scripts/toolchain-parity.py`, standard library only) reads each
   `<TOOL>_VERSION=` pin of `scripts/cloud-setup.sh` (`export`, quotes, `${VAR:-x}` default) and the workflows'
