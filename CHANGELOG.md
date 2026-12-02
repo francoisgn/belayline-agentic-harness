@@ -5,6 +5,14 @@ moving to this version.
 
 ## Unreleased
 
+- **The harness repository runs its own issue hygiene** (#156): `issue-hygiene.yml` had no caller here, so an issue
+  opened with `gh` by someone without rights (labels dropped by GitHub) stayed without `status:`. The file now has
+  its own `issues` (opened, edited, labeled, unlabeled, reopened, closed) and `workflow_dispatch` triggers, as
+  `labels-sync.yml` has a `push` one: a local `uses: ./…` caller is flagged by zizmor (audit self-repository), and
+  a caller pinned to a SHA would run an older copy. Under a direct event the inputs are empty, so each env value
+  falls back to its default, with the taxonomy read from `templates/.github/labels.json`. Projects calling the
+  workflow are unchanged. **Action**: none.
+
 - **Fix: `local-check.sh --quick` missed renamed files** (#161): `git diff --name-only` lists only the destination of a
   rename (`diff.renames` is on by default), so renaming a file did not select the checks of its old path and quick
   mode could report OK on an unchecked change. Now `--no-renames`: both paths are listed. **Action**: in your

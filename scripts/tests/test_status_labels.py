@@ -30,6 +30,24 @@ class SpellingTests(unittest.TestCase):
             self.assertNotIn("Depends on", (ROOT / path).read_text(encoding="utf-8"), path)
 
 
+class DogfoodTests(unittest.TestCase):
+    """The harness repository runs issue-hygiene.yml on its own issues, by a direct trigger (#156): a local
+    `uses: ./...` call is flagged by zizmor, and under a direct event the `inputs` are empty."""
+
+    def test_direct_triggers_for_the_harness_own_issues(self):
+        on = WORKFLOW.split("\npermissions:")[0]
+        self.assertRegex(on, r"(?m)^  issues:\n    types: \[opened, edited, labeled, unlabeled, reopened, closed\]$")
+        self.assertRegex(on, r"(?m)^  workflow_dispatch:$")
+
+    def test_every_input_falls_back_when_the_event_is_direct(self):
+        env = WORKFLOW.split("        env:\n", 1)[1].split("        with:\n", 1)[0]
+        lines = [l for l in env.splitlines() if "${{ inputs." in l and "REQUIRE_SUMMARY" not in l]
+        self.assertGreaterEqual(len(lines), 9)
+        for line in lines:
+            self.assertRegex(line, r"\$\{\{ inputs\.[a-z-]+ \|\| '[^']+' \}\}", line)
+        self.assertIn("inputs.labels-file || 'templates/.github/labels.json'", env)
+
+
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class BlockerCheckTests(unittest.TestCase):
     @staticmethod
