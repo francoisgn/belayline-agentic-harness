@@ -188,8 +188,8 @@ removes the plugin's copy. Documented in ADOPTION §Optional: the plugin for loc
 | Item | Desc chars | ~Tok | Body chars | ~Tok on use | Proposal | Saving per session |
 |---|---|---|---|---|---|---|
 | skill `compliance-review` | 406 | 102 | 1,590 | 398 | Shorten (drop the framework list); vendor only when `compliance` is set | ~50, or 102 without compliance |
-| skill `feedback-triage` | 237 | 59 | 2,091 | 523 | Operator-started: `disable-model-invocation` | 59 |
-| skill `harness-update` | 233 | 58 | 1,483 | 371 | Operator-started: `disable-model-invocation` | 58 |
+| skill `feedback-triage` | 237 | 59 | 2,091 | 523 | Keep invocable (operator decision, #134: the orchestrator may triage "Fork change:" issues itself) | 0 |
+| skill `harness-update` | 233 | 58 | 1,483 | 371 | Operator-started: `disable-model-invocation` (done, #134) | 58 |
 | skill `intent` | 260 | 65 | 1,184 | 296 | Keep | 0 |
 | skill `lesson-propose` | 270 | 68 | 1,789 | 447 | Keep (agents start it after review rounds) | 0 |
 | skill `lessons-check` | 224 | 56 | 1,313 | 328 | Keep | 0 |
@@ -198,7 +198,7 @@ removes the plugin's copy. Documented in ADOPTION §Optional: the plugin for loc
 | skill `lot-start` | 264 | 66 | 3,784 | 946 | Shorten ("following the Belayline harness", step list) | ~20 |
 | skill `readme-update` | 359 | 90 | 2,424 | 606 | Shorten (drop the item list) | ~40 |
 | skill `review-round` | 251 | 63 | 2,736 | 684 | Shorten slightly | ~15 |
-| skill `status-report` | 294 | 74 | 933 | 233 | Operator-started: `disable-model-invocation` | 74 |
+| skill `status-report` | 294 | 74 | 933 | 233 | Operator-started: `disable-model-invocation` (done, #134) | 74 |
 | agent `adversarial-reviewer` | 302 | 76 | 3,213 | 803 | Keep (the "give it only…" clause guides delegation) | 0 |
 | agent `compliance-reviewer` | 299 | 75 | 1,757 | 439 | Vendor only when a `spec` entry exists | 75 if none |
 | agent `compliance-eu-ai-act` | 298 | 74 | 3,882 | 970 | Vendor only when enabled | 74 if not enabled |
@@ -215,10 +215,11 @@ removes the plugin's copy. Documented in ADOPTION §Optional: the plugin for loc
 
 Savings, for a project with no compliance entry: compliance gating ~750 (9 agents 647 + the skill 102); shortening
 ~140 (five skills other than `compliance-review`, whose shortening overlaps its gating) + ~45 (`doc-steward`) ≈
-185; operator-only skills 191. Total **up to ~1,125 tokens per session (~29 %)**; a project with compliance enabled
+185; operator-only skills 132 (`harness-update`, `status-report`; `feedback-triage` stays invocable, #134). Total **up to ~1,125 tokens per session (~29 %)**; a project with compliance enabled
 saves less (about 60 to 80 per framework it keeps). `disable-model-invocation` has a cost: Claude
-can no longer start those three skills from a plain-language request ("update the harness"); the operator types the
-command. `ESSENTIALS.md` (35 % of the load) is already capped by `check-framework.py` and is out of this issue.
+can no longer start those two skills from a plain-language request ("update the harness"); the operator types the
+command (`/harness-update`, `/status-report`). The same flag also blocks preloading them into subagents and firing
+them as the prompt of a session-scoped scheduled task (skills docs, 2026-12-02). `ESSENTIALS.md` (35 % of the load) is already capped by `check-framework.py` and is out of this issue.
 
 ## 3. Proposed follow-ups (for the orchestrator to file after the operator's go)
 
@@ -241,8 +242,8 @@ Context cost (`type: feature` unless noted):
    `.harness/config.json` › `compliance` enables it; up to ~750 tokens per session.
 2. Shorten the five longest descriptions (`compliance-review`, `readme-update`, `local-check`, `lot-finish`,
    `doc-steward`), and add a description length limit to `check-framework.py` (`type: chore`); ~80 tokens (done, #133).
-3. `disable-model-invocation: true` on `harness-update`, `feedback-triage`, `status-report` (operator decision on
-   the trade-off above); ~190 tokens.
+3. `disable-model-invocation: true` on `harness-update` and `status-report` (operator decision, #134; `feedback-triage`
+   stays invocable); ~132 tokens. Done (#134).
 4. Verify in a session whether the user-scope plugin duplicates the skill listing in an adopted project; if so,
    document disabling it per project in ADOPTION (`type: chore`). Done (#135): duplicated, documented.
 
