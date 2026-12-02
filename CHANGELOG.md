@@ -14,12 +14,19 @@ moving to this version.
   `closes` and `refs`, and the PR's issue is the first `Closes`, else the first `Refs`. The merge gate and
   `readme-progress.py` import it; pr-hygiene.yml carries its pattern verbatim (checked by a test). Changes: the
   merge gate now accepts decorated lines; pr-hygiene no longer counts `Closes owner/repo#n` (another repository's
-  issue) as this PR's issue line; the README progress block ignores issue lines inside HTML comments; everywhere, the keyword and `#n`
-  must share a line (`Closes\n#4` no longer counts) and `#n` must end on a word boundary (`Closes #4abc` no longer
+  issue) as this PR's issue line; the README progress block ignores issue lines inside HTML comments; everywhere, the keyword
+  and `#n` must share a line (`Closes\n#4` no longer counts) and `#n` must end on a word boundary (`Closes #4abc` no longer
   counts).
   **Action**: update the harness (`pr-issue-line.py` arrives next to `merge-gate.py`). A project with its own
   issue-line regex (claim check, sweep, ledger) can load `.harness/scripts/pr-issue-line.py` by path and call
   `parse`, `issue` or `linked` instead.
+
+- **Warning for default-branch-only files changed on another base** (#127, retires L50): `pr-hygiene.yml` now warns
+  (never fails, drafts included) when a PR's base is not the repository default branch and it adds or changes a
+  workflow triggered by `issues`, `issue_comment`, `schedule`, `workflow_dispatch` or `pull_request_target`, an issue
+  form (`.github/ISSUE_TEMPLATE/`) or `dependabot.yml`: GitHub runs them from the default branch only, so they stay
+  inert until promoted. The warning lists the files. LESSONS L50 moves to the archive as enforced.
+  **Action**: none (the check needs no input; it reads the default branch from the event).
 
 ## 0.7.0 — 2026-12-02
 
