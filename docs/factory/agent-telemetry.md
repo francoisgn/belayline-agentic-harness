@@ -68,7 +68,7 @@ What the harness's FinOps levers read in them ([FINOPS](../FINOPS.md) §1–§3)
 - **`claude_code.session.count`** carries `start_type` (`fresh`, `resume`, `continue`, `agents_view`): resumes against
   fresh starts.
 - **`claude_code.code_edit_tool.decision`** carries `decision` (`accept`, `reject`) and `source`: how often a person
-  or a hook, not the config, decided (a person's click is a tax on every spawn: [spawn economics](spawn-economics.md) §1).
+  or a hook, not the config, decided (a person's click is a tax on every spawn: [spawn economics](spawn-economics.md)).
 
 On a Prometheus-only setup the page says the `USD`, `tokens` and `s` units are omitted.
 
