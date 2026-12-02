@@ -158,8 +158,9 @@ its project, its orchestrator, its role and its task, and find it everywhere
    └─ short project name, stable: hfrnow, shop, harness
 ```
 
-Examples: `hfrnow.orc-0711.lot.LOT-082` · `hfrnow.orc-0711.rev.pr231` · `hfrnow.orc-0711.rev-code.pr231` · `shop.orc-0711.conf-gdpr.pr88` ·
-`hfrnow.orc-0711.st-issues.quotidien` · `harness.solo.lot.i12` · `hfrnow.orc-0711.lot.LOT-082.2` (restart).
+Examples: `hfrnow.orc-0711.lot.LOT-082` · `hfrnow.orc-0711.rev.pr231` · `hfrnow.orc-0711.rev-code.pr231` ·
+`shop.orc-0711.conf-gdpr.pr88` · `hfrnow.orc-0711.st-issues.quotidien` · `harness.solo.lot.i12` ·
+`hfrnow.orc-0711.lot.LOT-082.2` (restart).
 
 | Role | Agent | Role | Agent |
 |---|---|---|---|
