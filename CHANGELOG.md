@@ -5,6 +5,12 @@ moving to this version.
 
 ## Unreleased
 
+- **Documented: a user-scope plugin lists the harness skills and agents twice in an adopted project** (#135): checked
+  in a real session (Claude Code 2.1.334), both the skills and the agents appear bare and as `belayline:<name>`
+  (~1,900 tokens per session: 12 skill and 13 agent descriptions). ADOPTION §Optional: the plugin for local sessions now says so and gives the per-project
+  switch-off (`enabledPlugins` `false` in `.claude/settings.local.json` or `.claude/settings.json`). No code change.
+  **Action**: an operator with the plugin at user scope adds that line to their adopted projects.
+
 - **Code Mode documented as an option for local sessions, `guard-git` tested on its commands** (#142): `docs/FINOPS.md`
   §3 and `docs/factory/spawn-economics.md` describe Claude Code's experimental Code Mode (fewer tokens on tasks with
   many related tool calls, per the vendor doc read 2026-12-02): terminal sessions only, never cloud sessions, enabled
