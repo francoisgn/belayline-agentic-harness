@@ -50,6 +50,8 @@ jobs:
     steps:
       - uses: actions/checkout@abc
       - run: echo "uses: github/codeql-action/init@abc is a GHAS action"
+      - run: echo "{a: 1, uses: github/codeql-action/init@abc}"
+      - run: echo ${{ github.sha }}, uses: actions/dependency-review-action@abc
       - run: |
           # uses: actions/dependency-review-action@abc
           echo hi
@@ -152,7 +154,8 @@ class GhasCheckTests(unittest.TestCase):
         for line in ("      - {uses: github/codeql-action/init@abc}",
                      '      - "uses": github/codeql-action/init@abc',
                      "      - uses   : actions/dependency-review-action@abc",
-                     "      - {name: x, uses: actions/dependency-review-action@abc}"):
+                     "      - {name: x, uses: actions/dependency-review-action@abc}",
+                     "    steps: [{name: x, uses: actions/dependency-review-action@abc}]"):
             text = "jobs:\n  a:\n    steps:\n" + line + "\n"
             code, out = Repo({"f.yml": text}).run("--visibility", "private")
             self.assertEqual(code, 1, line + out)

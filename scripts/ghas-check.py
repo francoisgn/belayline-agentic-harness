@@ -44,6 +44,7 @@ KEY = r"""["']?uses["']?"""
 # around the key are read. A `uses:` inside a quoted `run:` value is neither.
 USES = re.compile(r"^\s*(?:-\s+)?(?:\{\s*)?" + KEY + ACTION, re.IGNORECASE)
 FLOW_USES = re.compile(r"[{,]\s*" + KEY + ACTION, re.IGNORECASE)
+FLOW_STEP = re.compile(r"^\s*(?:-\s+|[\w-]+:\s*\[\s*)?\{")  # the line itself is a flow mapping
 BLOCK_OPEN = re.compile(r"(?::|^\s*-)\s*[|>][-+0-9]*\s*(?:#.*)?$")
 
 
@@ -61,7 +62,7 @@ def find_uses(text):
         if BLOCK_OPEN.search(line.split(" #", 1)[0] if " #" in line else line):
             block = indent
             continue
-        m = USES.match(line) or (FLOW_USES.search(line) if "{" in line else None)
+        m = USES.match(line) or (FLOW_USES.search(line) if FLOW_STEP.match(line) else None)
         if m:
             found.append((number, m.group(1)))
     return found
