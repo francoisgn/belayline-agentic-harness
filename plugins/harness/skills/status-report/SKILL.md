@@ -2,6 +2,7 @@
 name: status-report
 description: Produces a project status report readable by a non-technical audience (RAG TL;DR, milestones, shipped, next steps, blockers and pending decisions, risks, cost) from the flow dashboard and the issues. Use for a weekly update, a steering committee, or when the operator asks "where do we stand?".
 argument-hint: "[period, default: 7 days]"
+disable-model-invocation: true
 ---
 
 # Status report
