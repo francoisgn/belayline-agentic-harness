@@ -3,6 +3,10 @@
 <!-- harness:begin harness -->
 <!-- harness:end harness -->
 
+## Observability
+<!-- Only if .harness/config.json › post_merge_verification.enabled is true (METHODOLOGY §2 bis); otherwise delete.
+     Observability: <dashboards and SLO links, error tracker, log queries, the CLI to use>. Never a secret or a token. -->
+
 ## Harness overrides
 <!-- Deviations of the project from the Belayline harness, each with its reason (they win over .harness/docs/).
      E.g.: "Branches: `<host>/<name>` instead of `<type>/<short-name>`, because…"; "No difficulty label: the

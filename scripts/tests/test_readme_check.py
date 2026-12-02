@@ -113,6 +113,15 @@ class ReadmeCheckTests(unittest.TestCase):
         self.assertEqual([e for e in errors if "LOT-002" in e and "LOT-001" not in e.split(":")[-1]], errors)
         self.assertEqual(len(errors), 1)
 
+    def test_generated_block_with_a_lots_column_only_warns_about_lots_without_issue(self):
+        block = GOOD.replace("| Lot | State |\n|---|---|\n| LOT-001 | 🟢 delivered |",
+                             "| Lot | State | Lots |\n|---|---|---|\n| M1 | 🟢 shipped | LOT-001 |")
+        warnings = []
+        errors = rc.check(self.project(block, lots="| LOT-001 | a |\n| LOT-002 | b |\n"), warnings=warnings)
+        self.assertEqual(errors, [])
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("LOT-002", warnings[0])
+
     def test_contributing_needs_section_file_and_link(self):
         self.assertTrue(any("Contributing" in e for e in rc.check(self.project(GOOD.split("## Contributing")[0]))))
         root = self.project()

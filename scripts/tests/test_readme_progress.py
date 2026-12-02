@@ -10,6 +10,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("readme_progress", ROOT / "scripts" / "readme-progress.py")
 rp = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(rp)
+rc_spec = importlib.util.spec_from_file_location("readme_check", ROOT / "scripts" / "readme-check.py")
+rc = importlib.util.module_from_spec(rc_spec)
+rc_spec.loader.exec_module(rc)
 
 FIXTURES = pathlib.Path(__file__).resolve().parent / "fixtures" / "readme-progress"
 R = "https://github.com/acme/app"
@@ -129,6 +132,93 @@ class OnHoldTests(unittest.TestCase):
     def test_blocked_and_claimed_win_over_on_hold(self):
         self.assertEqual(self.row("status: on-hold", "status: blocked"), "🔴 blocked")
         self.assertEqual(self.row("status: on-hold", "status: claimed"), "🔵 in progress")
+
+
+class EpicStateTests(unittest.TestCase):
+    """An epic is 🔴 only when no open sub-issue can move; blocked siblings of a ready lot are counted, not alarmed."""
+    def row(self, *sub_status, epic_status="status: ready"):
+        epic = {"number": 1, "title": "M1", "state": "open", "html_url": f"{R}/issues/1",
+                "labels": [{"name": "type: epic"}, {"name": epic_status}]}
+        subs = [{"number": 10 + n, "title": f"LOT-{n + 1:03d} x", "state": "open", "html_url": "",
+                 "labels": [{"name": s}]} for n, s in enumerate(sub_status)]
+        return rp.lot_row(epic, subs, [])
+
+    def test_ready_lots_next_to_blocked_ones_is_to_do_with_a_waiting_count(self):
+        row = self.row("status: ready", "status: blocked", "status: blocked")
+        self.assertEqual(row["state"], "⚪ to do (2 waiting)")
+
+    def test_needs_decision_counts_as_waiting_too(self):
+        self.assertEqual(self.row("status: ready", "status: needs-decision")["state"], "⚪ to do (1 waiting)")
+
+    def test_claimed_next_to_blocked_stays_in_progress_with_the_count(self):
+        self.assertEqual(self.row("status: claimed", "status: blocked")["state"], "🔵 in progress (1 waiting)")
+
+    def test_no_ready_sub_issue_left_is_blocked(self):
+        self.assertEqual(self.row("status: blocked", "status: blocked")["state"], "🔴 blocked")
+        self.assertEqual(self.row("status: blocked", "status: on-hold")["state"], "🔴 blocked")
+
+    def test_a_blocked_epic_is_blocked_even_with_a_ready_sub_issue(self):
+        self.assertEqual(self.row("status: ready", epic_status="status: blocked")["state"], "🔴 blocked")
+
+    def test_a_sub_issue_without_status_label_is_not_ready(self):
+        # `status: ready` is the explicit signal: an unlabelled sub-issue is flagged, never counted as startable
+        self.assertTrue(self.row("status: blocked", "status: blocked", "status: ready")["state"].startswith("⚪"))
+        self.assertTrue(self.row("status: blocked", "")["state"].startswith("🔴"))
+
+
+class EpicStateEdgeTests(unittest.TestCase):
+    row = EpicStateTests.row
+    def test_several_status_labels_on_the_epic_never_choose_the_state(self):
+        epic = {"number": 1, "title": "M1", "state": "open", "html_url": "", "labels": [
+            {"name": "status: ready"}, {"name": "status: blocked"}]}
+        subs = [{"number": 2, "title": "s", "state": "open", "html_url": "", "labels": [{"name": "status: ready"}]}]
+        self.assertTrue(rp.lot_row(epic, subs, [])["state"].startswith("⚪ to do ⚠"))
+
+    def test_on_hold_epic_stays_on_hold_next_to_blocked_and_ready_sub_issues(self):
+        row = self.row("status: ready", "status: blocked", epic_status="status: on-hold")
+        self.assertEqual(row["state"], "⏸ on hold")
+
+
+class LotsColumnTests(unittest.TestCase):
+    """The lot ids of the sub-issues appear in the row, so the generated block satisfies readme-check.py."""
+    EPIC = {"number": 1, "title": "M1 Foundations", "state": "open", "html_url": f"{R}/issues/1",
+            "labels": [{"name": "type: epic"}, {"name": "status: ready"}]}
+
+    def subs(self, *titles):
+        return [{"number": 10 + n, "title": t, "state": "open", "html_url": "", "labels": [{"name": "status: ready"}]}
+                for n, t in enumerate(titles)]
+
+    def test_row_lists_the_lot_ids_of_its_sub_issues_once_in_order(self):
+        row = rp.lot_row(self.EPIC, self.subs("LOT-002 Screen", "No prefix", "LOT-001 Engine", "LOT-002 again"), [])
+        self.assertEqual(row["lots"], ["LOT-002", "LOT-001"])
+
+    def test_column_present_only_when_some_row_names_a_lot(self):
+        row = rp.lot_row(self.EPIC, self.subs("LOT-001 Engine", "LOT-003 Sync"), [])
+        lines = rp.render([row], "lot").splitlines()
+        self.assertEqual(lines[0], "| Lot | State | Done | Lots | Issue / PR |")
+        self.assertIn(f"| M1 Foundations | ⚪ to do | 0/2 | LOT-001 · LOT-003 | [#1]({R}/issues/1) |", lines)
+        plain = rp.lot_row(self.EPIC, self.subs("Engine"), [])
+        self.assertEqual(rp.render([plain], "lot").splitlines()[0], "| Lot | State | Done | Issue / PR |")
+
+    def test_generated_block_passes_readme_check_and_progress_check(self):
+        epics = [dict(self.EPIC, number=n, title=f"M{n}", html_url=f"{R}/issues/{n}") for n in (1, 2)]
+        subs = {1: self.subs("LOT-001 Engine", "LOT-002 Screen"), 2: self.subs("LOT-003 Sync")}
+        responses = {f"/repos/acme/app/issues?labels=type%3A%20epic&state=all&per_page=100&page=1": epics,
+                     "/repos/acme/app/pulls?state=all&per_page=100&page=1": []}
+        for n in (1, 2):
+            responses[f"/repos/acme/app/issues/{n}/sub_issues?per_page=100&page=1"] = subs[n]
+        http = responses.__getitem__
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "docs").mkdir()
+            (root / "docs/LOTS.md").write_text("| LOT-001 | a |\n| LOT-002 | b |\n| LOT-003 | c |\n", encoding="utf-8")
+            (root / "README.md").write_text("# App\n\n<!-- harness:begin progress -->\n| x |\n"
+                                            "<!-- harness:end progress -->\n", encoding="utf-8")
+            out = io.StringIO()
+            self.assertEqual(rp.run(["--readme", str(root / "README.md")], http=http, env=ENV, out=out), 0)
+            self.assertEqual(rp.run(["--readme", str(root / "README.md"), "--check"], http=http, env=ENV, out=out), 0)
+            gaps = [e for e in rc.check(root) if "progress" in e or "LOTS.md" in e]
+            self.assertEqual(gaps, [])
 
 
 class CommandTests(unittest.TestCase):
