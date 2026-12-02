@@ -2,7 +2,8 @@ name: Docs and security (reusable)
 
 # Free baseline, no third-party account (CI-BUDGET.md §Security), in ONE job: markdownlint (tables and anchors), README
 # at the harness standard, relative links and cross-file anchors in Markdown, operator decisions file,
-# gitleaks (history), zizmor, actionlint and timeout-minutes on every job (workflows). Each tool runs even if the
+# gitleaks (history), zizmor, actionlint, timeout-minutes on every job (workflows) and the cloud setup script's
+# toolchain versions against the CI's. Each tool runs even if the
 # previous one fails: a single run gives every finding. Nothing runs on a draft.
 # Disable what the project already covers elsewhere (inputs), so as not to pay twice.
 on:
@@ -34,6 +35,10 @@ on:
         default: true
       job-timeout:
         description: Every job of .github/workflows that runs steps has timeout-minutes (job-timeout.py, CI-BASELINE.md §2); skipped if the script is not vendored
+        type: boolean
+        default: true
+      toolchain-parity:
+        description: The cloud setup script (default scripts/cloud-setup.sh) pins the toolchain versions the workflows pin (toolchain-parity.py, MAC-HANDOFF.md §2); nothing checked without a setup script; skipped if the script is not vendored
         type: boolean
         default: true
 
@@ -102,3 +107,9 @@ jobs:
         run: |
           if [ ! -f .harness/scripts/job-timeout.py ]; then echo "::notice::job-timeout.py not vendored: check skipped"; exit 0; fi
           python3 .harness/scripts/job-timeout.py
+
+      - name: Cloud setup script · toolchain versions of the CI
+        if: ${{ !cancelled() && inputs.toolchain-parity }}
+        run: |
+          if [ ! -f .harness/scripts/toolchain-parity.py ]; then echo "::notice::toolchain-parity.py not vendored: check skipped"; exit 0; fi
+          python3 .harness/scripts/toolchain-parity.py
