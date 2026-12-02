@@ -138,7 +138,8 @@ Nothing changes for a project that skips this: the files under `.harness/lanes/`
 4. optional: `cp .harness/lanes/drift.yml .github/ISSUE_TEMPLATE/`; job `labels`: `lanes: true` to create the
    `lane:` labels (add `lane` to issue-hygiene's required axes only if every issue must carry one).
 
-Off again: remove `lanes: true`. The labels stay (the sync never deletes); remove them by hand if unwanted.
+Once on, every ready PR already open fails the check until its body gets a `Lane:` line: announce it, or turn it
+on right after a merge wave. Off again: remove `lanes: true`. The labels stay (the sync never deletes); remove them by hand if unwanted.
 
 ### Optional: the plugin for local sessions
 In a repository that has adopted the harness, the vendored skills and hooks are enough (and work in the cloud). The

@@ -265,7 +265,7 @@ jobs:
                 const labelled = pr.labels.map((l) => (l.name.match(/^lane:\s*(.+)$/i) || [])[1]).filter(Boolean).map((x) => x.trim().toLowerCase());
                 const format = 'write one line `Lane: roadmap <id>`, `Lane: improvement`, `Lane: nice-to-have` or `Lane: drift` (CONVENTIONS.md §Lanes)';
                 const [word = '', ...more] = laneLines.length ? laneLines[0][1].trim().split(/\s+/) : [];
-                const written = word.toLowerCase();
+                const written = word.replace(/[.,;:]+$/, '').toLowerCase();
                 const rest = more.join(' ');
                 let lane = null;
                 if (laneLines.length > 1) errors.push('several `Lane:` lines: keep one `Lane:` line');
@@ -276,7 +276,7 @@ jobs:
                 else if (labelled.length && LANES.includes(labelled[0])) lane = labelled[0];
                 else errors.push(`no lane: ${format}`);
                 if (lane === 'roadmap') {
-                  const id = (rest.match(/^`?([\w][\w.-]*?)`?(?:[\s,;)]|$)/) || [])[1];
+                  const id = ((rest.match(/^`?([\w][\w.-]*)/) || [])[1] || '').replace(/\.+$/, '') || null;
                   const file = (process.env.ROADMAP_FILE || '').trim().replace(/^\.?\//, '');
                   if (!id) errors.push('`Lane: roadmap` without a roadmap id: write `Lane: roadmap <id>`, an id of the roadmap document');
                   else if (!file) errors.push('`Lane: roadmap`: no `roadmap-file` set to check the id against');
@@ -306,7 +306,8 @@ jobs:
                       const field = m && FIELDS.find((f) => f.toLowerCase() === m[1].trim().toLowerCase());
                       if (field) { current = field; value[field] = m[2]; } else if (current) value[current] += ` ${l}`;
                     }
-                    const empty = FIELDS.filter((f) => !(value[f] || '').replace(/[…_*\s-]|\.\.\./g, ''));
+                    // A `<placeholder>` left from the template is not a value.
+                    const empty = FIELDS.filter((f) => !(value[f] || '').replace(/<[^>]*>|[…_*\s-]|\.\.\./g, ''));
                     if (empty.length) errors.push(`"${heading}" incomplete: fill in ${empty.join(', ')} (CONVENTIONS.md §Lanes)`);
                   }
                 }

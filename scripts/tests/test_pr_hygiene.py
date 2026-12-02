@@ -299,6 +299,19 @@ class LaneTests(CheckCase):
             self.assertIn("not found in docs/ROADMAP.md", core["failed"] or "", bad)
         self.assertIn("roadmap id", self.lanes(self.BODY + "Lane: roadmap\n")["failed"] or "")
 
+    def test_trailing_punctuation_and_bold_forms(self):
+        for line in ("Lane: roadmap R-4.", "Lane: roadmap `R-4`.", "**Lane:** roadmap R-4", "Lane: improvement.",
+                     "Lane: roadmap G9.b."):
+            self.assertIsNone(self.lanes(self.BODY + line + "\n")["failed"], line)
+
+    def test_template_placeholders_are_not_values(self):
+        core = self.lanes(self.BODY + "Lane: drift\n\n" + DRIFT_BRIEF.replace("R-4 by two days", "<roadmap ids that wait>"))
+        self.assertIn("Delays", core["failed"] or "")
+
+    def test_a_roadmap_path_that_is_not_a_file_fails_with_the_reason(self):
+        core = self.lanes(self.BODY + "Lane: roadmap R-4\n", files=[dict(ROADMAP, text="")])
+        self.assertIn("not found", core["failed"] or "")
+
     def test_an_id_added_by_the_pr_itself_does_not_count(self):
         head = dict(ROADMAP, ref="abc", text=ROADMAP["text"] + "| R-99 | new |\n")
         core = self.lanes(self.BODY + "Lane: roadmap R-99\n", files=[ROADMAP, head])
