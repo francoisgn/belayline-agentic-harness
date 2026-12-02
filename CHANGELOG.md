@@ -8,11 +8,11 @@ moving to this version.
 - **Bot review rounds and CodeRabbit's free tier** (#163): REVIEW-ROUNDS now says a round is one fix commit whatever
   reviewer triggered it, that minor bot findings after round 3 go to the next needed push or a follow-up issue, and
   that a 4th round for a real defect needs the operator (asked once on the PR, no stalling). `/review-round` batches
-  CodeRabbit threads (one summary comment, resolve, reply in a thread only to decline). The seeded
+  CodeRabbit threads (one summary comment, resolve, reply in a thread only to decline or ask for a decision). The seeded
   `.coderabbit.yaml` gains `reviews.path_filters` excluding `.harness/**`, `.claude/skills/**`, `.claude/agents/**`.
   REVIEW-SERVICE §5 documents the free-tier limits with sources read 2026-12-02. **Action**: update the harness; the
-  seed is never rewritten, so in an existing `.coderabbit.yaml` add the `path_filters` block (under `reviews:`) if
-  the project vendors the harness.
+  seed is never rewritten, so in an existing `.coderabbit.yaml` add the `path_filters` block under `reviews:` (every project that
+  vendors `.harness/` wants it; narrow the `.claude/` globs if it has its own skills or agents).
 
 - **Fix: guard-git bypasses on a line that changes branch** (#4): on a protected branch, `git checkout -b fix/y &&
   git checkout - && git push` (also `switch -`, `@{-N}`) and `git switch -c fix/y; git push` (also `||`, `&`, when

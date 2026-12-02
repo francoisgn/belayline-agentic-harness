@@ -132,7 +132,8 @@ Rules:
   at most **3 review rounds** and **6 CI-tested pushes** per PR; beyond that, the orchestrator stops the author, writes
   the diagnosis on the issue and reassigns (model above, spec to clarify, or a human). A round is one fix commit,
   whatever reviewer triggered it; minor bot findings after the bound go to the next needed push or a follow-up issue,
-  a 4th round for a real defect needs the operator ([REVIEW-ROUNDS](REVIEW-ROUNDS.md) §Convergence).
+  a 4th round for a real defect needs the operator, asked once on the PR; the stop-and-reassign above applies if
+  they decline or the work is blocked ([REVIEW-ROUNDS](REVIEW-ROUNDS.md) §Convergence).
 
 ## 4. Watching for drift
 
@@ -143,7 +144,7 @@ The dashboard (`flow-report.yml`, script `flow-metrics.py`) computes every day, 
 | Claimed issue (`/claim`, label `status: claimed`) with no activity | 24 h | Session dead or silently blocked | Watchdog: stop, note the state, release the issue |
 | Ready PR with no activity / draft | 24 h / 120 h | Review or author stalled | Nudge the right actor |
 | CI-tested pushes on a PR (distinct SHAs, skipped or cancelled runs excluded) | > 6 | Trial-push loop | Stop, local diagnosis, one commit per round |
-| Reviews on a PR | > 3 | Review loop (fixes to the instance, not the class) | Cross-check, REVIEW-ROUNDS §3 |
+| Reviews on a PR (every GitHub review counts, clean bot reviews too; the round rule counts fix commits) | > 3 | Review loop (fixes to the instance, not the class) | Cross-check, REVIEW-ROUNDS §3 |
 | `status: blocked`, `status: needs-decision` | any | External bottleneck or product decision | Escalate to the operator, with the exact question |
 | Median time from open to merge | trend | Flow | Compare week over week |
 | Merged PRs, agents / humans | trend | Agentic volume | Calibrate CI and review (CI-BUDGET §5) |

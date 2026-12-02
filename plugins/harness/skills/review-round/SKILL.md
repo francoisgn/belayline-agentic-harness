@@ -34,7 +34,7 @@ Follow `.harness/docs/REVIEW-ROUNDS.md` (otherwise `${CLAUDE_PLUGIN_ROOT}/docs/R
    A round = one fix commit, whoever reviewed. Past round 3, minor bot findings go to the next needed push or a
    follow-up issue; a real defect needs the operator's go for a 4th round: ask once on the PR, do not stall.
    List the settled findings in the PR with their reason, each line starting with `[fixed]`,
-   `[declined: false positive]` or `[declined: not worth it]`; a reopened one is answered by pointing to that record
+   `[declined: false positive]`, `[declined: not worth it]` or `[deferred: #n]`; a reopened one is answered by pointing to that record
    and counts as new only with new evidence. A security finding stays open until the maintainer decides.
    Round done: `.harness/scripts/merge-gate.py <PR>` lists what still blocks a merge (stale approval, open thread…).
 9. A check that fails within seconds with no log = infrastructure, not "CI red"; one rerun at most.

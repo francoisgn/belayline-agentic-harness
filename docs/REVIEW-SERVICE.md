@@ -34,7 +34,7 @@ A repository where agents push most of the commits multiplies reviews. Levers, f
    ([§5](#5-coderabbit-in-a-harness-project)).
 3. **Incremental review**: on the next round, instruct it to review only `last-reviewed-sha...head` (the service reads
    its previous review).
-4. **Bound**: a round with no finding on the current head ends the loop; beyond 3 rounds, the orchestrator stops it
+4. **Bound**: a round with no finding on the current head ends the loop; beyond 3 rounds, minor findings are deferred and a real defect needs the operator's go (REVIEW-ROUNDS §Convergence)
    ([FINOPS](FINOPS.md) §3). Settled findings are listed in the PR and not reopened without new evidence.
 5. **Grade**: project-local label `review: skip` for trivial PRs (patch Dependabot, typo), frontier model only
    on the labels `type: security`, `difficulty: medium` or `difficulty: hard`.
@@ -87,14 +87,17 @@ asks the operator to post it, as before.
   the organization or account that owns the repository", the window is fixed, one hour, and about 20 messages in
   10 seconds in one repository pause chat there for about a minute
   ([chat](https://docs.coderabbit.ai/guide/chat#chat-rate-limits)). The plans page lists the Free plan's Chat as
-  "N/A": the number is **not stated** there. The first adopter observed a limit of 25 messages per hour per owner
-  being exhausted by 18 thread replies plus follow-ups, and a 100-file cap (observed on the bootstrap PR of
-  an adopter, 2026-11; the docs read today say 150: not reconciled).
+  "N/A": the number is **not stated** there. Issue #163 cites 25 messages per hour per owner and a 100-file free limit, from an earlier read
+  of the docs; what the first adopter observed was "Rate Limit Exceeded … wait 22 minutes" after 18 thread replies
+  plus follow-ups. The docs read today say Chat "N/A" and 150 files: not reconciled. "Summary only" on the Free plan
+  may mean a review without inline findings. Chat counts while `chat.auto_reply` is on and CodeRabbit started the
+  thread, a lever not tested here.
 - Automatic reviews: "For public repositories with less than 10 stars, CodeRabbit requires reviews to be triggered
   manually" (plans page): `coderabbit.agent_requests_review` must be on, or the operator posts `@coderabbitai review`.
 - Consequence for the rounds: batch the replies on CodeRabbit threads ([REVIEW-ROUNDS](REVIEW-ROUNDS.md) §CodeRabbit
   threads), and the seeded `path_filters` exclude the vendored harness (`.harness/**`, `.claude/skills/**`,
-  `.claude/agents/**`) so a PR that updates it stays under the file cap. Limits change: read the pages before relying
+  `.claude/agents/**`) so a PR that updates it stays under the file cap; the project's own skills and agents there are
+  excluded too, so narrow the globs if it has some. Limits change: read the pages before relying
   on a number.
 
 **Draft to ready: to verify.** Neither page above says whether CodeRabbit reviews a PR when it moves from draft to

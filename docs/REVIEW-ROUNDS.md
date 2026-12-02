@@ -40,13 +40,16 @@ checks the change against the **intent**, the second checks the **code** on its 
   head costs none.
 - **After the bound, minor bot findings do not reopen the loop.** A bot review of the head after round 3 that finds
   only minor things (nit, suggestion, no failing path) is not a 4th round: each finding goes to the next push that is
-  needed anyway (e.g. a harness update) or to a follow-up issue, and the PR lists it as settled. A real defect (a
-  failing path, a regression, a security finding) is handled by the 4th round, which **needs the operator's go**: the
-  agent says so **once** on the PR (the findings, its classification, the question "4th round: yes/no") and carries
-  on with other work instead of stalling or polling for the answer.
+  needed anyway (e.g. a harness update) or to a follow-up issue, and the PR lists it as `[deferred: #n]` (the follow-up issue, or the push it waits for). A real defect (a
+  failing path, a regression, a security finding) is handled by a 4th round, which **needs the operator's go**. This is the
+  one rule past the bound (FINOPS §3 and REVIEW-SERVICE §3 point here): the agent asks **once** on the PR (the
+  findings, its classification, "4th round: yes/no"), writes the same on the issue, and carries on with other work
+  instead of stalling or polling. The PR is not merged while the question is open and a real defect stands; the
+  orchestrator stops the author only if the operator declines or the work is blocked, and reassigns.
 - **Settled findings are listed in the PR**, each with its recorded reason and an **outcome tag** at the start of the
   line: `[fixed]` (fixed in a commit, cite it), `[declined: false positive]` (the claim does not hold, say why) or
-  `[declined: not worth it]` (real but not worth the change, say why), e.g. `- [fixed] unanchored regex (abc1234)`.
+  `[declined: not worth it]` (real but not worth the change, say why) or `[deferred: #n]` (minor, after the bound: carried
+  to the next needed push or the follow-up issue #n), e.g. `- [fixed] unanchored regex (abc1234)`.
   No colon right after the tag: `[fixed]: …` at the start of a line is a Markdown link definition and disappears
   from the rendered page. The tags make the value of reviews searchable
   later ([FINOPS](FINOPS.md) §5); the harness computes nothing from them. A reviewer that reopens one is answered
@@ -69,7 +72,8 @@ checks the change against the **intent**, the second checks the **code** on its 
 6. **One commit + one push per round**, all findings handled. Never one push per finding.
 7. **Then one reply per thread** (fixing commit, or why not), in the same unit of work as the push; a push
    alone is not a reply. Findings outside the diff: a PR comment addressed to the bot. Resolve every handled thread.
-8. **Optional findings** (nit, suggestion): never a push for them alone. One-line reply; fold them into the
+8. **Optional findings** (nit, suggestion): never a push for them alone. One-line reply (on CodeRabbit threads: in
+   the summary comment, §CodeRabbit threads); fold them into the
    next push that touches those files.
 9. **After the round**: compare the findings with [LESSONS](LESSONS.md). Already listed = the self-review missed it,
    tighten that step. New kind = new line.
@@ -156,7 +160,8 @@ CodeRabbit's chat is rate-limited per person and per repository owner, and a rep
 message ([REVIEW-SERVICE](REVIEW-SERVICE.md#5-coderabbit-in-a-harness-project) §5). Step 7 ("one reply per thread")
 therefore becomes, on CodeRabbit threads: **one PR-level summary comment** (each finding with its outcome tag and
 commit, §Convergence), then **resolve** the handled threads; a reply **in a thread** only to decline a finding or to
-ask for a decision. Other reviewers' threads keep one reply each.
+ask for a decision. The summary does not mention `@coderabbitai` (a mention is another chat message), and findings
+outside the diff go in it too. Other reviewers' threads keep one reply each.
 
 ## Recommended CodeRabbit configuration
 Modelled on the two projects (`.coderabbit.yaml`; the harness seeds the review keys, [REVIEW-SERVICE](REVIEW-SERVICE.md#5-coderabbit-in-a-harness-project)
