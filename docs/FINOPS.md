@@ -130,7 +130,9 @@ Rules:
   missing), CI-BUDGET §2.
 - **Bounded loops** (after the repair loop of OpenHarness, [`autopilot/service.py`](https://github.com/HKUDS/OpenHarness/blob/main/src/openharness/autopilot/service.py), `repair max_rounds`, read on 2026-11-07):
   at most **3 review rounds** and **6 CI-tested pushes** per PR; beyond that, the orchestrator stops the author, writes
-  the diagnosis on the issue and reassigns (model above, spec to clarify, or a human).
+  the diagnosis on the issue and reassigns (model above, spec to clarify, or a human). A round is one fix commit,
+  whatever reviewer triggered it; minor bot findings after the bound go to the next needed push or a follow-up issue,
+  a 4th round for a real defect needs the operator ([REVIEW-ROUNDS](REVIEW-ROUNDS.md) §Convergence).
 
 ## 4. Watching for drift
 

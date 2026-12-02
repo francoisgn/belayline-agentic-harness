@@ -35,6 +35,15 @@ checks the change against the **intent**, the second checks the **code** on its 
   confirmation from the same reviewer, on the delta only, posted as a verdict on the new head with the usual first
   line (`**Adversarial review (<model>): APPROVED** — head <sha>`, or `CHANGES REQUESTED`). Any other delta (code,
   tests, configuration, a sourced fact, anything security-related) gets a full re-review.
+- **A round is one fix commit, whoever triggered it.** Adversarial review, review service, CodeQL or a human: each
+  fix commit answering a review counts as one of the 3 cycles ([FINOPS](FINOPS.md) §3), and a clean review of a
+  head costs none.
+- **After the bound, minor bot findings do not reopen the loop.** A bot review of the head after round 3 that finds
+  only minor things (nit, suggestion, no failing path) is not a 4th round: each finding goes to the next push that is
+  needed anyway (e.g. a harness update) or to a follow-up issue, and the PR lists it as settled. A real defect (a
+  failing path, a regression, a security finding) is handled by the 4th round, which **needs the operator's go**: the
+  agent says so **once** on the PR (the findings, its classification, the question "4th round: yes/no") and carries
+  on with other work instead of stalling or polling for the answer.
 - **Settled findings are listed in the PR**, each with its recorded reason and an **outcome tag** at the start of the
   line: `[fixed]` (fixed in a commit, cite it), `[declined: false positive]` (the claim does not hold, say why) or
   `[declined: not worth it]` (real but not worth the change, say why), e.g. `- [fixed] unanchored regex (abc1234)`.
@@ -142,11 +151,18 @@ right if **all** verdicts are visible on the PR, above all the first negative on
 
 A PR merged with no traced verdict is reported separately (🟠) and leaves the ratio.
 
+## CodeRabbit threads: batch the replies
+CodeRabbit's chat is rate-limited per person and per repository owner, and a reply on one of its threads is a chat
+message ([REVIEW-SERVICE](REVIEW-SERVICE.md#5-coderabbit-in-a-harness-project) §5). Step 7 ("one reply per thread")
+therefore becomes, on CodeRabbit threads: **one PR-level summary comment** (each finding with its outcome tag and
+commit, §Convergence), then **resolve** the handled threads; a reply **in a thread** only to decline a finding or to
+ask for a decision. Other reviewers' threads keep one reply each.
+
 ## Recommended CodeRabbit configuration
 Modelled on the two projects (`.coderabbit.yaml`; the harness seeds the review keys, [REVIEW-SERVICE](REVIEW-SERVICE.md#5-coderabbit-in-a-harness-project)
 §5): `language` set to the project's language (`fr-FR` in both),
 `auto_review.drafts: false` (no review of drafts, like the CI), `auto_incremental_review: false` (one review per
 ready head), `base_branches` = integration and promotion branches,
-`path_filters` that exclude generated files (PNG, exported SVG), `path_instructions` that restate the project's rules
+`path_filters` that exclude generated files (PNG, exported SVG) and, in an adopter, the vendored harness (seeded), `path_instructions` that restate the project's rules
 per directory (engine without UI, workflows pinned by SHA with minimal permissions, anonymised test data, sourced
 docs). Profile `chill` for a solo project, `assertive` when external contributors arrive.

@@ -59,6 +59,7 @@ never rewrites it (`seed` in `harness.manifest`). Keys, as the
 | Key | CodeRabbit default | Seeded | Meaning (quoted) |
 |---|---|---|---|
 | `language` | `en-US` | `en-US` | "Set the language for reviews by using the corresponding ISO language code." Set the project's |
+| `reviews.path_filters` | `[]` | `!.harness/**`, `!.claude/skills/**`, `!.claude/agents/**` | "Specify file patterns to include or exclude in a review using glob patterns (e.g., `!dist/**`, `src/**`)." Excludes the vendored harness |
 | `reviews.auto_review.enabled` | `true` | `true` | "Review PRs automatically." |
 | `reviews.auto_review.drafts` | `false` | `false` | "Include draft PRs." |
 | `reviews.auto_review.auto_incremental_review` | `true` | `false` | "Re-run the review on each push." |
@@ -76,6 +77,25 @@ that head. At most one request per head SHA: if the bot stays silent after it, t
 [REVIEW-ROUNDS](REVIEW-ROUNDS.md) §The two reviews says, and never posts again for that head (no loop). A request
 whose mention came out altered (cloud session, LESSONS L46) does not count: the operator posts it. Off, the agent
 asks the operator to post it, as before.
+
+**Free-tier limits** (CodeRabbit docs, read 2026-12-02):
+- Reviews: the Free plan allows "1 (Summary only)" PR review per hour per developer, and "150" files per review
+  ([plans, Rate limits](https://docs.coderabbit.ai/management/plans#rate-limits)); review limits are "enforced per
+  developer over rolling time windows". A rate-limited push gets a comment and a passing check "Review rate limited"
+  ([rate limits](https://docs.coderabbit.ai/management/rate-limits)).
+- Chat: "CodeRabbit limits how many chat messages each person can send in an hour", the number "comes from the plan of
+  the organization or account that owns the repository", the window is fixed, one hour, and about 20 messages in
+  10 seconds in one repository pause chat there for about a minute
+  ([chat](https://docs.coderabbit.ai/guide/chat#chat-rate-limits)). The plans page lists the Free plan's Chat as
+  "N/A": the number is **not stated** there. The first adopter observed a limit of 25 messages per hour per owner
+  being exhausted by 18 thread replies plus follow-ups, and a 100-file cap (observed on the bootstrap PR of
+  an adopter, 2026-11; the docs read today say 150: not reconciled).
+- Automatic reviews: "For public repositories with less than 10 stars, CodeRabbit requires reviews to be triggered
+  manually" (plans page): `coderabbit.agent_requests_review` must be on, or the operator posts `@coderabbitai review`.
+- Consequence for the rounds: batch the replies on CodeRabbit threads ([REVIEW-ROUNDS](REVIEW-ROUNDS.md) §CodeRabbit
+  threads), and the seeded `path_filters` exclude the vendored harness (`.harness/**`, `.claude/skills/**`,
+  `.claude/agents/**`) so a PR that updates it stays under the file cap. Limits change: read the pages before relying
+  on a number.
 
 **Draft to ready: to verify.** Neither page above says whether CodeRabbit reviews a PR when it moves from draft to
 ready with these settings, and CodeRabbit skips this harness's repository, so it was not tested here. Test it once
