@@ -32,6 +32,13 @@ body:
       label: Error behaviours and definition of done
       description: "Expected failure cases; what must be true to close (tests, docs, review, compliance)."
   - type: textarea
+    id: success
+    attributes:
+      label: Success in production
+      description: 'The signal that shows it works for users (metric, log, error rate, behaviour) and the expected noise that is not alarming. "Not applicable" for a library, docs, internal tooling (METHODOLOGY.md §2 bis).'
+    validations:
+      required: false
+  - type: textarea
     id: blocked-by
     attributes:
       label: Blocked by
