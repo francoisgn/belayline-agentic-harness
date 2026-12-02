@@ -5,6 +5,17 @@ moving to this version.
 
 ## Unreleased
 
+- **Compliance agents vendored only when enabled** (#132): `harness-sync.sh` vendored the whole agents folder, so the
+  descriptions of the 9 compliance agents and of `/compliance-review` (~750 tokens, chars/4) loaded in every session
+  of an adopted project, whatever `.harness/config.json` › `compliance` said. The sync now vendors
+  `.claude/agents/compliance-<id>.md` only for an enabled built-in id, `compliance-reviewer.md` only for an enabled
+  `spec` entry, and `.claude/skills/compliance-review/` only if an entry is enabled; a company `agent` or
+  `"enabled": false` vendors nothing. A disabled one already vendored is removed if unmodified, otherwise reported
+  (exit 3) and left as a project file. A `compliance` value that is not a list stops the sync (exit 2).
+  **Action**: a project that uses compliance keeps it as long as its frameworks are listed in `compliance`
+  (`["gdpr"]`, `{"id": …, "spec": …}`): check that list before the next sync, since a framework missing from it is
+  removed. The `exclude` lines for `.claude/agents/compliance-*.md` are no longer needed (harmless if kept).
+
 ## 0.7.0 — 2026-12-02
 
 New guards and checks for adopting projects: a filtered test run that executes no test fails (`tests-ran.py`, #126);
