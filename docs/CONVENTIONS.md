@@ -177,8 +177,9 @@ against one goal. **Off by default**: a project that does not turn it on
 ([ADOPTION](ADOPTION.md#optional-batches-by-intent)) sees no new check, line or branch.
 
 **Names.** The batch branch is `batch/<key>` (prefix: `batch-prefix` of `pr-hygiene.yml`, `batches.prefix` of the
-merge gate), cut from the up-to-date integration branch. With lanes on, `<key>` is the roadmap id
-(`batch/R-12`); without, any stable key (`batch/i102` for epic #102). A **slice** is a PR into `batch/<key>`; the
+merge gate), cut from the up-to-date integration branch. With lanes on, `<key>` **must** be a roadmap id
+(`batch/R-12`): the batch PR's `Lane: roadmap <key>` is checked against the roadmap, so an epic gets a roadmap row
+before it gets a batch. Without lanes, any stable key (`batch/i102` for epic #102). A **slice** is a PR into `batch/<key>`; the
 **batch PR** is the PR from `batch/<key>` into the integration branch.
 
 | | Slice (PR into `batch/<key>`) | Batch PR (`batch/<key>` → integration branch) |
@@ -226,7 +227,8 @@ intent review no longer fits one sitting. Cut the row into two rows (two batches
 How a lot states its radius, project thresholds and the heavier path above them: part G (#210).
 
 **What the checks do** (both off until turned on):
-- `pr-hygiene.yml` with `batch-prefix: "batch/"`: one notice naming the batch on a slice or a batch PR; with `lanes`,
+- `pr-hygiene.yml` with `batch-prefix: "batch/"`, on a ready PR (a draft, the batch PR included until it goes ready,
+  only gets the flow check, as for every PR): one notice naming the batch on a slice or a batch PR; with `lanes`,
   a slice without a `Lane:` line inherits `roadmap <key>`, and a slice or batch PR naming another lane or another
   roadmap id fails (a batch carries one intent).
 - `merge-gate.py` with `.harness/config.json` › `batches.enabled`: a slice with no adversarial verdict passes that

@@ -435,8 +435,15 @@ class BatchTests(unittest.TestCase):
         code, out = gate(batch_state(base="batch/R-4", head="feat/x", comments=[]), config=config)
         self.assertEqual(code, mg.EXIT_NOT_READY, out)
 
-    def test_a_bad_batches_setting_could_not_check(self):
-        for bad in ({"batches": []}, {"batches": {"enabled": True, "prefix": ""}},
-                    {"batches": {"enabled": True, "prefix": 3}}):
+    def test_a_bad_prefix_of_enabled_batches_could_not_check(self):
+        for bad in ({"batches": {"enabled": True, "prefix": ""}}, {"batches": {"enabled": True, "prefix": 3}}):
             code, out = gate(batch_state(), config=bad)
             self.assertEqual(code, mg.EXIT_COULD_NOT_CHECK, (bad, out))
+
+    def test_any_value_but_enabled_true_is_off_as_before(self):
+        for odd in ({"batches": False}, {"batches": []}, {"batches": 0}, {"batches": "on"},
+                    {"batches": {"enabled": "false"}}, {"batches": {"enabled": 1}},
+                    {"batches": {"enabled": False, "prefix": ""}}):
+            code, out = gate(batch_state(base="batch/R-4", head="feat/x", comments=[]), config=odd)
+            self.assertEqual(code, mg.EXIT_NOT_READY, (odd, out))
+            self.assertIn("no adversarial verdict", line(out, "adversarial review"), odd)

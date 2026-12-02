@@ -147,7 +147,8 @@ For a project whose maintainers cannot review and merge PR by PR: one roadmap ro
 a `batch/<key>` branch, then reviewed, tested and merged once ([CONVENTIONS](CONVENTIONS.md#batches-by-intent-opt-in)).
 Nothing changes for a project that skips this: `batch-prefix` defaults to empty and `batches.enabled` to `false`.
 To turn it on (an admin, once):
-1. in `harness.yml`, job `pr`: `batch-prefix: "batch/"` (with `lanes: true`, a batch is keyed by its roadmap id);
+1. in `harness.yml`, job `pr`: `batch-prefix: "batch/"` (with `lanes: true`, a batch is keyed by a roadmap id:
+   `batch/<id>`, the id present in the roadmap; an epic without a row cannot have a batch);
 2. in `.harness/config.json`: `"batches": { "enabled": true, "prefix": "batch/" }` (the merge gate);
 3. the CI: the full suite on PRs into the integration branch (a `pull_request: branches: [<integration>]` filter
    already skips slices), the tests the project wants on pushes to `batch/**`, so a slice that breaks another shows;

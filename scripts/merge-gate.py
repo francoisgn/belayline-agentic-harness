@@ -55,6 +55,7 @@ OK, MISSING, UNCHECKED = "ok", "missing", "unchecked"
 REPORT_MARKER = "<!-- harness:report -->"
 DEFAULTS = {"required_labels": [], "security_labels": ["type: security"], "body_lines": ["issue", "claim", "docs", "models"]}
 CI_OK = ("success", "neutral", "skipped")
+NO_VERDICT = "no adversarial verdict on the PR (REVIEW-ROUNDS.md §Traceability)"
 
 SECTION_RE = re.compile(r"^(?:#{1,6}[ \t]*|\*\*)Open questions\b[*: \t]*(.*)$", re.I)
 SECTION_END_RE = re.compile(r"^(?:#{1,6}\s|\*\*[^*]+\*\*|-{3,}\s*$)")
@@ -207,7 +208,7 @@ def check_approval(items, sha):
                 head = flow.HEAD_RE.search(m.string[m.end():])
                 verdicts.append((at, m.group(2), head.group(1).lower() if head else None))
     if not verdicts:
-        return MISSING, "no adversarial verdict on the PR (REVIEW-ROUNDS.md §Traceability)"
+        return MISSING, NO_VERDICT
     _, verdict, head = sorted(verdicts, key=lambda v: v[0])[-1]
     if verdict != "APPROVED":
         return MISSING, f"latest verdict is {verdict}" + (f" (head {head[:7]})" if head else "")
@@ -320,11 +321,11 @@ def load_config(path):
         raise ValueError(f"{path}: a JSON object was expected")
     gate = dict(DEFAULTS)
     gate.update(data.get("merge_gate") or {})
-    batches = {} if data.get("batches") is None else data["batches"]
-    if not isinstance(batches, dict):
-        raise ValueError(f"{path}: `batches` must be an object")
+    # Off unless `batches.enabled` is literally true: any other value (missing, false, "false", not an object) leaves
+    # the gate as it was before batches existed; only a bad prefix of an enabled batch setting is an error.
+    batches = data.get("batches")
     gate["batch_prefix"] = None
-    if batches.get("enabled"):
+    if isinstance(batches, dict) and batches.get("enabled") is True:
         prefix = batches.get("prefix", "batch/")
         if not isinstance(prefix, str) or not prefix.strip():
             raise ValueError(f"{path}: `batches.prefix` must be a non-empty string")
@@ -364,7 +365,7 @@ def evaluate(http, repo, number, gate, ledger):
         items += [(c.get("body") or "", c.get("created_at") or "") for c in comments]
         approval = check_approval(items, sha)
         slice_of = batch_key((pull.get("base") or {}).get("ref"), gate.get("batch_prefix"))
-        if slice_of and approval[0] == MISSING and approval[1].startswith("no adversarial verdict"):
+        if slice_of and approval[0] == MISSING and approval[1] == NO_VERDICT:
             approval = (OK, f"slice of batch {slice_of}: the intent review is given once, on the batch PR")
         add("adversarial review APPROVED on the head", approval)
         add("no open question in the report", check_questions(pull.get("body") or "", comments))
