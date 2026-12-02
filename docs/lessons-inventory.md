@@ -178,7 +178,7 @@ Count check: yes 7 (L50, L52, L59, L64, L72, L74, L83); partly 41; no 41; total 
 | **Total** | **~15,508** | **~15,535** | **~3,877** |
 
 If the operator also has the Belayline plugin installed at user scope in an adopted project, its skills are listed
-again under `belayline:<name>` (+~900 tokens); its agents share names with the vendored ones, which win by priority.
+again under `belayline:<name>`, and so are its agents (+~1,900 tokens: the plugin ships all 12 skills and 13 agents).
 The hook already silences the plugin's copy. Verified in a session (#135, 2026-12-02, Claude Code 2.1.334): the skills
 **and the agents** are listed twice (bare and `belayline:<name>`); `enabledPlugins` set to `false` for the project
 removes the plugin's copy. Documented in ADOPTION §Optional: the plugin for local sessions.

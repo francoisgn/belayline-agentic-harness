@@ -7,7 +7,7 @@ moving to this version.
 
 - **Documented: a user-scope plugin lists the harness skills and agents twice in an adopted project** (#135): checked
   in a real session (Claude Code 2.1.334), both the skills and the agents appear bare and as `belayline:<name>`
-  (~900 tokens per session). ADOPTION §Optional: the plugin for local sessions now says so and gives the per-project
+  (~1,900 tokens per session: 12 skill and 13 agent descriptions). ADOPTION §Optional: the plugin for local sessions now says so and gives the per-project
   switch-off (`enabledPlugins` `false` in `.claude/settings.local.json` or `.claude/settings.json`). No code change.
   **Action**: an operator with the plugin at user scope adds that line to their adopted projects.
 
