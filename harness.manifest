@@ -50,6 +50,8 @@ copy      scripts/doc-steward.py                      .harness/scripts/doc-stewa
 copy      scripts/decisions-check.py                  .harness/scripts/decisions-check.py
 # Every workflow job that runs steps has timeout-minutes (docs-security.yml, CI-BASELINE.md §2 invariant 4)
 copy      scripts/job-timeout.py                      .harness/scripts/job-timeout.py
+# No GitHub Advanced Security action on a private repository without the licence (docs-security.yml, LESSONS L52)
+copy      scripts/ghas-check.py                       .harness/scripts/ghas-check.py
 # The cloud setup script pins the CI's toolchain versions (docs-security.yml, LESSONS L59)
 copy      scripts/toolchain-parity.py                 .harness/scripts/toolchain-parity.py
 # No xcodebuild call that signs in a workflow or script (docs-security.yml, LESSONS L75)

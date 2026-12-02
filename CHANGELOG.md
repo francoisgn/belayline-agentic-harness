@@ -19,6 +19,17 @@ moving to this version.
   **Action**: none for a project without Xcode; an iOS project lists its signed release workflow or script in
   `xcodebuild_signing.allow` (or fixes the call) before the next sync.
 
+- **Private repository calling GitHub Advanced Security actions without the licence fails** (#129, retires L52): new
+  vendored `.harness/scripts/ghas-check.py` and a `docs-security.yml` step (input `ghas`, default on): a workflow that
+  calls `github/codeql-action/*` or `actions/dependency-review-action` in a **private or internal** repository fails
+  (they need a licence there; GitHub's documentation, read 2026-12-02, is cited in the script header; that the jobs
+  then fail on every run is field experience, L52),
+  naming file, line and action. Visibility comes from `github.event.repository.visibility`, else `gh api repos/$GITHUB_REPOSITORY` (a `schedule` event has no repository payload); unknown while such an action
+  is used is "could not check" (exit 2), never OK; a public repository passes. `.harness/config.json` ›
+  `ghas.licensed: true` declares the licence. L52 moves to the archive as enforced (secret scanning, a repository
+  setting, is not checked). **Action**: a project that has such an action on a private repository either buys the
+  licence and sets `ghas.licensed`, removes the action, or sets the input `ghas: false`; others: none.
+
 - **Documented: a user-scope plugin lists the harness skills and agents twice in an adopted project** (#135): checked
   in a real session (Claude Code 2.1.334), both the skills and the agents appear bare and as `belayline:<name>`
   (~1,900 tokens per session: 12 skill and 13 agent descriptions). ADOPTION §Optional: the plugin for local sessions now says so and gives the per-project
