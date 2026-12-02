@@ -1,7 +1,8 @@
 name: Labels (reusable)
 
 # Syncs the labels of the calling repository: vendored harness taxonomy (.harness/labels.json) + project-specific
-# labels (.github/labels.local.json, which win on an equal name). Creates or updates, never deletes.
+# labels (.github/labels.local.json, which win on an equal name) + with `lanes: true` only, the `lane:` labels
+# (.harness/lanes/labels.json, CONVENTIONS.md §Lanes). Creates or updates, never deletes.
 # `apply-aliases` renames an old label (`aliases` field, e.g. `P1 🔴` → `priority: high`, `bloqué` → `status: blocked`)
 # instead of creating a new one: the issues keep their label. Enable it only after updating the project's workflows
 # and docs that cite the old names. An alias is renamed only while its new name does not exist yet.
@@ -28,6 +29,14 @@ on:
         description: Rename the old labels listed in `aliases`
         type: boolean
         default: false
+      lanes:
+        description: 'Also sync the `lane:` labels (CONVENTIONS.md §Lanes, opt-in); off = they are not created'
+        type: boolean
+        default: false
+      lanes-labels-file:
+        description: With `lanes`, the lane labels, vendored by harness-sync.sh
+        type: string
+        default: .harness/lanes/labels.json
   push:
     branches: [master]
     paths: [templates/.github/labels.json, .github/labels.local.json, .github/workflows/labels-sync.yml]
@@ -54,6 +63,8 @@ jobs:
           LABELS_FILE: ${{ inputs.labels-file || 'templates/.github/labels.json' }}
           LOCAL_LABELS_FILE: ${{ inputs.local-labels-file || '.github/labels.local.json' }}
           APPLY_ALIASES: ${{ inputs.apply-aliases || !inputs.labels-file }}
+          # Lanes are opt-in (#206): empty unless the caller sets `lanes: true`; never on a direct run.
+          LANES_LABELS_FILE: ${{ inputs.lanes && inputs.lanes-labels-file || '' }}
         with:
           script: |
             const fs = require('fs');
@@ -65,7 +76,8 @@ jobs:
               return JSON.parse(fs.readFileSync(path, 'utf8'));
             };
             const byName = new Map();
-            for (const label of [...read(process.env.LABELS_FILE, true), ...read(process.env.LOCAL_LABELS_FILE, false)]) {
+            const lanes = process.env.LANES_LABELS_FILE ? read(process.env.LANES_LABELS_FILE, true) : [];
+            for (const label of [...read(process.env.LABELS_FILE, true), ...lanes, ...read(process.env.LOCAL_LABELS_FILE, false)]) {
               byName.set(label.name, { ...(byName.get(label.name) || {}), ...label });
             }
             const { owner, repo } = context.repo;

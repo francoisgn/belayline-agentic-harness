@@ -126,6 +126,45 @@ the steward's branch touching the ledger files (it must not require the label ei
 in `.github/labels.local.json` (`ledger` too while older PRs carry it). Full example (block format, script, check): `tooling/docs/README.md` of HFRnow
 (branch `dev-swift`, #620). Without a ledger (`ledger.enabled` missing or false), none of this applies.
 
+## Lanes, drift brief, milestone gates (opt-in)
+For a project with more PRs than its maintainers can read one by one (#102, #206). **Off by default**: a project
+that does not turn it on ([ADOPTION](ADOPTION.md#optional-lanes-drift-brief-milestone-gates)) gets no new label,
+check or template.
+
+**Lanes.** Every ready PR names one lane in its body, on a line of its own:
+
+| Line | When |
+|---|---|
+| `Lane: roadmap <id>` | it serves a row of the roadmap document; `<id>` exists there **on the base branch** |
+| `Lane: improvement` | code health: tests, refactor, tooling, performance; no new capability |
+| `Lane: nice-to-have` | small and welcome, not planned |
+| `Lane: drift` | not on the roadmap: it carries a drift brief and waits on a human decision |
+
+The line lives in the body because a contributor without any right can write it and a script can read it. The
+`lane: …` labels (`.harness/lanes/labels.json`) are an optional view an admin adds: a label alone counts as the
+lane (except `roadmap`, whose id only the body carries); a label that disagrees with the line fails. `pr-hygiene.yml`
+with `lanes: true` fails a ready PR without a lane, with an unknown or doubled lane, with a roadmap id not found in
+`roadmap-file` (default `docs/ROADMAP.md`) on the base, or a drift PR without its complete brief. Drafts, promotion
+PRs and exempt authors are not checked, as for the other body lines.
+
+**Roadmap document.** Any Markdown file; an id is a word of letters, digits, `-`, `_` or `.` (`R-12`, `G9.b`)
+written in it, typically in the first column of a table; the check looks for it as a whole word. Example:
+`.harness/lanes/ROADMAP.md`. Read on the base, so a PR cannot add the row it claims: the roadmap is a human decision.
+
+**Drift brief.** A drift PR carries a `### Drift brief` section (`drift-heading`) with five fields, each filled in:
+`User story`, `Serves` (the intent, with a link), `Cost`, `Delays` (roadmap ids that wait), `If refused`. A drift
+issue (form `.harness/lanes/drift.yml`) asks the same fields and opens with `status: needs-decision`. Only a human
+moves it: `issue-reconcile.py` never moves `needs-decision` ([METHODOLOGY](METHODOLOGY.md) §4), and no agent decides
+it. A refused drift is closed with the reason; an accepted one gets a roadmap id or `Lane: nice-to-have`.
+
+**Milestone gates.** The roadmap document may cut its rows into stages; each stage states its **gate**, a measured
+number and how it is measured (`90 % of parity rows done, by <command>`). Issues of a later stage carry
+`status: on-hold` until the gate is met; the maintainer who reads the number lifts it (`on-hold` → `ready`) and
+writes the measure in a comment. No workflow measures the gate or lifts the hold.
+
+**Who can do what** (lowest role that suffices): a contributor writes the `Lane:` line and the brief; a maintainer
+decides a drift and lifts an `on-hold`; an admin turns the check on, adds the labels and the drift form.
+
 ## GitHub comments
 - **Claim**: a comment whose **first line** is `/claim <id>`, with a `Context:` line (branch, worktree, session:
   [ORCHESTRATION](ORCHESTRATION.md) §7) and the plan in 3 to 5 bullets. `<id>` is the

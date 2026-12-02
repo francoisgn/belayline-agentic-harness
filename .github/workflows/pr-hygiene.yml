@@ -14,6 +14,10 @@ name: PR hygiene (reusable)
 #     `issue_comment`, `schedule`, `workflow_dispatch` or `pull_request_target` trigger, an issue form or the
 #     Dependabot config: they act only from the default branch, so they stay inert until promoted (LESSONS L50);
 #     the trigger list is the one of issue #127, not every event GitHub runs from the default branch;
+#   - lanes (`lanes`, off by default, CONVENTIONS.md §Lanes, #206): a `Lane: <lane>` line in the body (or one
+#     `lane: …` label; both must agree): roadmap, improvement, nice-to-have or drift; `Lane: roadmap <id>` names an id
+#     found in `roadmap-file` on the BASE (a PR cannot add its own row); `Lane: drift` carries the `drift-heading`
+#     section with its five fields filled in. Off, none of this runs;
 #   - non-empty "Changelog" section if `require-changelog` (old convention, replaced by the ledger); with
 #     `changelog-fragments` set, a new fragment file in that folder satisfies it instead (#202).
 # A promotion PR (head in `promotion-heads`) and exempt authors (Dependabot) only go through the flow check.
@@ -62,6 +66,18 @@ on:
         description: 'Globs of the code paths whose change asks for a `Docs:` line (CONVENTIONS.md §Ledger; `.md` files never count); a warning, never a failure. Empty = no check'
         type: string
         default: "*"
+      lanes:
+        description: 'Lanes (CONVENTIONS.md §Lanes): a ready PR names its lane (`Lane: roadmap <id> | improvement | nice-to-have | drift`); off = nothing checked'
+        type: boolean
+        default: false
+      roadmap-file:
+        description: 'With `lanes`: roadmap document where a `Lane: roadmap <id>` id must appear, read on the base branch'
+        type: string
+        default: docs/ROADMAP.md
+      drift-heading:
+        description: 'With `lanes`: heading of the drift brief a `Lane: drift` PR carries'
+        type: string
+        default: "### Drift brief"
       integration-branch:
         description: The project's integration branch (`.harness/config.json`); if it is not the default branch, a warning is emitted (never a failure). Empty = no check
         type: string
@@ -94,6 +110,9 @@ jobs:
           EXEMPT_AUTHORS: ${{ inputs.exempt-authors }}
           DOCS_CODE_PATHS: ${{ inputs.docs-code-paths }}
           INTEGRATION_BRANCH: ${{ inputs.integration-branch }}
+          LANES: ${{ inputs.lanes }}
+          ROADMAP_FILE: ${{ inputs.roadmap-file }}
+          DRIFT_HEADING: ${{ inputs.drift-heading }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         with:
           script: |
@@ -236,6 +255,61 @@ jobs:
                   if (!paths.length) notes.push(`empty \`Docs:\` line in ${where}: list the doc files to update, or write \`Docs: none (<reason>)\``);
                 }
                 if (notes.length) core.warning(`Doc impact: ${notes.join('; ')} (CONVENTIONS.md §Ledger).`);
+              }
+              // Lanes (CONVENTIONS.md §Lanes, #206): opt-in. The body line is the lane (a contributor can write it);
+              // a `lane: …` label is a view an admin may add, accepted alone, refused when it disagrees.
+              if (process.env.LANES === 'true') {
+                const LANES = ['roadmap', 'improvement', 'nice-to-have', 'drift'];
+                const lines = body.split(/\r?\n/);
+                const laneLines = lines.map((l) => l.match(/^\s*(?:[-*]\s+)?(?:\*\*)?Lane(?:\*\*)?\s*:(?:\*\*)?[ \t]*(.*)$/i)).filter(Boolean);
+                const labelled = pr.labels.map((l) => (l.name.match(/^lane:\s*(.+)$/i) || [])[1]).filter(Boolean).map((x) => x.trim().toLowerCase());
+                const format = 'write one line `Lane: roadmap <id>`, `Lane: improvement`, `Lane: nice-to-have` or `Lane: drift` (CONVENTIONS.md §Lanes)';
+                const [word = '', ...more] = laneLines.length ? laneLines[0][1].trim().split(/\s+/) : [];
+                const written = word.toLowerCase();
+                const rest = more.join(' ');
+                let lane = null;
+                if (laneLines.length > 1) errors.push('several `Lane:` lines: keep one `Lane:` line');
+                else if (labelled.length > 1) errors.push(`several lane labels (${labelled.join(', ')}): keep one`);
+                else if (written && !LANES.includes(written)) errors.push(`unknown lane "${word}": ${format}`);
+                else if (written && labelled.length && labelled[0] !== written) errors.push(`the \`Lane:\` line (${written}) and the label \`lane: ${labelled[0]}\` disagree: keep one lane`);
+                else if (written) lane = written;
+                else if (labelled.length && LANES.includes(labelled[0])) lane = labelled[0];
+                else errors.push(`no lane: ${format}`);
+                if (lane === 'roadmap') {
+                  const id = (rest.match(/^`?([\w][\w.-]*?)`?(?:[\s,;)]|$)/) || [])[1];
+                  const file = (process.env.ROADMAP_FILE || '').trim().replace(/^\.?\//, '');
+                  if (!id) errors.push('`Lane: roadmap` without a roadmap id: write `Lane: roadmap <id>`, an id of the roadmap document');
+                  else if (!file) errors.push('`Lane: roadmap`: no `roadmap-file` set to check the id against');
+                  else {
+                    // Read on the base: the roadmap is a human decision, a PR does not add the row it claims.
+                    const text = await github.rest.repos.getContent({ ...context.repo, path: file, ref: pr.base.sha || pr.base.ref })
+                      .then((r) => Buffer.from(r.data.content || '', r.data.encoding || 'base64').toString('utf8'))
+                      .catch((e) => { errors.push(`roadmap id ${id} not checked: ${file} could not be read on ${pr.base.ref} (${e.message})`); return null; });
+                    const esc = id.replace(/[.+?^${}()|[\]\\*]/g, '\\$&');
+                    if (text !== null && !new RegExp(`(^|[^\\w.-])${esc}(?![\\w-])(?!\\.\\w)`, 'm').test(text)) {
+                      errors.push(`roadmap id ${id} not found in ${file} on ${pr.base.ref}: name an existing id, or choose another lane`);
+                    }
+                  }
+                }
+                if (lane === 'drift') {
+                  // The drift brief: five fields, each filled in; a value may continue on the next lines.
+                  const heading = (process.env.DRIFT_HEADING || '### Drift brief').trim();
+                  const at = lines.findIndex((l) => l.trim().toLowerCase() === heading.toLowerCase());
+                  const FIELDS = ['User story', 'Serves', 'Cost', 'Delays', 'If refused'];
+                  if (at < 0) errors.push(`\`Lane: drift\` without a "${heading}" section (${FIELDS.join(', ')}; CONVENTIONS.md §Lanes)`);
+                  else {
+                    const value = {};
+                    let current = null;
+                    for (const l of lines.slice(at + 1)) {
+                      if (/^#{1,3}\s/.test(l)) break;
+                      const m = l.match(/^\s*(?:[-*]\s+)?(?:\*\*)?([A-Za-z ]+?)(?:\*\*)?\s*:(?:\*\*)?[ \t]*(.*)$/);
+                      const field = m && FIELDS.find((f) => f.toLowerCase() === m[1].trim().toLowerCase());
+                      if (field) { current = field; value[field] = m[2]; } else if (current) value[current] += ` ${l}`;
+                    }
+                    const empty = FIELDS.filter((f) => !(value[f] || '').replace(/[…_*\s-]|\.\.\./g, ''));
+                    if (empty.length) errors.push(`"${heading}" incomplete: fill in ${empty.join(', ')} (CONVENTIONS.md §Lanes)`);
+                  }
+                }
               }
               if (process.env.REQUIRE_CHANGELOG === 'true') {
                 const heading = process.env.CHANGELOG_HEADING.trim();

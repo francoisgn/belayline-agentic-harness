@@ -32,6 +32,7 @@ jobs:
     uses: francoisgn/belayline-agentic-harness/.github/workflows/labels-sync.yml@v0.8.0
     with:
       apply-aliases: false   # true to rename old labels (e.g. `P1 🔴` → `priority: high`), once the project's workflows and docs use the new names
+      # lanes: true   # also create the `lane:` labels (CONVENTIONS.md §Lanes, opt-in; needs a harness version that has this input)
 
   issue:
     if: github.event_name == 'issues'
@@ -57,6 +58,10 @@ jobs:
       # Integration branch of .harness/config.json: warns if it is not the default branch (needs a harness version
       # that has this input; uncomment after the next version bump).
       # integration-branch: "develop"
+      # Lanes, drift brief (CONVENTIONS.md §Lanes, opt-in; needs a harness version that has these inputs): a ready PR
+      # names its lane; `Lane: roadmap <id>` must exist in the roadmap document on the base.
+      # lanes: true
+      # roadmap-file: docs/ROADMAP.md
 
   # Repository settings "as code" (.github/repo-settings.json): applied on push, drift checked on Monday.
   # Secret REPO_ADMIN_TOKEN (fine-grained, this repository only, "Administration: write"); missing → the job fails (the
