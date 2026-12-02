@@ -26,8 +26,8 @@ const context = { payload: { pull_request: pr }, repo: { owner: 'o', repo: 'r' }
 const files = JSON.parse(process.env.TEST_FILES || '[]');   // [{filename, status, text}]
 const github = { paginate: async () => { if (process.env.TEST_LIST_ERROR) throw new Error('403'); return files; }, rest: { pulls: { listFiles: null },
   issues: { addLabels: async () => ({}) },
-  repos: { getContent: async ({ path }) => {
-    const f = files.find((x) => x.filename === path);
+  repos: { getContent: async ({ path, ref }) => {
+    const f = files.find((x) => x.filename === path && (!x.ref || x.ref === ref));
     if (!f || f.text === undefined) { const e = new Error('Not Found'); e.status = 404; throw e; }
     return { data: { content: Buffer.from(f.text).toString('base64'), encoding: 'base64' } };
   } } } };
@@ -79,7 +79,7 @@ class CheckCase(unittest.TestCase):
     def run_check(self, body, labels=(), base="develop", default="develop", files=(), draft=False, list_error=False,
                   **extra_env):
         pr = {"number": 7, "draft": draft, "body": body, "user": {"login": "someone"},
-              "base": {"ref": base}, "head": {"ref": "feat/x", "sha": "abc"},
+              "base": {"ref": base, "sha": "base0"}, "head": {"ref": "feat/x", "sha": "abc"},
               "labels": [{"name": n} for n in labels]}
         env = dict(os.environ, TEST_PR=json.dumps(pr), TEST_FILES=json.dumps(list(files)), TEST_LIST_ERROR="1" if list_error else "", FLOW="", FLOW_BASES="", REQUIRE_ISSUE="true",
                    LEDGER_LABEL="ledger", LEDGER_HEADING="### Ledger", REQUIRE_CHANGELOG="false",
@@ -249,6 +249,140 @@ class DefaultBranchOnlyTests(CheckCase):
     def test_a_workflow_that_cannot_be_read_is_not_listed(self):
         f = {"filename": ".github/workflows/a.yml", "status": "added"}   # no content: getContent 404s
         self.assertEqual(self.inert([f]), [])
+
+
+DRIFT_BRIEF = ("### Drift brief\n\n- **User story**: as a reader I want X\n- **Serves**: #12\n"
+               "- **Cost**: two days\n- **Delays**: R-4 by two days\n- **If refused**: readers keep doing Y\n")
+ROADMAP = {"filename": "docs/ROADMAP.md", "ref": "base0",
+           "text": "# Roadmap\n\n## Stage 1\n\n| Id | Row |\n|---|---|\n| R-4 | export |\n| `G9.b` | parity |\n"}
+
+
+class LaneTests(CheckCase):
+    """Lanes (#206, CONVENTIONS.md §Lanes): opt-in; off, nothing changes."""
+    BODY = "Closes #1\n\nDocs: none (x)\n"
+
+    def lanes(self, body, labels=(), files=(ROADMAP,), **env):
+        env = {"LANES": "true", "ROADMAP_FILE": "docs/ROADMAP.md", "DRIFT_HEADING": "### Drift brief", **env}
+        return self.run_check(body, labels=labels, files=files, **env)
+
+    def test_off_by_default_nothing_changes(self):
+        for env in ({}, {"LANES": "false"}, {"LANES": ""}):
+            for body in (self.BODY, self.BODY + "Lane: bogus\n", self.BODY + "Lane: roadmap NOPE\n",
+                         self.BODY + "Lane: drift\n"):
+                core = self.run_check(body, labels=["lane: drift"], **env)
+                self.assertIsNone(core["failed"], (env, body))
+                self.assertEqual(core["warnings"] + core["notices"], [], (env, body))
+
+    def test_on_a_pr_without_a_lane_fails(self):
+        core = self.lanes(self.BODY)
+        self.assertIn("no lane", core["failed"] or "")
+        self.assertIn("Lane: roadmap <id>", core["failed"])
+
+    def test_the_three_plain_lanes_pass(self):
+        for lane in ("improvement", "nice-to-have", "Nice-To-Have", "- **Lane**: improvement"):
+            line = lane if "Lane" in lane else f"Lane: {lane}"
+            self.assertIsNone(self.lanes(self.BODY + line + "\n")["failed"], lane)
+
+    def test_unknown_lane_and_two_lanes_fail(self):
+        self.assertIn("unknown lane", self.lanes(self.BODY + "Lane: someday\n")["failed"] or "")
+        self.assertIn("one `Lane:` line",
+                      self.lanes(self.BODY + "Lane: improvement\nLane: nice-to-have\n")["failed"] or "")
+
+    def test_a_lane_in_a_comment_does_not_count(self):
+        self.assertIn("no lane", self.lanes(self.BODY + "<!-- Lane: improvement -->\n")["failed"] or "")
+
+    def test_roadmap_id_must_exist_in_the_roadmap_on_the_base(self):
+        for ok in ("R-4", "`R-4`", "G9.b"):
+            self.assertIsNone(self.lanes(self.BODY + f"Lane: roadmap {ok}\n")["failed"], ok)
+        for bad in ("R-40", "R", "G9", "export4"):
+            core = self.lanes(self.BODY + f"Lane: roadmap {bad}\n")
+            self.assertIn("not found in docs/ROADMAP.md", core["failed"] or "", bad)
+        self.assertIn("roadmap id", self.lanes(self.BODY + "Lane: roadmap\n")["failed"] or "")
+
+    def test_trailing_punctuation_and_bold_forms(self):
+        for line in ("Lane: roadmap R-4.", "Lane: roadmap `R-4`.", "**Lane:** roadmap R-4", "Lane: improvement.",
+                     "Lane: roadmap G9.b."):
+            self.assertIsNone(self.lanes(self.BODY + line + "\n")["failed"], line)
+
+    def test_template_placeholders_are_not_values(self):
+        core = self.lanes(self.BODY + "Lane: drift\n\n" + DRIFT_BRIEF.replace("R-4 by two days", "<roadmap ids that wait>"))
+        self.assertIn("Delays", core["failed"] or "")
+
+    def test_a_roadmap_path_that_is_not_a_file_fails_with_the_reason(self):
+        core = self.lanes(self.BODY + "Lane: roadmap R-4\n", files=[dict(ROADMAP, text="")])
+        self.assertIn("not found", core["failed"] or "")
+
+    def test_an_id_added_by_the_pr_itself_does_not_count(self):
+        head = dict(ROADMAP, ref="abc", text=ROADMAP["text"] + "| R-99 | new |\n")
+        core = self.lanes(self.BODY + "Lane: roadmap R-99\n", files=[ROADMAP, head])
+        self.assertIn("not found", core["failed"] or "")
+
+    def test_missing_roadmap_file_and_custom_path(self):
+        core = self.lanes(self.BODY + "Lane: roadmap R-4\n", files=[])
+        self.assertIn("docs/ROADMAP.md", core["failed"] or "")
+        moved = dict(ROADMAP, filename="plan/gaps.md")
+        self.assertIsNone(self.lanes(self.BODY + "Lane: roadmap R-4\n", files=[moved],
+                                     ROADMAP_FILE="plan/gaps.md")["failed"])
+
+    def test_a_lane_label_stands_in_for_the_line_and_must_agree_with_it(self):
+        self.assertIsNone(self.lanes(self.BODY, labels=["lane: improvement"])["failed"])
+        core = self.lanes(self.BODY + "Lane: improvement\n", labels=["lane: nice-to-have"])
+        self.assertIn("disagree", core["failed"] or "")
+        self.assertIn("several lane labels", self.lanes(self.BODY, labels=["lane: improvement", "lane: drift"])["failed"] or "")
+        core = self.lanes(self.BODY, labels=["lane: roadmap"])   # the id lives in the body only
+        self.assertIn("roadmap id", core["failed"] or "")
+
+    def test_drift_needs_its_brief(self):
+        self.assertIsNone(self.lanes(self.BODY + "Lane: drift\n\n" + DRIFT_BRIEF)["failed"])
+        core = self.lanes(self.BODY + "Lane: drift\n")
+        self.assertIn("Drift brief", core["failed"] or "")
+        for field in ("User story", "Serves", "Cost", "Delays", "If refused"):
+            emptied = DRIFT_BRIEF.replace(DRIFT_BRIEF.split(f"**{field}**: ")[1].split("\n")[0], "")
+            core = self.lanes(self.BODY + "Lane: drift\n\n" + emptied)
+            self.assertIn(field, core["failed"] or "", field)
+        self.assertIsNone(self.lanes(self.BODY + "\n" + DRIFT_BRIEF, labels=["lane: drift"])["failed"])
+
+    def test_brief_values_may_continue_on_the_next_lines(self):
+        brief = DRIFT_BRIEF.replace("- **Cost**: two days", "Cost:\n  two days, one review")
+        self.assertIsNone(self.lanes(self.BODY + "Lane: drift\n\n" + brief)["failed"])
+
+    def test_drafts_promotions_and_exempt_authors_are_not_checked(self):
+        self.assertIsNone(self.lanes(self.BODY, draft=True)["failed"])
+        self.assertIsNone(self.lanes(self.BODY, PROMOTION_HEADS="feat/x")["failed"])
+
+
+class LaneFilesTests(unittest.TestCase):
+    """The lane building blocks are vendored inert: nothing is created or required until a project opts in (#206)."""
+
+    def test_lane_labels_are_apart_from_the_taxonomy_every_project_syncs(self):
+        lanes = json.loads((ROOT / "templates/lanes/labels.json").read_text(encoding="utf-8"))
+        self.assertEqual([x["name"] for x in lanes],
+                         ["lane: roadmap", "lane: improvement", "lane: nice-to-have", "lane: drift"])
+        self.assertEqual({x["axis"] for x in lanes}, {"lane"})
+        taxonomy = (ROOT / "templates/.github/labels.json").read_text(encoding="utf-8")
+        self.assertNotIn("lane:", taxonomy)
+
+    def test_vendored_under_harness_never_into_github(self):
+        manifest = (ROOT / "harness.manifest").read_text(encoding="utf-8")
+        self.assertRegex(manifest, r"(?m)^tree\s+templates/lanes\s+\.harness/lanes$")
+        self.assertNotRegex(manifest, r"(?m)^\S+\s+templates/lanes\S*\s+\.github/")
+
+    def test_options_are_off_by_default(self):
+        import re
+        for wf_name, inp in (("pr-hygiene.yml", "lanes"), ("labels-sync.yml", "lanes")):
+            text = (ROOT / ".github/workflows" / wf_name).read_text(encoding="utf-8")
+            block = re.search(rf"(?m)^      {inp}:\n((?:        .*\n)+)", text)
+            self.assertIsNotNone(block, wf_name)
+            self.assertIn("type: boolean", block.group(1), wf_name)
+            self.assertIn("default: false", block.group(1), wf_name)
+        sync = (ROOT / ".github/workflows/labels-sync.yml").read_text(encoding="utf-8")
+        self.assertIn("LANES_LABELS_FILE: ${{ inputs.lanes && inputs.lanes-labels-file || '' }}", sync)
+
+    def test_drift_form_asks_the_five_fields_of_the_check(self):
+        form = (ROOT / "templates/lanes/drift.yml").read_text(encoding="utf-8")
+        for field in ("User story", "Serves", "Cost", "Delays", "If refused"):
+            self.assertIn(f"label: {field}", form)
+        self.assertIn("status: needs-decision", form)
 
 
 if __name__ == "__main__":

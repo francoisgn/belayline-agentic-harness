@@ -17,6 +17,9 @@
 # Rules and method (read by the agent, imported by CLAUDE.md for ESSENTIALS.md)
 tree      docs                                        .harness/docs
 copy      templates/.github/labels.json               .harness/labels.json
+# Lanes, opt-in (CONVENTIONS.md §Lanes): inert where they land; labels-sync `lanes: true` reads the labels, the
+# project copies the drift issue form and the roadmap example to turn them on (ADOPTION.md §Optional: lanes)
+tree      templates/lanes                             .harness/lanes
 
 # Licence of the harness (MIT): it travels with the copied files, the project has nothing to do to comply with it
 copy      LICENSE                                     .harness/LICENSE

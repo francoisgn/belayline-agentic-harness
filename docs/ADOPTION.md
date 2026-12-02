@@ -28,6 +28,7 @@ Why this mechanism (vendoring + plugin + reusable workflows) and its limits: [AD
 | `.harness/scripts/orch-state.py`, `.harness/templates/child-report.md` | copy | Harness: the orchestrator's State comment on its memory issue, and the report template a child posts on its PR ([ORCHESTRATION](ORCHESTRATION.md) §8); the script needs `decisions-check.py` and `flow-metrics.py` next to it |
 | `.harness/scripts/doc-steward.py` | copy | Harness: doc steward's "anything to fold?" decision, the one-fold-at-a-time guard (`fold-guard`), the `note` helper, docs PR body and weekly audit issues (`doc-steward.yml`) |
 | `.harness/scripts/archive-artifact.py` | copy | Harness: binary delivery artefacts as a release asset plus off-git storage, and the end-of-lot check of `/lot-finish` ([BRANCHING-RELEASE](BRANCHING-RELEASE.md#binary-artefacts)) |
+| `.harness/lanes/` (`labels.json`, `drift.yml`, `ROADMAP.md`) | copy | Harness: lanes, drift brief, milestone gates; inert until the project opts in ([below](#optional-lanes-drift-brief-milestone-gates)) |
 | `.claude/settings.json` | merge | Project; the harness only **adds** its two hooks if they are missing |
 | `CLAUDE.md`, `AGENTS.md` | marked block | Project, except the block `<!-- harness:begin harness -->…<!-- harness:end harness -->` |
 | `.harness/config.json`, `.github/labels.local.json`, issue and PR templates, `docs/lots/TEMPLATE.md`, `docs/DECISIONS.md`, `.markdownlint-cli2.jsonc`, `.coderabbit.yaml`, `.github/workflows/harness.yml`, `.github/workflows/harness-sync.yml` | seed | Project: created if missing, never rewritten (except the `@vX.Y.Z` references of `harness.yml`) |
@@ -126,6 +127,19 @@ adopted, a later sync never stops: it prints a 🟠 line.
   *Pull requests: write* on the project; *Workflows: write* if you also want the references of `harness.yml`, with the
   repository variable `HARNESS_SYNC_WORKFLOWS=true`);
 - with `GITHUB_TOKEN` alone: Settings → Actions → General → "Allow GitHub Actions to create and approve pull requests".
+
+### Optional: lanes, drift brief, milestone gates
+For a project with more PRs than its maintainers can read one by one ([CONVENTIONS](CONVENTIONS.md#lanes-drift-brief-milestone-gates-opt-in)).
+Nothing changes for a project that skips this: the files under `.harness/lanes/` are inert, both inputs default to
+`false`. To turn it on (an admin, once):
+1. a roadmap document with ids (default `docs/ROADMAP.md`; format: `.harness/lanes/ROADMAP.md`), merged first;
+2. in `harness.yml`, job `pr`: `lanes: true` (and `roadmap-file: <path>` if not `docs/ROADMAP.md`);
+3. optional: in the PR template, a `Lane:` line and the drift brief (commented example in the seeded template);
+4. optional: `cp .harness/lanes/drift.yml .github/ISSUE_TEMPLATE/`; job `labels`: `lanes: true` to create the
+   `lane:` labels (add `lane` to issue-hygiene's required axes only if every issue must carry one).
+
+Once on, every ready PR already open fails the check until its body gets a `Lane:` line: announce it, or turn it
+on right after a merge wave. Off again: remove `lanes: true`. The labels stay (the sync never deletes); remove them by hand if unwanted.
 
 ### Optional: the plugin for local sessions
 In a repository that has adopted the harness, the vendored skills and hooks are enough (and work in the cloud). The
