@@ -3,11 +3,12 @@
 Part 7 of [the software factory, rethought for agents](README.md). For tech leads, platform teams and whoever pays
 for the agents.
 
-> **Last checked: 2026-12-02.** Every vendor name below (metric, attribute, variable) comes from the two pages cited,
+> **Last checked: 2026-12-02.** Every vendor name below (metric, attribute, variable) comes from the pages cited,
 > read on that date. A name the pages did not show is left out. Re-read the pages before you wire anything: Claude
 > Code's list changes between versions.
 > Sources, all read 2026-12-02: [Claude Code monitoring](https://code.claude.com/docs/en/monitoring-usage),
-> [Claude Code settings](https://code.claude.com/docs/en/settings) (for where the variables can be set),
+> [Claude Code settings](https://code.claude.com/docs/en/settings) and its
+> [settings reference](https://code.claude.com/docs/en/settings-reference) (for where the variables can be set),
 > [GitHub Actions metrics](https://docs.github.com/en/actions/concepts/metrics).
 
 **TL;DR**
@@ -47,6 +48,11 @@ in managed settings (`env` block), in each developer's user settings or shell, o
 agent. For a cloud session, the settings page says to set an environment variable on the cloud environment. Read the
 settings-reference list before you rely on a project file for `OTEL_RESOURCE_ATTRIBUTES`.
 
+**Cloud caution** (monitoring page, "Telemetry from cloud sessions"): the variables of a cloud environment are
+readable by anyone who uses the environment, so put no collector token there; a network secret is not applied to the
+telemetry export either. A collector that needs a credential goes in server-managed settings. Allow the collector's
+domain in the environment's network access.
+
 ### Metrics
 
 | Metric | Counts | Unit |
@@ -81,7 +87,7 @@ Every metric and event carries `session.id` (and `ccr.session.id`), `user.id`, `
 the page recommends it for telling cloud sessions apart; `session.id` is replaced by `/clear`. Events (for example
 `claude_code.api_request`, `claude_code.api_error`, `claude_code.tool_result`) raised by a **subagent** additionally
 carry `agent_id` and `parent_agent_id`. `agent_id` is absent on main-session and in-process teammate events;
-`parent_agent_id` is absent when the parent is the main session (needs Claude Code v2.1.310 or later). They are never
+`parent_agent_id` is absent when the parent is the main session They need Claude Code v2.1.310 or later, and are never
 attached to metrics. These two are the
 vendor's own subagent identifiers, **not** the harness's agent id (§2).
 
@@ -121,9 +127,11 @@ export OTEL_RESOURCE_ATTRIBUTES="harness.agent_id=harness.orc-1202.lot.i207,harn
   `Context:` line and the session tags ([ORCHESTRATION](../ORCHESTRATION.md) §7).
 - **Subagents** run inside their parent's process and share its resource attributes. Only the vendor's `agent_id` on
   their events tells them apart.
-- **A local Claude Code orchestrator**: the vendor page says the `OTEL_*` variables do not reach the Bash tool's
-  subprocesses, so a `claude -p` child it starts needs every `OTEL_*` variable inline in the command, not only this
-  one.
+- **A local Claude Code orchestrator**: the vendor page says `OTEL_*` variables do not reach the Bash tool's
+  subprocesses. A `claude -p` child still reads user and managed settings itself, so pass inline only what the
+  orchestrator's shell exported. A per-child `OTEL_RESOURCE_ATTRIBUTES` works only if no settings `env` block sets
+  that variable, because a settings value overrides a shell export; managed OTLP endpoints and credentials override
+  inline ones.
 
 | Key (harness convention) | Value | Why |
 |---|---|---|
@@ -138,10 +146,10 @@ The key names are ours: the vendor page defines none. Rules from the page:
 - Written in a settings file's `env` block, the value is **not expanded** (`$(…)` arrives as those characters); in
   a shell `export`, the shell expands it first. Either way, write the literal id.
 - **Cardinality**: each custom key becomes a metric label. `harness.issue` is bounded by the backlog; `harness.agent_id`
-  is a new value per spawn and restart. `OTEL_METRICS_INCLUDE_RESOURCE_ATTRIBUTES=false` sends all
-  custom keys in the OTLP resource block only: off metric labels, and also off events. No switch keeps them on events
-  while dropping them from metrics. Accept the series count if your backend copes, or give up the label. Decide
-  once, per backend.
+  is a new value per spawn and restart. `OTEL_METRICS_INCLUDE_RESOURCE_ATTRIBUTES=false` removes
+  the custom keys from the attributes of metric datapoints and of event records alike; they stay only in the OTLP
+  resource block, of metrics and events. Whether your backend can query resource attributes decides what you lose.
+  Accept the series count if it copes, or give up the label. Decide once, per backend.
 
 ## 3. GitHub Actions: usage and performance metrics
 
