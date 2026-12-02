@@ -1,6 +1,6 @@
 ---
 name: compliance-review
-description: Runs, on the current diff, the compliance reviewers declared in .harness/config.json whose scope is touched (the harness's built-in agents gdpr, eu-ai-act, nis2, iso27001, soc2, tisax, pci, hds; the company's own agents; or project specs applied by the generic reviewer), in parallel, and consolidates their verdicts for the PR. Use before "Ready for review" in a project subject to a compliance framework.
+description: Runs the compliance reviewers declared in .harness/config.json whose scope the diff touches (built-in agents, company agents, project specs via the generic reviewer), in parallel, and consolidates their verdicts for the PR. Use before "Ready for review" in a project subject to a compliance framework.
 argument-hint: "[comma-separated ids, default: config] [base]"
 ---
 

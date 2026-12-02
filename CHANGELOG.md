@@ -5,6 +5,10 @@ moving to this version.
 
 ## Unreleased
 
+- **Shorter skill and agent descriptions, capped** (#133): `compliance-review`, `readme-update`, `local-check`,
+  `lot-finish` and `doc-steward` descriptions cut to 258-312 characters with their trigger conditions kept (~200 tokens
+  per session saved in an adopted project). `check-framework.py` now fails a skill or agent `description` over 350
+  characters (`DESCRIPTION_LIMIT`). **Action**: none.
 - **Compliance agents vendored only when enabled** (#132): `harness-sync.sh` vendored the whole agents folder, so the
   descriptions of the 9 compliance agents and of `/compliance-review` (~750 tokens, chars/4) loaded in every session
   of an adopted project, whatever `.harness/config.json` › `compliance` said. The sync now vendors

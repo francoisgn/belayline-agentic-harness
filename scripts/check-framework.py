@@ -6,7 +6,7 @@
 - manifest: every source exists;
 - labels: unique names, `axis: value` format (or one of the plain names), the exclusive axes are all present;
 - repository identity (CONVENTIONS.md §Repository identity): description, topics, README banner, social preview;
-- anti-bloat (CONTRIBUTING.md §Size limits): body size of skills, agents and ESSENTIALS.md; doc links that must resolve;
+- anti-bloat (CONTRIBUTING.md §Size limits): body size of skills, agents and ESSENTIALS.md, description length; doc links that must resolve;
   skill/agent counts in the README and the skill list of `templates/CLAUDE.md.block` = what `plugins/harness/` holds;
 - agent naming (ORCHESTRATION.md §7): every example matches the published regular expression;
 - no dependency (CONTRIBUTING.md §What does not go in): no dependency manifest or lockfile outside `templates/`.
@@ -35,6 +35,8 @@ EXCLUSIVE_AXES = ("status", "type", "priority", "difficulty")
 SKILL_BODY_LIMIT = 5000      # largest skill (4.2 kB) + ~20 %: a skill loads whole when invoked
 AGENT_BODY_LIMIT = 5500      # largest agent (4.4 kB) + ~25 %: compliance agents carry six mandatory sections
 ESSENTIALS_BODY_LIMIT = 5600  # current size (5.2 kB) + ~7 %: tighter, because it is loaded in EVERY session
+# The `description` of every skill and agent loads in EVERY session of an adopted project (#133, #115).
+DESCRIPTION_LIMIT = 350      # longest today 317 (compliance-hds) + ~10 %: states the trigger, nothing more
 # Path relative to the root -> (limit, reason). Empty on purpose: a file that needs more is listed here, never by
 # raising a global limit above.
 SIZE_EXCEPTIONS = {}
@@ -75,6 +77,10 @@ def anti_bloat_gaps(root):
     for path, limit in [(p, SKILL_BODY_LIMIT) for p in skills] + [(p, AGENT_BODY_LIMIT) for p in agents]:
         meta, body = frontmatter(path)
         errors += size_gaps(root, path, limit, body)
+        description = (meta or {}).get("description", "")
+        if len(description) > DESCRIPTION_LIMIT:
+            errors.append(f"{path.relative_to(root).as_posix()}: description is {len(description)} characters, "
+                          f"limit {DESCRIPTION_LIMIT} (it loads in every session: keep the trigger, drop the rest)")
         for m in DOC_LINK_RE.finditer(body):
             if not (root / "docs" / m.group(1)).exists():
                 errors.append(f"{path.relative_to(root).as_posix()}: links to docs/{m.group(1)}, which does not exist")

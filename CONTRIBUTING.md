@@ -46,7 +46,8 @@ size in characters, after the frontmatter (constants at the top of the script, w
 | Agent file | 5500 | Largest agent today is 4.4 kB (compliance agents have six mandatory sections), plus about 25 % |
 | `docs/ESSENTIALS.md` | 5600 | Tighter: loaded in every session; 5.2 kB today, plus about 7 % |
 
-The report names the file, its size and the limit; nothing is truncated. Shorten the file; a file that legitimately
+A `description` (skill or agent) is capped at 350 characters (longest today 317, plus about 10 %), because every
+description loads in every session of an adopted project; state the trigger, drop the rest. The report names the file, its size and the limit; nothing is truncated. Shorten the file; a file that legitimately
 needs more is listed in `SIZE_EXCEPTIONS` with its reason, the global limit is not raised. The same check fails when a
 skill or agent links a `.harness/docs/` or `${CLAUDE_PLUGIN_ROOT}/docs/` file that does not exist, or when the counts
 in the README or the skill list of `templates/CLAUDE.md.block` differ from `plugins/harness/`.
