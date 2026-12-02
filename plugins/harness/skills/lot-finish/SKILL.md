@@ -62,5 +62,6 @@ References: `.harness/docs/CONVENTIONS.md` (§Pull requests, §Ledger, §GitHub 
 9. Merge only according to the project's policy (otherwise the operator's approval), after `merge-gate.py <pr>`
    says "may merge", with the head sha it prints (CONVENTIONS.md §Pull requests). After a merge that does not
    close the issue: "Done in #PR (merged at `<sha>`)", then check that it is closed;
-   then `python3 .harness/scripts/issue-reconcile.py --apply` (status labels). Report: PR link, what is left,
+   then `python3 .harness/scripts/issue-reconcile.py --apply` (status labels). `post_merge_verification` on:
+   `Refs #n`, closed by the checks of METHODOLOGY.md §2 bis. Report: PR link, what is left,
    what must be checked on the Mac (`/review-round` for what follows).
