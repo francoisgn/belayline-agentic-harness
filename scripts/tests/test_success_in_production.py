@@ -1,6 +1,7 @@
 """Tests of the "Success in production" field and of the opt-in post-merge verification (#167, METHODOLOGY.md §2 bis):
 the field is in every place an intent is written; the setting ships off, is documented, and the PR template and
 gates keep `Closes #n` as the default while accepting `Refs #n` for the opt-in."""
+import importlib.util
 import json
 import pathlib
 import re
@@ -56,8 +57,10 @@ class OptInTests(unittest.TestCase):
 
     def test_default_stays_closes_and_refs_passes_the_gates(self):
         self.assertRegex(read("templates/.github/pull_request_template.md"), r"(?m)^Closes #")
-        gate = re.search(r'ISSUE_LINE_RE = re\.compile\(r"(.*?)",', read("scripts/merge-gate.py")).group(1)
-        self.assertRegex("Refs #167 — left: success in production", re.compile(gate, re.I | re.M))
+        spec = importlib.util.spec_from_file_location("pr_issue_line", ROOT / "scripts" / "pr-issue-line.py")
+        issue_line = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(issue_line)
+        self.assertEqual(issue_line.issue("Refs #167 — left: success in production"), 167)
 
 
 if __name__ == "__main__":

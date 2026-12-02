@@ -5,6 +5,20 @@ moving to this version.
 
 ## Unreleased
 
+- **One parser for a PR's issue line** (#148): pr-hygiene.yml, the merge gate and the README progress / status sweep
+  (`readme-progress.py`, `issue-reconcile.py`) each carried their own `Closes/Refs #n` pattern, so a body one check
+  accepted could be one another ignored (`- Closes #12`, `**Closes #12**`, `LOT-012 · Closes #12` passed
+  pr-hygiene but failed the merge gate's line-start rule). New `scripts/pr-issue-line.py` (vendored to
+  `.harness/scripts/`) holds the one grammar, stated in CONVENTIONS §Pull requests: a GitHub closing keyword or
+  `Refs`, an optional `:`, `#n` of this repository, anywhere in a line, never in an HTML comment; it returns
+  `closes` and `refs`, and the PR's issue is the first `Closes`, else the first `Refs`. The merge gate and
+  `readme-progress.py` import it; pr-hygiene.yml carries its pattern verbatim (checked by a test). Changes: the
+  merge gate now accepts decorated lines; pr-hygiene no longer counts `Closes owner/repo#n` (another repository's
+  issue) as this PR's issue line; the README progress block ignores issue lines inside HTML comments.
+  **Action**: update the harness (`pr-issue-line.py` arrives next to `merge-gate.py`). A project with its own
+  issue-line regex (claim check, sweep, ledger) can load `.harness/scripts/pr-issue-line.py` by path and call
+  `parse`, `issue` or `linked` instead.
+
 ## 0.7.0 — 2026-12-02
 
 New guards and checks for adopting projects: a filtered test run that executes no test fails (`tests-ran.py`, #126);

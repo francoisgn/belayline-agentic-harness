@@ -1,0 +1,22 @@
+{
+  "_comment": "PR bodies and the issue line each must yield (scripts/pr-issue-line.py, CONVENTIONS.md §Pull requests). Shared by test_pr_issue_line.py, test_pr_hygiene.py, test_merge_gate.py and test_readme_progress.py.",
+  "bodies": [
+    {"name": "plain closes", "body": "Closes #148\nClaim: a.b.c\n", "closes": [148], "refs": []},
+    {"name": "plain refs", "body": "Refs #167 — left: success in production\n", "closes": [], "refs": [167]},
+    {"name": "lot prefix on the same line", "body": "LOT-012 · Closes #45\n\nClaim: x.y\n", "closes": [45], "refs": []},
+    {"name": "list item", "body": "### Issues\n- Closes #77\n- Closes #78\n", "closes": [77, 78], "refs": []},
+    {"name": "bold", "body": "**Closes #12**\n", "closes": [12], "refs": []},
+    {"name": "refs then closes: closes is the issue", "body": "Refs #893 for the context\nCloses #50\n", "closes": [50], "refs": [893]},
+    {"name": "every closing keyword, any case, optional colon", "body": "fixes #1\nFixed: #2\nRESOLVES #3\nresolved #4\nclose #5\nclosed #6\nfix #7\nresolve #8\nRef #9\n", "closes": [1, 2, 3, 4, 5, 6, 7, 8], "refs": [9]},
+    {"name": "mid-sentence", "body": "This PR closes #21 and refs #22.\n", "closes": [21], "refs": [22]},
+    {"name": "duplicates kept once, in order", "body": "Closes #3\nCloses #2\nCloses #3\n", "closes": [3, 2], "refs": []},
+    {"name": "template comment is not a line", "body": "<!-- Closes #1, one line per issue -->\nDirect-PR: typo\n", "closes": [], "refs": []},
+    {"name": "another repository's issue is not this one's", "body": "Closes acme/other#9\n", "closes": [], "refs": []},
+    {"name": "a bare number is not a line", "body": "See #4 and PR #5.\n", "closes": [], "refs": []},
+    {"name": "a keyword glued to a word is not a line", "body": "prefixes #4\nunresolved #5\nrefsx #6\n", "closes": [], "refs": []},
+    {"name": "no space before the number", "body": "Closes#4\nCloses:#5\n", "closes": [], "refs": []},
+    {"name": "keyword and number on two lines", "body": "Closes\n#4\n", "closes": [], "refs": []},
+    {"name": "number glued to a word", "body": "Closes #4abc\n", "closes": [], "refs": []},
+    {"name": "empty body", "body": "", "closes": [], "refs": []}
+  ]
+}

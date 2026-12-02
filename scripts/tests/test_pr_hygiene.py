@@ -14,6 +14,8 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github" / "workflows" / "pr-hygiene.yml"
 NODE = shutil.which("node")
+CORPUS = json.loads((pathlib.Path(__file__).resolve().parent / "fixtures" / "pr-issue-line" / "bodies.json")
+                    .read_text(encoding="utf-8"))["bodies"]   # shared with test_pr_issue_line.py (#148)
 
 HARNESS = """
 const core = { failed: null, warnings: [], notices: [], infos: [],
@@ -79,6 +81,13 @@ class LedgerCheckTests(unittest.TestCase):
         run = subprocess.run([NODE, str(self.js)], env=env, capture_output=True, text=True, timeout=30, check=False)
         self.assertEqual(run.returncode, 0, run.stderr)
         return json.loads(run.stdout.strip().splitlines()[-1])
+
+    def test_issue_line_reads_the_shared_bodies_as_pr_issue_line_does(self):
+        for case in CORPUS:
+            with self.subTest(case["name"]):
+                core = self.run_check(case["body"] + "\nDocs: none (x)\n")
+                accepted = bool(case["closes"] or case["refs"]) or "\nDirect-PR: " in "\n" + case["body"]
+                self.assertEqual("no linked issue" not in (core["failed"] or ""), accepted, core["failed"])
 
     def test_entries_are_valid_with_or_without_the_label(self):
         for labels in ((), ("ledger",)):
