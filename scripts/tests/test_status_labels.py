@@ -41,11 +41,13 @@ class DogfoodTests(unittest.TestCase):
 
     def test_every_input_falls_back_when_the_event_is_direct(self):
         env = WORKFLOW.split("        env:\n", 1)[1].split("        with:\n", 1)[0]
-        lines = [l for l in env.splitlines() if "${{ inputs." in l and "REQUIRE_SUMMARY" not in l]
+        lines = [l for l in env.splitlines() if "inputs." in l and "REQUIRE_SUMMARY" not in l]
         self.assertGreaterEqual(len(lines), 9)
+        direct = "contains(github.workflow_ref, '/.github/workflows/issue-hygiene.yml@')"
         for line in lines:
-            self.assertRegex(line, r"\$\{\{ inputs\.[a-z-]+ \|\| '[^']+' \}\}", line)
-        self.assertIn("inputs.labels-file || 'templates/.github/labels.json'", env)
+            # Default only on a direct run: a caller passing "" keeps "" (turns the rule off), no `inputs.x || 'default'`.
+            self.assertRegex(line, r"\$\{\{ " + re.escape(direct) + r" && '[^']+' \|\| inputs\.[a-z-]+ \}\}", line)
+        self.assertIn("'templates/.github/labels.json' || inputs.labels-file", env)
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
