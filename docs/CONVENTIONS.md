@@ -48,7 +48,9 @@ Detail and promotions: [BRANCHING-RELEASE](BRANCHING-RELEASE.md).
   6. the **doc impact**: a `Docs:` line naming the doc files the change makes untrue (updated in the PR, or by the
      steward from the ledger), or `Docs: none (<reason>)`; in the **`### Ledger`** section if the project keeps a
      ledger (§Ledger), otherwise in the body;
-  7. author and reviewer models; the generation line last.
+  7. with `pr_kpis.enabled` only, one `kpis` block ([FINOPS](FINOPS.md#friction-kpis-per-pr-opt-in) §4: review
+     rounds, agent relaunches, tokens and cost when the tool reports them);
+  8. author and reviewer models; the generation line last.
 - Do not merge yourself unless the project's policy says otherwise (depending on the project: the maintainer merges,
   or the author merges a ready and approved PR, except for risky flows).
 - **Merge procedure** (whoever merges): run the gate, `python3 .harness/scripts/merge-gate.py <pr>` (read-only; `ok`

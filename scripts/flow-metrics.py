@@ -405,6 +405,18 @@ def ci_health(data, now):
             "stuck": {"queued": queued, "long": long_jobs, "error": error, "unchecked": unchecked(cand["stuck"])}}
 
 
+def tested_pushes(runs):
+    """{head branch: set of SHAs}: one CI run = one tested push on the PR, i.e. the distinct SHAs of the
+    `pull_request` runs of its branch. Neither the number of workflows per push nor the push/schedule runs of a
+    promotion branch (develop) count, nor do runs that were entirely skipped or cancelled: pushing often on a draft
+    costs nothing and is not a loop (CI-BUDGET §2). Shared with pr-kpis.py."""
+    pushes = {}
+    for r in runs:
+        if r.get("event") == "pull_request" and r.get("conclusion") not in ("skipped", "cancelled"):
+            pushes.setdefault(r.get("head_branch"), set()).add(r.get("head_sha"))
+    return pushes
+
+
 def claim_holder(comments):
     """Id of the active `/claim` after replaying the issue comments in order (members only, first claim wins,
     `/release` hands it back), or None. Same rule as orch-state.py."""
@@ -443,13 +455,7 @@ def analyse(data, now, stall_hours=24, draft_stall_hours=120, max_ci_runs=6, max
             stalled.append({"kind": "PR", "number": p["number"], "title": p["title"], "idle_hours": round(idle),
                             "high_priority": False, "agent": None, "url": p.get("html_url")})
 
-    # One CI run = one tested push on the PR: distinct SHAs of the `pull_request` runs of its branch. Neither the number
-    # of workflows per push nor the push/schedule runs of a promotion branch (develop) count, nor do runs that were
-    # entirely skipped or cancelled: pushing often on a draft costs nothing and is not a loop (CI-BUDGET §2).
-    pushes_by_branch = {}
-    for r in runs:
-        if r.get("event") == "pull_request" and r.get("conclusion") not in ("skipped", "cancelled"):
-            pushes_by_branch.setdefault(r.get("head_branch"), set()).add(r.get("head_sha"))
+    pushes_by_branch = tested_pushes(runs)
     loops = []
     for p in open_pulls:
         n_runs = len(pushes_by_branch.get(p["head"]["ref"], ()))

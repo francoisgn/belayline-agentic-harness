@@ -37,5 +37,16 @@ Docs: <!-- e.g. README.md, docs/USAGE.md — or: none (internal refactor) -->
 - **If refused**:
 -->
 
+<!-- Friction KPIs, only if the project turned them on (FINOPS.md §4; .harness/config.json › pr_kpis.enabled): one
+     block, filled at the end of the lot; tokens and cost only when the tool reports them, else leave the lines out.
+     Check: python3 .harness/scripts/pr-kpis.py --check <body file>
+```kpis
+review_rounds: 1
+relaunches: 0
+tokens: 0
+cost_usd: 0.00
+```
+-->
+
 <!-- Author / reviewer model (must differ; the merge gate checks the line), with the identifier of each agent (ORCHESTRATION.md §7): -->
 Author model: … (<project>.<orc>.lot.<target>) · reviewer: … (<project>.<orc>.rev.<target>)

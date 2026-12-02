@@ -20,7 +20,9 @@ for the agents.
   ([ORCHESTRATION](../ORCHESTRATION.md) §7), so a cost line can be tied to a PR.
 - Nothing here is shipped or run by the harness. It still does not collect token usage; the operator who wants the
   figures turns the export on and points it at a backend of their choice ([FINOPS](../FINOPS.md) §4,
-  [out of scope](../../.out-of-scope/token-cost-accounting.md)). This page names no backend.
+  [out of scope](../../.out-of-scope/token-cost-accounting.md)). This page names no backend. A project that opts in
+  to the friction KPIs copies the tokens and cost the tool reports into each PR's `kpis` block
+  ([FINOPS §4](../FINOPS.md#friction-kpis-per-pr-opt-in)).
 
 ## 1. Claude Code: native OpenTelemetry
 

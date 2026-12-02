@@ -226,6 +226,56 @@ commit `e9451a4` for #146) on
 `~/.claude/projects`: it works locally, needs no API key and reads token counts and timestamps, not the text of the
 chats. Optional, not vendored.
 
+### Friction KPIs per PR (opt-in)
+
+For a project whose merges are the bottleneck (#102, #208). **Off by default** (`.harness/config.json` ›
+`pr_kpis.enabled`, [ADOPTION](ADOPTION.md)): no block is asked, no check reads it, the PR template only carries a
+commented example. On, each PR body carries one block, written by the author at `/lot-finish` with what GitHub
+cannot infer; everything GitHub records is derived, never typed:
+
+````text
+```kpis
+review_rounds: 2      # adversarial review rounds, the confirmation round included
+relaunches: 0         # agent sessions restarted on this lot (crash, stall, context reset)
+tokens: 1800000       # optional: only when the tool reports it
+cost_usd: 6.40        # optional: the tool's estimate, not billing data
+```
+````
+
+| KPI | Source |
+|---|---|
+| Review rounds | the block; without one, the adversarial verdicts traced on the PR (`flow-metrics.py`, REVIEW-ROUNDS §Traceability) |
+| CI-tested pushes | Actions runs: distinct SHAs of the PR's `pull_request` runs, the rule of the dashboard (`flow-metrics.py`) |
+| Re-runs | Actions runs: `run_attempt` − 1 of the PR's `pull_request` runs |
+| Ready → merge (waiting for review and merge) | PR events: the last `ready_for_review` before the merge, else the PR's creation |
+| Agent relaunches | the block only (the orchestrator knows; GitHub does not) |
+| Tokens, cost | the block only, copied from what the tool reports (OpenTelemetry, [agent telemetry](factory/agent-telemetry.md); `/cost`); left out otherwise. The harness calls no provider API and holds no secret ([.out-of-scope](../.out-of-scope/token-cost-accounting.md)) |
+
+Format: one fenced block with the info string `kpis`, one `key: value` per line, `#` starts a comment;
+`review_rounds` and `relaunches` required, whole numbers; `tokens` a whole number; `cost_usd` a decimal. An unknown or
+doubled key, a second block or a block not closed is an error, never a silent default. A block inside an HTML
+comment does not count. Check one body: `python3 .harness/scripts/pr-kpis.py --check <file>` (1 if invalid;
+`--require` also fails without a block).
+
+**Periodic analysis** (the orchestrator, weekly or before its report to the operator; read-only, nothing posted by a
+bot): `python3 .harness/scripts/pr-kpis.py --repo <owner/name> [--window-days 14] [--json-out kpis.json]`. It reads
+the PRs merged in the window (3 GET requests each, plus 2 lists), prints the median and max of each KPI with its
+source, the totals of tokens and cost, the share of tokens spent on relaunched PRs, and ranks the bottlenecks:
+
+| Signal | Default threshold | Reading | Action |
+|---|---|---|---|
+| No valid block (only with the option on) | any | The report is blind on rounds, relaunches, spend | Fill the block at `/lot-finish` |
+| Review rounds | > 3 (`--max-review-rounds`) | Review loop | Cross-check, REVIEW-ROUNDS §Convergence |
+| CI-tested pushes | > 6 (`--max-ci-runs`) | Trial-push loop | Local diagnosis, one commit per round |
+| Re-runs | any | Flaky job hidden by re-runs | The dashboard's CI health above |
+| Agent relaunches | > 1 (`--max-relaunches`) | Spend on restarts and watching | Smaller lot, earlier checkpoint, higher tier (§2) |
+| Ready → merge | > 24 h (`--wait-hours`) | The merger is the bottleneck | Batch, delegate, or lower the review cost |
+
+Status: 🔴 when one signal covers half the merged PRs or more (from 3 PRs), 🟠 for any signal, 🟢 otherwise. The
+orchestrator may hand the JSON to a fresh small-model subagent for the write-up; it carries the top signals and their
+PR numbers into its report (`/status-report`, cost section) and asks the operator for one decision per signal, never
+for a process. What it does not know: the time an agent waited on a human outside GitHub.
+
 ## 5. What reviews are worth: the data, not a metric
 
 Does the adversarial review prevent real defects, or does it cost tokens and rounds for little? The harness does not

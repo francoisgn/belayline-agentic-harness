@@ -40,6 +40,8 @@ grep -q '@.harness/docs/ESSENTIALS.md' "$T/CLAUDE.md" || fail "ESSENTIALS import
   && [ -f "$T/.harness/scripts/readme-progress.py" ] && [ -f "$T/.harness/scripts/doc-steward.py" ] || fail "scripts, settings or licence missing"
 # The vendored merge gate finds flow-metrics.py next to it (shared verdict parsing)
 python3 "$T/.harness/scripts/merge-gate.py" --help >/dev/null 2>&1 || fail "vendored merge-gate.py cannot load flow-metrics.py"
+# The vendored friction KPI script finds flow-metrics.py next to it (verdicts, tested pushes)
+python3 "$T/.harness/scripts/pr-kpis.py" --help >/dev/null 2>&1 || fail "vendored pr-kpis.py cannot load flow-metrics.py"
 [ -f "$T/.harness/scripts/issue-reconcile.py" ] || fail "issue-reconcile.py not vendored next to readme-progress.py (it imports it)"
 [ -f "$T/docs/compliance/TEMPLATE.md" ] || fail "spec template missing"
 jq -e '.permissions.allow[0] == "Bash(swift test:*)" and (.hooks.PreToolUse | length) == 1' "$T/.claude/settings.json" >/dev/null \

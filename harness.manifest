@@ -32,6 +32,8 @@ tree      plugins/harness/agents                      .claude/agents
 
 # Flow dashboard script (called by flow-report.yml and /status-report)
 copy      scripts/flow-metrics.py                     .harness/scripts/flow-metrics.py
+# Friction KPIs per PR and their bottlenecks, opt-in (FINOPS.md §4); reads verdicts and pushes through flow-metrics.py
+copy      scripts/pr-kpis.py                          .harness/scripts/pr-kpis.py
 # Merge gate: "may merge now" or why not (CONVENTIONS.md §Pull requests); reads the verdicts through flow-metrics.py
 copy      scripts/merge-gate.py                       .harness/scripts/merge-gate.py
 # One parser of a PR's issue line (Closes/Refs #n), imported by merge-gate.py and readme-progress.py, its neighbours
