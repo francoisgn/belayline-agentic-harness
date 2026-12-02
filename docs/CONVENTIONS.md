@@ -187,16 +187,26 @@ Both are changed by PR and applied at merge ([ADOPTION](ADOPTION.md) §Repositor
 `repo-settings.py` warns if they are missing or malformed, and never sends the template's description.
 
 The **two images** state the intent at first glance (what the project does and for whom, not a decorative logo
-or a screenshot):
+or a screenshot; a stylised mock-up that conveys the intent is fine):
 
 | Image | File | Format | Where it is used |
 |---|---|---|---|
 | **Banner** | `docs/assets/banner.svg` (or `.png`) | wide (about 3:1), readable at 800 px wide, clean background (light and dark themes), alt text that describes it | first image of `README.md`, under the title |
 | **Social preview** | `docs/assets/social-preview.png`, its source next to it (`.svg` or other) | PNG **1280×640**, under 1 MB, the essentials more than 40 px from the edges | preview of the repository link (social networks, messaging apps) |
 
-- Both share the same motif and the same project name; one sentence of intent at most, no feature list. Their text
-  is in **English** (a link preview travels beyond the project's audience), unless the project's audience speaks
-  only one other language. No secret, no personal data, no third-party trademark.
+- Both share the same motif and the same project name. Text: one sentence of intent, **or** one sentence plus up to
+  three short capability chips (a few words each); no longer feature list. It is in **English** (a link preview
+  travels beyond the project's audience), unless the project's audience speaks only one other language. No secret,
+  no personal data.
+- **No third-party logo or brand mark.** Naming a product in text is allowed when the project integrates with it
+  (nominative use, e.g. "plug-in for <Platform>"); follow the owner's brand guidelines for wording, and never use its
+  logo, colours or look to suggest endorsement.
+- **Screenshot vs mock-up**: a screenshot of the real product is discouraged (it dates quickly and may expose data);
+  a stylised mock-up of the planned or actual UI that conveys the intent is allowed, with no real data.
+- **Legibility**: the image must stay readable as a 400×200 thumbnail. This is the hard requirement; chips and
+  mock-ups give way to it.
+- Anything beyond this (more text, a logo under licence) is a deviation, recorded in the project's "Harness
+  overrides".
 - The social preview **is uploaded by hand**: repository → Settings → General → Social preview
   ([GitHub docs](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/customizing-your-repositorys-social-media-preview),
   which also gives the size and the weight). It is a repository setting: the agent prepares the file and reports
