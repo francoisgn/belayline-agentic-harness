@@ -9,9 +9,15 @@ moving to this version.
   adds the role `rev-code` (code reviewer; `rev` stays the adversarial one) and says a reviewer of another kind is
   another role, never a `.2` rank; the claim carries a `Context: branch <b> · worktree <w> · session <link>` line
   (`/lot-start` writes it); the regex accepts `rev-code`; the flow dashboard's *Stalled* table gains an **Agent**
-  column, the id of the
-  issue's active `/claim` (one extra API call per idle claimed issue). **Action**: none; a project's own tooling that
+  column, the id of the issue's active `/claim` (one extra API call per idle claimed issue). **Action**: none; a project's own tooling that
   validates ids with the old regex should accept `rev-code`.
+
+- **Warning for default-branch-only files changed on another base** (#127, retires L50): `pr-hygiene.yml` now warns
+  (never fails, drafts included) when a PR's base is not the repository default branch and it adds or changes a
+  workflow triggered by `issues`, `issue_comment`, `schedule`, `workflow_dispatch` or `pull_request_target`, an issue
+  form (`.github/ISSUE_TEMPLATE/`) or `dependabot.yml`: GitHub runs them from the default branch only, so they stay
+  inert until promoted. The warning lists the files. LESSONS L50 moves to the archive as enforced.
+  **Action**: none (the check needs no input; it reads the default branch from the event).
 
 ## 0.7.0 — 2026-12-02
 
