@@ -273,5 +273,82 @@ class SettingsTests(unittest.TestCase):
         self.assertIn("scripts/b.sh", out)
 
 
+class ReviewRound1Tests(unittest.TestCase):
+    """Findings of the adversarial review of #197 (head 81dba32)."""
+
+    def test_quoted_run_scalar_is_read(self):
+        for q in ('"', "'"):
+            text = f"jobs:\n  a:\n    steps:\n      - run: {q}xcodebuild -scheme A build -allowProvisioningUpdates{q}\n"
+            code, out = Repo({".github/workflows/ci.yml": text}).run()
+            self.assertEqual(code, 1, out)
+            self.assertIn(".github/workflows/ci.yml:4", out)
+        text = "jobs:\n  a:\n    steps:\n      - run: \"xcodebuild -scheme A build CODE_SIGNING_ALLOWED=NO\"\n"
+        code, out = Repo({".github/workflows/ci.yml": text}).run()
+        self.assertEqual(code, 0, out)
+
+    def test_missing_root_is_not_ok(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = xs.main(["--root", "/nonexistent-root-for-test"])
+        self.assertEqual(code, 2, out.getvalue())
+        self.assertIn("could not check", out.getvalue())
+
+    def test_explicit_missing_config_is_not_ok_and_named(self):
+        tmp = Repo({"scripts/a.sh": "echo hi\n"})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = xs.main(["--root", str(tmp.root), "--config", str(tmp.root / "other.json")])
+        tmp.tmp.cleanup()
+        self.assertEqual(code, 2, out.getvalue())
+        self.assertIn("other.json", out.getvalue())
+
+    def test_env_of_another_job_does_not_cover_this_one(self):
+        text = ('jobs:\n  a:\n    env:\n      CODE_SIGNING_ALLOWED: "NO"\n    steps:\n      - run: xcodebuild build -scheme A\n'
+                '  b:\n    steps:\n      - run: xcodebuild archive -scheme A\n')
+        code, out = Repo({".github/workflows/ci.yml": text}).run()
+        self.assertEqual(code, 1, out)
+        self.assertIn(".github/workflows/ci.yml:9", out)
+        self.assertNotIn("ci.yml:6", out)
+
+    def test_step_env_and_top_level_env_cover_their_scope(self):
+        step = ('jobs:\n  a:\n    steps:\n      - name: B\n        env:\n          CODE_SIGNING_ALLOWED: NO\n'
+                '        run: xcodebuild build -scheme A\n      - run: xcodebuild test -scheme A\n')
+        code, out = Repo({".github/workflows/ci.yml": step}).run()
+        self.assertEqual(code, 1, out)
+        self.assertIn("ci.yml:8", out)
+        self.assertNotIn("ci.yml:7", out)
+        top = 'env:\n  CODE_SIGNING_ALLOWED: "NO"\njobs:\n  a:\n    steps:\n      - run: xcodebuild build -scheme A\n'
+        code, out = Repo({".github/workflows/ci.yml": top}).run()
+        self.assertEqual(code, 0, out)
+
+    def test_plain_variable_is_not_exported(self):
+        code, out = Repo({"scripts/b.sh": "CODE_SIGNING_ALLOWED=NO\nxcodebuild build -scheme A\n"}).run()
+        self.assertEqual(code, 1, out)
+
+    def test_export_counts_only_from_its_line(self):
+        code, out = Repo({"scripts/b.sh": "xcodebuild build -scheme A\nexport CODE_SIGNING_ALLOWED=NO\n"}).run()
+        self.assertEqual(code, 1, out)
+
+    def test_command_substitution_subshell_and_timeout_are_read(self):
+        for line in ("OUT=$(xcodebuild -scheme A build)", "(xcodebuild -scheme A build)",
+                     "timeout 600 xcodebuild -scheme A build", "gtimeout 5m xcodebuild -scheme A build",
+                     "x=`xcodebuild -scheme A build`"):
+            code, out = Repo({"scripts/b.sh": line + "\n"}).run()
+            self.assertEqual(code, 1, f"{line}: {out}")
+
+    def test_extensionless_script_with_a_shebang_is_scanned(self):
+        code, out = Repo({"scripts/build": "#!/usr/bin/env bash\nxcodebuild -scheme A build\n"}).run()
+        self.assertEqual(code, 1, out)
+        self.assertIn("scripts/build:2", out)
+        code, out = Repo({"scripts/build": "#!/usr/bin/env python3\nprint('xcodebuild build')\n"}).run()
+        self.assertEqual(code, 0, out)
+
+    def test_env_prefix_form_is_a_setting(self):
+        code, out = Repo({"scripts/b.sh": "CODE_SIGNING_ALLOWED=NO xcodebuild -scheme A build\n"}).run()
+        self.assertEqual(code, 0, out)
+        code, out = Repo({"scripts/b.sh": "CODE_SIGNING_ALLOWED=YES xcodebuild -scheme A build\n"}).run()
+        self.assertEqual(code, 1, out)
+
+
 if __name__ == "__main__":
     unittest.main()

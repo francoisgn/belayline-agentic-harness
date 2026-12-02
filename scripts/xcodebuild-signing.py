@@ -6,15 +6,17 @@ Agents and CI build without signing: a signed build needs the team account in th
 listed with its file and the line where the command starts. Failing:
 - an `xcodebuild` call with `-allowProvisioningUpdates` or `-allowProvisioningDeviceRegistration`;
 - an `xcodebuild` build, test, archive, analyze, install or build-for-testing call (no action given = build) without
-  `CODE_SIGNING_ALLOWED=NO`. The setting counts when it is an argument of the command, a `CODE_SIGNING_ALLOWED: NO`
-  YAML key or an `export CODE_SIGNING_ALLOWED=NO` anywhere in the same file, or in an `-xcconfig` file of the
-  repository; `=YES` or any other value does not.
+  `CODE_SIGNING_ALLOWED=NO`. The setting counts when it is an argument or a `VAR=x` prefix of the command, a
+  `CODE_SIGNING_ALLOWED: NO` key of the `env:` block of the file, of the job or of the step that holds the call, an
+  `export CODE_SIGNING_ALLOWED=NO` on an earlier line of the same file (a plain unexported variable does not reach
+  xcodebuild), or an `-xcconfig` file of the repository; `=YES` or any other value does not.
 Not findings: `-version`, `-showsdks`, `-list`, `-showBuildSettings`, `-resolvePackageDependencies`,
 `test-without-building`, `-exportArchive`, and every mention that is not a call (comment, `which xcodebuild`, `echo`).
-Scanned: `.sh` `.bash` `.zsh` `.command` files, `Makefile`/`*.mk`/`justfile`, and `.yml`/`.yaml` under `.github/`
-(workflows and composite actions); not scanned: `.git`, `.harness` (vendored), `node_modules`, `Pods`, `.build`,
+Scanned: `.sh` `.bash` `.zsh` `.command` files, extensionless files with a sh/bash/zsh shebang, `Makefile`/`*.mk`/
+`justfile`, and `.yml`/`.yaml` under `.github/` (workflows and composite actions); not scanned: `.git`, `.harness` (vendored), `node_modules`, `Pods`, `.build`,
 `DerivedData`, `build`, Markdown. Line continuations (`\\`), `run: >` blocks, `;` `&&` `||` `|` separators, `sudo`,
-`xcrun`, `env` and `VAR=x` prefixes, `if !` and `bash -c '…'` are read. Not read, so not seen: flags that come from a
+`xcrun`, `env`, `timeout` and `VAR=x` prefixes, `$( )`, `( )` and backticks, `if !`, quoted `run:` scalars and
+`bash -c '…'` are read. Not read, so not seen: flags that come from a
 variable or a `${{ }}` expression, `eval`, a Fastfile; an unusual call that no rule reads can slip through: this
 check narrows the failure, it does not replace the review.
 Settings, `.harness/config.json` › `xcodebuild_signing` (every key optional):
@@ -22,7 +24,8 @@ Settings, `.harness/config.json` › `xcodebuild_signing` (every key optional):
   for a legitimate signed build (a release workflow or script): listed as accepted in the output, never silent.
 A project with no xcodebuild call passes: nothing to check.
 Usage: xcodebuild-signing.py [--root <repository>] [--config <file>]
-Exit codes: 0 no finding; 1 a finding; 2 could not check (unreadable file or settings; never reported as OK).
+Exit codes: 0 no finding; 1 a finding; 2 could not check (missing root, unreadable file, missing or invalid settings;
+never reported as OK).
 """
 import argparse
 import fnmatch
@@ -44,11 +47,15 @@ NON_BUILD_FLAGS = {"-version", "-showsdks", "-list", "-showBuildSettings", "-res
                    "-showBuildSettingsForIndex", "-showTestPlans", "-downloadPlatform", "-exportLocalizations",
                    "-importLocalizations", "-exportNotarizedApp", "-create-xcframework"}
 SIGNING_FLAGS = ("-allowProvisioningUpdates", "-allowProvisioningDeviceRegistration")
-PREFIXES = {"-", "run:", "sudo", "time", "exec", "env", "xcrun", "arch", "nice", "if", "!", "then", "else", "elif",
+PREFIXES = {"-", "run:", "sudo", "time", "exec", "env", "xcrun", "arch", "nice", "timeout", "gtimeout", "if", "!", "then", "else", "elif",
             "do", "while", "until", "{", "(", "command", "builtin"}
 ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
-FILE_SETTING = re.compile(
-    r"""^\s*(?:-\s+)?(?:export\s+)?CODE_SIGNING_ALLOWED\s*[=:]\s*["']?NO["']?\s*(?:\s#.*)?$""", re.IGNORECASE)
+DURATION = re.compile(r"^\d+(?:\.\d+)?[smhd]?$")
+RUN_KEY = re.compile(r"^\s*(?:-\s+)?run:\s*(.*)$")
+SHEBANG = re.compile(rb"^#!.*\b(?:ba|z|da|k)?sh\b")
+EXPORT_SETTING = re.compile(r"""^\s*export\s+CODE_SIGNING_ALLOWED\s*[=:]?\s*=?\s*["']?NO["']?\s*(?:\s#.*)?$""", re.IGNORECASE)
+KEY_SETTING = re.compile(r"""^\s*CODE_SIGNING_ALLOWED\s*:\s*["']?NO["']?\s*(?:\s#.*)?$""", re.IGNORECASE)
+ENV_KEY = re.compile(r"^(\s*)(?:-\s+)?env:\s*(?:#.*)?$")
 XCCONFIG_SETTING = re.compile(r"^\s*CODE_SIGNING_ALLOWED\s*=\s*NO\s*(?://.*)?$", re.IGNORECASE)
 FOLDED = re.compile(r"^(\s*)(?:-\s+)?[A-Za-z_-]+:\s*>[+-]?\s*$")
 
@@ -64,9 +71,20 @@ def scanned(root):
         if any(part in SKIP_DIRS for part in rel.parts[:-1]) or not path.is_file():
             continue
         name = path.name
+        if path.suffix == "" and name not in SCRIPT_NAMES and has_shell_shebang(path):
+            yield rel.as_posix(), path
+            continue
         if (name in SCRIPT_NAMES or path.suffix in SCRIPT_SUFFIXES
                 or (path.suffix in (".yml", ".yaml") and rel.parts[0] == ".github")):
             yield rel.as_posix(), path
+
+
+def has_shell_shebang(path):
+    try:
+        with path.open("rb") as handle:
+            return bool(SHEBANG.match(handle.readline(200)))
+    except OSError:
+        return False
 
 
 def logical_lines(text, yaml):
@@ -138,15 +156,26 @@ def tokens(segment):
         return segment.split()
 
 
+def run_scalar(line):
+    """The command of a YAML `run: <scalar>` line (quotes removed), else the line itself."""
+    m = RUN_KEY.match(line)
+    if not m:
+        return line
+    rest = m.group(1).strip()
+    if len(rest) >= 2 and rest[0] in "\"'" and rest[-1] == rest[0]:
+        return rest[1:-1]
+    return rest
+
+
 def calls(line, depth=0):
-    """The argument lists (after `xcodebuild`) of the xcodebuild calls in one logical line."""
+    """The argument lists (`VAR=x` prefixes, then what follows `xcodebuild`) of the calls in one logical line."""
     found = []
     for segment in split_commands(strip_comment(line)):
-        words = tokens(segment)
+        words = tokens(re.sub(r"\$\(|[(`]", " ", segment))
         for i, word in enumerate(words):
             if word.rsplit("/", 1)[-1] == "xcodebuild" and all(
-                    w in PREFIXES or ASSIGN.match(w) for w in words[:i]):
-                found.append(words[i + 1:])
+                    w in PREFIXES or ASSIGN.match(w) or DURATION.match(w) for w in words[:i]):
+                found.append([w for w in words[:i] if ASSIGN.match(w)] + words[i + 1:])
                 break
         else:
             for i, word in enumerate(words[:-1]):
@@ -155,7 +184,7 @@ def calls(line, depth=0):
     return found
 
 
-def problem(args, file_setting, root):
+def problem(args, file_setting, root):  # file_setting: the setting is on in the scope of the call
     """Why this call is a finding, or None."""
     for flag in SIGNING_FLAGS:
         if flag in args:
@@ -175,6 +204,42 @@ def problem(args, file_setting, root):
     action = actions[0] if actions else "build"
     return (f"xcodebuild {action} without CODE_SIGNING_ALLOWED=NO: builds in CI and in scripts never sign "
             "(argument, `CODE_SIGNING_ALLOWED: NO` env key, `export`, or an -xcconfig file)")
+
+
+def setting_scopes(lines, yaml):
+    """[(first line, last line)] (1-based) where CODE_SIGNING_ALLOWED=NO is set outside the command: from an `export`
+    line to the end of the file, and, in YAML, the scope (file, job or step) of an `env:` block that sets it."""
+    scopes = [(n, len(lines)) for n, line in enumerate(lines, 1) if EXPORT_SETTING.match(line)]
+    if not yaml:
+        return scopes
+
+    def indent(line):
+        return len(line) - len(line.lstrip())
+
+    def code(n):
+        return lines[n - 1].strip() and not lines[n - 1].lstrip().startswith("#")
+
+    for n, line in enumerate(lines, 1):
+        m = ENV_KEY.match(line)
+        if not m:
+            continue
+        i = len(m.group(1)) + (2 if line.lstrip().startswith("-") else 0)
+        end, found = n, False
+        while end < len(lines) and (not code(end + 1) or indent(lines[end]) > i):
+            end += 1
+            found = found or bool(KEY_SETTING.match(lines[end - 1]))
+        if not found:
+            continue
+        parent = next((k for k in range(n - 1, 0, -1) if code(k) and indent(lines[k - 1]) < i), None)
+        if parent is None:
+            scopes.append((1, len(lines)))
+            continue
+        p = indent(lines[parent - 1])
+        last = parent
+        while last < len(lines) and (not code(last + 1) or indent(lines[last]) > p):
+            last += 1
+        scopes.append((parent, last))
+    return scopes
 
 
 def xcconfig_says_no(args, root):
@@ -223,10 +288,17 @@ def main(argv=None):
     parser.add_argument("--config", help=f"settings file (default: {DEFAULT_CONFIG} under the root)")
     args = parser.parse_args(argv)
     root = pathlib.Path(args.root)
+    if not root.is_dir():
+        print(f"could not check: the root {args.root} is not a folder")
+        return 2
+    config_path = pathlib.Path(args.config) if args.config else root / DEFAULT_CONFIG
+    if args.config and not config_path.is_file():
+        print(f"could not check: the settings file {args.config} does not exist")
+        return 2
     try:
-        enabled, allow = load_settings(pathlib.Path(args.config) if args.config else root / DEFAULT_CONFIG)
+        enabled, allow = load_settings(config_path)
     except ValueError as exc:
-        print(f"could not check: {DEFAULT_CONFIG} › {SECTION}: {exc}")
+        print(f"could not check: {config_path.name} › {SECTION}: {exc}")
         return 2
     if not enabled:
         print(f"xcodebuild-signing: nothing checked, switched off ({DEFAULT_CONFIG} › {SECTION}.enabled is false)")
@@ -241,12 +313,12 @@ def main(argv=None):
         if "xcodebuild" not in text:
             continue
         yaml = path.suffix in (".yml", ".yaml")
-        file_setting = any(FILE_SETTING.match(line) for line in text.split("\n"))
+        scopes = setting_scopes(text.split("\n"), yaml)
         reason = next((why for glob, why in allow if fnmatch.fnmatchcase(rel, glob)), None)
         for number, line in logical_lines(text, yaml):
-            for call in calls(line):
+            for call in calls(run_scalar(line) if yaml else line):
                 calls_seen += 1
-                why = problem(call, file_setting, root)
+                why = problem(call, any(a <= number <= b for a, b in scopes), root)
                 if why is None:
                     continue
                 if reason is not None:
