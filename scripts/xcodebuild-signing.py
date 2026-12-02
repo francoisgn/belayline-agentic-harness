@@ -208,14 +208,14 @@ def problem(args, file_setting, root):  # file_setting: the setting is on in the
             "(argument, `CODE_SIGNING_ALLOWED: NO` env key, `export`, or an -xcconfig file)")
 
 
-def setting_scopes(lines, yaml):
+def setting_scopes(lines, yaml, make=False):
     """[(first line, last line)] (1-based) where CODE_SIGNING_ALLOWED=NO is set outside the command: from an `export`
     line to the end of the file, and, in YAML, the scope (file, job or step) of an `env:` block that sets it."""
     scopes = []
     for n, line in enumerate(lines, 1):
-        if not (EXPORT_SETTING.match(line) or (RECIPE_EXPORT.match(line) and not yaml)):
+        if not (EXPORT_SETTING.match(line) or (make and RECIPE_EXPORT.match(line))):
             continue
-        if line.startswith("\t"):
+        if make and line.startswith("\t"):
             scopes.append((n, n))  # a Makefile recipe line is a shell of its own
         elif yaml:  # the `run:` block that holds it: until a line indented less
             ind = len(line) - len(line.lstrip())
@@ -329,7 +329,7 @@ def main(argv=None):
         if "xcodebuild" not in text:
             continue
         yaml = path.suffix in (".yml", ".yaml")
-        scopes = setting_scopes(text.split("\n"), yaml)
+        scopes = setting_scopes(text.split("\n"), yaml, path.name in SCRIPT_NAMES or path.suffix == ".mk")
         reason = next((why for glob, why in allow if fnmatch.fnmatchcase(rel, glob)), None)
         for number, line in logical_lines(text, yaml):
             for call in calls(run_scalar(line) if yaml else line):

@@ -391,5 +391,12 @@ class ReviewRound2Tests(unittest.TestCase):
         self.assertEqual(code, 0, out)
 
 
+class ReviewRound3Tests(unittest.TestCase):
+    def test_tab_indented_shell_script_export_covers_the_rest(self):
+        script = "if true; then\n\texport CODE_SIGNING_ALLOWED=NO\n\txcodebuild build\nfi\nxcodebuild test\n"
+        code, out = Repo({"scripts/b.sh": script}).run()
+        self.assertEqual(code, 0, out)
+
+
 if __name__ == "__main__":
     unittest.main()
