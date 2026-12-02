@@ -180,6 +180,9 @@ CMD
 step "Workflows · timeout-minutes on every job" "python3" ".github/workflows/* templates/.github/workflows/* scripts/job-timeout.py .harness/config.json" <<'CMD'
 python3 scripts/job-timeout.py && python3 scripts/job-timeout.py --dir templates/.github/workflows
 CMD
+step "Workflows · no GitHub Advanced Security action on a private repository without the licence" "python3" ".github/workflows/* templates/.github/workflows/* scripts/ghas-check.py .harness/config.json" <<'CMD'
+python3 scripts/ghas-check.py && python3 scripts/ghas-check.py --dir templates/.github/workflows
+CMD
 step "Markdown (tables, anchors)" "npx" "*.md .markdownlint-cli2.jsonc" <<'CMD'
 npx --yes markdownlint-cli2@0.18.1
 CMD

@@ -5,6 +5,16 @@ moving to this version.
 
 ## Unreleased
 
+- **Private repository calling GitHub Advanced Security actions without the licence fails** (#129, retires L52): new
+  vendored `.harness/scripts/ghas-check.py` and a `docs-security.yml` step (input `ghas`, default on): a workflow that
+  calls `github/codeql-action/*` or `actions/dependency-review-action` in a **private or internal** repository fails
+  (those jobs fail on every run without the licence; GitHub's documentation, read 2026-12-02, cited in the script header),
+  naming file, line and action. Visibility comes from `github.event.repository.visibility`; unknown while such an action
+  is used is "could not check" (exit 2), never OK; a public repository passes. `.harness/config.json` ›
+  `ghas.licensed: true` declares the licence. L52 moves to the archive as enforced (secret scanning, a repository
+  setting, is not checked). **Action**: a project that has such an action on a private repository either buys the
+  licence and sets `ghas.licensed`, removes the action, or sets the input `ghas: false`; others: none.
+
 - **Binary delivery artefacts: a release asset plus off-git storage, never in git** (#112): store visuals, videos,
   signed builds and PDFs in git (even with LFS) weigh on every clone and spend a quota for no useful diff.
   BRANCHING-RELEASE gains §Binary artefacts (six points, the public-repository warning: release assets are public

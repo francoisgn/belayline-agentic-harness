@@ -2,7 +2,8 @@ name: Docs and security (reusable)
 
 # Free baseline, no third-party account (CI-BUDGET.md §Security), in ONE job: markdownlint (tables and anchors), README
 # at the harness standard, relative links and cross-file anchors in Markdown, operator decisions file,
-# gitleaks (history), zizmor, actionlint, timeout-minutes on every job (workflows) and the cloud setup script's
+# gitleaks (history), zizmor, actionlint, timeout-minutes on every job and no GitHub Advanced Security action on a
+# private repository without the licence (workflows), and the cloud setup script's
 # toolchain versions against the CI's. Each tool runs even if the
 # previous one fails: a single run gives every finding. Nothing runs on a draft.
 # Disable what the project already covers elsewhere (inputs), so as not to pay twice.
@@ -35,6 +36,10 @@ on:
         default: true
       job-timeout:
         description: Every job of .github/workflows that runs steps has timeout-minutes (job-timeout.py, CI-BASELINE.md §2); skipped if the script is not vendored
+        type: boolean
+        default: true
+      ghas:
+        description: A private or internal repository does not call GitHub Advanced Security actions (github/codeql-action, actions/dependency-review-action) without the licence (ghas-check.py, LESSONS L52); `.harness/config.json` › `ghas.licensed` declares the licence; skipped if the script is not vendored
         type: boolean
         default: true
       toolchain-parity:
@@ -107,6 +112,14 @@ jobs:
         run: |
           if [ ! -f .harness/scripts/job-timeout.py ]; then echo "::notice::job-timeout.py not vendored: check skipped"; exit 0; fi
           python3 .harness/scripts/job-timeout.py
+
+      - name: Workflows · no GitHub Advanced Security action on a private repository without the licence
+        if: ${{ !cancelled() && inputs.ghas }}
+        env:
+          REPO_VISIBILITY: ${{ github.event.repository.visibility }}
+        run: |
+          if [ ! -f .harness/scripts/ghas-check.py ]; then echo "::notice::ghas-check.py not vendored: check skipped"; exit 0; fi
+          python3 .harness/scripts/ghas-check.py
 
       - name: Cloud setup script · toolchain versions of the CI
         if: ${{ !cancelled() && inputs.toolchain-parity }}

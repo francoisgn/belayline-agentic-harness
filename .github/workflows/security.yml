@@ -5,7 +5,8 @@ name: Code security (reusable)
 #   - SAST: Semgrep CE (registry rules, `semgrep-configs`);
 #   - SCA: Trivy `fs` (declared dependencies, HIGH/CRITICAL, fixable only by default);
 #   - hard-coded secrets: gitleaks (PR history, or the whole history outside a PR) + Semgrep `p/secrets` rules.
-# Public repository: CodeQL + Dependency Review + secret scanning are free and better; keep this workflow for
+# Public repository: CodeQL + Dependency Review + secret scanning are free and better; a private one needs a licence
+# for them (`ghas-check.py` in docs-security.yml fails a workflow that calls them without it); keep this workflow for
 # Trivy and gitleaks, turn Semgrep off (`semgrep: false`) if CodeQL covers the language.
 # Weekly call recommended (`schedule` in the project's harness.yml): a CVE arrives without a commit.
 on:
