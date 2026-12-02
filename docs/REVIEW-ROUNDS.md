@@ -40,9 +40,9 @@ checks the change against the **intent**, the second checks the **code** on its 
   head costs none.
 - **After the bound, minor bot findings do not reopen the loop.** A bot review of the head after round 3 that finds
   only minor things (nit, suggestion, no failing path) is not a 4th round: each finding goes to the next push that is
-  needed anyway (e.g. a harness update) or to a follow-up issue, and the PR lists it as `[deferred: #n]`, `#n` being the follow-up issue (always open one: a push
-  that has not happened yet has no number). A real defect (a
-  failing path, a regression, a security finding) is handled by a 4th round, which **needs the operator's go**. This is the
+  needed anyway (e.g. a harness update) or is fixed under a follow-up issue; either way open the issue, and the PR
+  lists the finding as `[deferred: #n]`, `#n` being that issue (a push that has not happened yet has no number).
+  A real defect (a failing path, a regression, a security finding) is handled by a 4th round, which **needs the operator's go**. This is the
   one rule past the bound (FINOPS §3 and REVIEW-SERVICE §3 point here): the agent asks **once** on the PR (the
   findings, its classification, "4th round: yes/no"), writes the same on the issue, and carries on with other work
   instead of stalling or polling. The PR is not merged while the question is open and a real defect stands; the

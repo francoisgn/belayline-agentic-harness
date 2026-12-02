@@ -211,7 +211,7 @@ q 'is:issue "Introduced by"'                       # defects that got through (t
 q 'is:pr is:merged "Adversarial review (fable)"'   # PRs reviewed by a model: write the name the verdicts use
 # The settled findings of one PR (body and comments): a tag counts only at the start of a line
 { gh api repos/OWNER/REPO/pulls/N --jq .body; gh api repos/OWNER/REPO/issues/N/comments --paginate --jq '.[].body'; } |
-  grep -oE '^[[:space:]]*([-*] )?\[(fixed|declined: false positive|declined: not worth it)\]' |
+  grep -oE '^[[:space:]]*([-*] )?\[(fixed|declined: false positive|declined: not worth it|deferred: #[0-9]+)\]' |
   sed 's/^[-* ]*//' | sort | uniq -c
 ```
 
