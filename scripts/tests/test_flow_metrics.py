@@ -88,12 +88,16 @@ class AnalyseTests(unittest.TestCase):
             return {"body": body, "author_association": assoc, "created_at": "2026-11-01T00:00:00Z"}
         comments = [cm("/claim intruder.solo.lot.i1", "NONE"), cm("/claim h.orc-0711.lot.i1\n- plan"),
                     cm("/claim other.agent")]
-        r = self.analyse(issues=[dict(issue(1, ["status: claimed"], updated="2026-11-05T00:00:00Z"), comments=comments),
+        r = self.analyse(issues=[dict(issue(1, ["status: claimed"], updated="2026-11-05T00:00:00Z"), claim_comments=comments),
                                  issue(2, ["status: claimed"], updated="2026-11-05T00:00:00Z")])
         self.assertEqual([s["agent"] for s in r["stalled"]], ["h.orc-0711.lot.i1", None])
         md = fm.render_markdown(r, "o/r")
         self.assertIn("| issue #1 | Issue 1 | h.orc-0711.lot.i1 | ", md)
         self.assertIn("| issue #2 | Issue 2 | — | ", md)
+
+    def test_rest_comment_count_does_not_crash(self):
+        r = self.analyse(issues=[dict(issue(1, ["status: claimed"], updated="2026-11-05T00:00:00Z"), comments=3)])
+        self.assertEqual([s["agent"] for s in r["stalled"]], [None])
 
     def test_released_claim_has_no_agent(self):
         cs = [{"body": "/claim a.b.c.d", "author_association": "OWNER"}, {"body": "/release", "author_association": "OWNER"}]

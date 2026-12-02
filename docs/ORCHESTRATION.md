@@ -158,7 +158,7 @@ its project, its orchestrator, its role and its task, and find it everywhere
    └─ short project name, stable: hfrnow, shop, harness
 ```
 
-Examples: `hfrnow.orc-0711.lot.LOT-082` · `hfrnow.orc-0711.rev.pr231` · `shop.orc-0711.conf-gdpr.pr88` ·
+Examples: `hfrnow.orc-0711.lot.LOT-082` · `hfrnow.orc-0711.rev.pr231` · `hfrnow.orc-0711.rev-code.pr231` · `shop.orc-0711.conf-gdpr.pr88` ·
 `hfrnow.orc-0711.st-issues.quotidien` · `harness.solo.lot.i12` · `hfrnow.orc-0711.lot.LOT-082.2` (restart).
 
 | Role | Agent | Role | Agent |
@@ -169,7 +169,7 @@ Examples: `hfrnow.orc-0711.lot.LOT-082` · `hfrnow.orc-0711.rev.pr231` · `shop.
 | `rech` | research, reading, exploration | `st-issues` / `st-docs` | issue steward / doc steward |
 | `ci` | CI diagnosis | `flux` | flow monitor |
 
-A second reviewer of the same kind on the same target is another **role**, never a rank: `.2` only means a restart or a
+A reviewer of another kind on the same target is another **role**, never a rank: `.2` only means a restart or a
 parallel copy of the same agent (`…rev-code.pr51` and `…rev.pr51`, not `…rev.pr51.2`).
 
 Display rules, from shortest to most complete:
@@ -180,7 +180,7 @@ Display rules, from shortest to most complete:
 - **Session tags**: `project:<project>`, `orc:<orchestrator>`, `role:<role>`, `issue:<n>`, `lot:<LOT-xxx>`,
   `model:<tier>` (filterable with `list_sessions`).
 - **Branch and worktree**: `<type>/<short-name>`, `../<project>-<lot>`; the id links them through the claim.
-- **Claim**: `/claim <id>` on the first line, then `Context: branch <b> · worktree <w> · session <link>` on the second
+- **Claim**: `/claim <id>` on the first line, then a `Context: branch <b> · worktree <w> · session <link>` line
   (what to open or stop; omit a part that does not exist); **PR**: `Claim: <id>`.
 - **Closing comments, review verdicts**: the line `Agent: <id> (<model>)`.
 - **Commits**: trailer `Agent: <id>` under the attribution. **PR**: the agent ids in the model line

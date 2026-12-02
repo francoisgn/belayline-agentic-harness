@@ -409,7 +409,7 @@ def claim_holder(comments):
     """Id of the active `/claim` after replaying the issue comments in order (members only, first claim wins,
     `/release` hands it back), or None. Same rule as orch-state.py."""
     holder = None
-    for c in comments or []:
+    for c in comments if isinstance(comments, list) else []:
         if c.get("author_association") not in MEMBERS:
             continue
         line = ((c.get("body") or "").replace("\r", "").split("\n", 1)[0]).strip()
@@ -436,7 +436,7 @@ def analyse(data, now, stall_hours=24, draft_stall_hours=120, max_ci_runs=6, max
         if LABEL_CLAIMED in _labels(i) and idle > stall_hours:
             stalled.append({"kind": "issue", "number": i["number"], "title": i["title"], "idle_hours": round(idle),
                             "high_priority": any(lb in HIGH_PRIORITY_LABELS for lb in _labels(i)),
-                            "agent": claim_holder(i.get("comments")), "url": i.get("html_url")})
+                            "agent": claim_holder(i.get("claim_comments")), "url": i.get("html_url")})
     for p in open_pulls:
         idle = _hours(now - parse_time(p["updated_at"]))
         if idle > (draft_stall_hours if p.get("draft") else stall_hours):
@@ -737,7 +737,7 @@ def collect(repo, window_days, stall_hours=24):
     for i in issues:   # the agent id of a stalled claim: one extra call per idle claimed open issue
         if (i["state"] == "open" and "pull_request" not in i and LABEL_CLAIMED in _labels(i)
                 and parse_time(i["updated_at"]) < stall_cut):
-            i["comments"] = _gh(f"repos/{repo}/issues/{i['number']}/comments?per_page=100")
+            i["claim_comments"] = _gh(f"repos/{repo}/issues/{i['number']}/comments?per_page=100")
     milestones = _gh(f"repos/{repo}/milestones?state=open&per_page=100")
     pulls = _gh(f"repos/{repo}/pulls?state=all&per_page=100&sort=updated&direction=desc")
     pulls = [p for p in pulls if p["state"] == "open" or (p.get("updated_at") or "") >= since]
