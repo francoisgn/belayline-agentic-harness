@@ -193,7 +193,7 @@ compute an answer: it keeps the data readable, and the operator draws the conclu
 
 The data, written as part of the normal flow:
 - **Outcome of each finding**: the settled findings listed in the PR start with `[fixed]`,
-  `[declined: false positive]` or `[declined: not worth it]` ([REVIEW-ROUNDS](REVIEW-ROUNDS.md), convergence).
+  `[declined: false positive]`, `[declined: not worth it]` or `[deferred: #n]` ([REVIEW-ROUNDS](REVIEW-ROUNDS.md), convergence).
 - **Defects that got through**: a `type: bug` or `type: security` issue found after a merge carries the line
   `Introduced by #NNN` (the PR that brought it, when known; [METHODOLOGY](METHODOLOGY.md) §6).
 - **Context**: the verdict line names the reviewer's model, the PR's model line names the author's

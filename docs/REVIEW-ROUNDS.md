@@ -40,7 +40,8 @@ checks the change against the **intent**, the second checks the **code** on its 
   head costs none.
 - **After the bound, minor bot findings do not reopen the loop.** A bot review of the head after round 3 that finds
   only minor things (nit, suggestion, no failing path) is not a 4th round: each finding goes to the next push that is
-  needed anyway (e.g. a harness update) or to a follow-up issue, and the PR lists it as `[deferred: #n]` (the follow-up issue, or the push it waits for). A real defect (a
+  needed anyway (e.g. a harness update) or to a follow-up issue, and the PR lists it as `[deferred: #n]`, `#n` being the follow-up issue (always open one: a push
+  that has not happened yet has no number). A real defect (a
   failing path, a regression, a security finding) is handled by a 4th round, which **needs the operator's go**. This is the
   one rule past the bound (FINOPS §3 and REVIEW-SERVICE §3 point here): the agent asks **once** on the PR (the
   findings, its classification, "4th round: yes/no"), writes the same on the issue, and carries on with other work
@@ -49,7 +50,7 @@ checks the change against the **intent**, the second checks the **code** on its 
 - **Settled findings are listed in the PR**, each with its recorded reason and an **outcome tag** at the start of the
   line: `[fixed]` (fixed in a commit, cite it), `[declined: false positive]` (the claim does not hold, say why) or
   `[declined: not worth it]` (real but not worth the change, say why) or `[deferred: #n]` (minor, after the bound: carried
-  to the next needed push or the follow-up issue #n), e.g. `- [fixed] unanchored regex (abc1234)`.
+  to the next needed push, tracked by the follow-up issue #n), e.g. `- [fixed] unanchored regex (abc1234)`.
   No colon right after the tag: `[fixed]: …` at the start of a line is a Markdown link definition and disappears
   from the rendered page. The tags make the value of reviews searchable
   later ([FINOPS](FINOPS.md) §5); the harness computes nothing from them. A reviewer that reopens one is answered

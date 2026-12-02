@@ -32,7 +32,7 @@ Follow `.harness/docs/REVIEW-ROUNDS.md` (otherwise `${CLAUDE_PLUGIN_ROOT}/docs/R
    on the diff only) and say in the PR which one was used.
 8. **Convergence**: a round with no finding on the current head ends the loop (one clean round, within 3 cycles).
    A round = one fix commit, whoever reviewed. Past round 3, minor bot findings go to the next needed push or a
-   follow-up issue; a real defect needs the operator's go for a 4th round: ask once on the PR, do not stall.
+   follow-up issue; a real defect needs the operator's go for a 4th round: ask once on the PR (and note it on the issue), do not stall; no merge while it is open and a real defect stands.
    List the settled findings in the PR with their reason, each line starting with `[fixed]`,
    `[declined: false positive]`, `[declined: not worth it]` or `[deferred: #n]`; a reopened one is answered by pointing to that record
    and counts as new only with new evidence. A security finding stays open until the maintainer decides.
