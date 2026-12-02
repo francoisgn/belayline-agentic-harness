@@ -16,6 +16,13 @@ moving to this version.
   (`["gdpr"]`, `{"id": …, "spec": …}`): check that list before the next sync, since a framework missing from it is
   removed. The `exclude` lines for `.claude/agents/compliance-*.md` are no longer needed (harmless if kept).
 
+- **Warning for default-branch-only files changed on another base** (#127, retires L50): `pr-hygiene.yml` now warns
+  (never fails, drafts included) when a PR's base is not the repository default branch and it adds or changes a
+  workflow triggered by `issues`, `issue_comment`, `schedule`, `workflow_dispatch` or `pull_request_target`, an issue
+  form (`.github/ISSUE_TEMPLATE/`) or `dependabot.yml`: GitHub runs them from the default branch only, so they stay
+  inert until promoted. The warning lists the files. LESSONS L50 moves to the archive as enforced.
+  **Action**: none (the check needs no input; it reads the default branch from the event).
+
 ## 0.7.0 — 2026-12-02
 
 New guards and checks for adopting projects: a filtered test run that executes no test fails (`tests-ran.py`, #126);
