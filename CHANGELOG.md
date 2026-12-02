@@ -13,6 +13,21 @@ moving to this version.
   indentation to the key's plus N, and a multi-line, unterminated or `#`-commented plain inline scalar is reported as an unextracted
   step (the test fails). Test-only; no switch needed. **Action**: none.
 
+- **Shorter skill and agent descriptions, capped** (#133): `compliance-review`, `readme-update`, `local-check`,
+  `lot-finish` and `doc-steward` descriptions cut to 258-325 characters with their trigger conditions kept (319 characters,
+  ~80 tokens per session saved in an adopted project). `check-framework.py` now fails a skill or agent `description` over 350
+  characters (`DESCRIPTION_LIMIT`). **Action**: none.
+
+- **Seeded `docs/DECISIONS.md` names the checker that runs** (#162): the template said `scripts/decisions-check.py`,
+  a path that exists in the harness repository only; in an adopting project the vendored copy is
+  `.harness/scripts/decisions-check.py` (`harness.manifest`; what `docs-security.yml` runs).
+  The template now names it. A test pins it. **Action**: none; a project that already seeded the file may fix
+  the one line by hand (the sync never overwrites a seeded file).
+
+- **Fix: `pr-issue-line.py` warned on every run** (#189 follow-up): its docstring held `\d` in a non-raw string
+  (`SyntaxWarning: invalid escape sequence`, an error in a later Python). Raw docstring; a test now compiles every
+  `scripts/*.py` with warnings as errors. **Action**: none (the sync brings the script).
+
 - **Binary delivery artefacts: a release asset plus off-git storage, never in git** (#112): store visuals, videos,
   signed builds and PDFs in git (even with LFS) weigh on every clone and spend a quota for no useful diff.
   BRANCHING-RELEASE gains §Binary artefacts (six points, the public-repository warning: release assets are public

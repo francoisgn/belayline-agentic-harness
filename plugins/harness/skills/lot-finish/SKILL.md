@@ -1,6 +1,6 @@
 ---
 name: lot-finish
-description: Finishes a lot following the Belayline harness (local checks, LESSONS self-review, adversarial review by another model, PR (draft then Ready) with issue line, `Claim:`, lot, problem/cause/change/tests and `### Ledger` if the project keeps one, closing comments). Use when the code of a lot is written.
+description: Finishes a lot following the Belayline harness: local checks, LESSONS self-review, adversarial review by another model, PR (draft then Ready) with issue line, `Claim:`, lot, problem/cause/change/tests, closing comments. Use when the code of a lot is written.
 argument-hint: "[issue number…]"
 ---
 
