@@ -126,7 +126,9 @@ Before moving the PR to "Ready for review":
 ## 5. Lots in parallel
 - One lot = one branch = **one worktree** (`git worktree add ../<project>-<lot> -b lot/<short-name> origin/<integration>`),
   removed at the end (`git worktree remove`), with its build directories.
-- Parallelise what is independent; serialise what touches the same files. A shared doc section: common heading
+- Parallelise what is independent; serialise what touches the same files. Several lots of one roadmap row can go
+  as slices of one batch branch, merged one at a time, with one intent review at the end
+  ([CONVENTIONS](CONVENTIONS.md#batches-by-intent-opt-in), opt-in). A shared doc section: common heading
   first, one subsection per lot (LESSONS L41).
 - The CI budget bounds parallelism: count the account's concurrent macOS jobs and what a PR takes of them (e.g. 5
   jobs, 2 per app PR, 1 per engine PR: at most 2 app PRs + 1 other in CI at a time) ([CI-BUDGET](CI-BUDGET.md)).

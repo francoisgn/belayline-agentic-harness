@@ -14,5 +14,6 @@
   "artifacts": { "storage_root": "", "production_check": "", "items": {} },
   "post_merge_verification": { "enabled": false, "max_checks": 3 },
   "pr_kpis": { "enabled": false },
+  "batches": { "enabled": false, "prefix": "batch/" },
   "readme": { "badges": true, "image": true, "architecture": "excalidraw", "progress": true, "quickstart": true, "contributing": true }
 }

@@ -55,7 +55,8 @@ Detail and promotions: [BRANCHING-RELEASE](BRANCHING-RELEASE.md).
   or the author merges a ready and approved PR, except for risky flows).
 - **Merge procedure** (whoever merges): run the gate, `python3 .harness/scripts/merge-gate.py <pr>` (read-only; `ok`
   / `missing` per line: draft, mergeable, CI green on the head, adversarial APPROVED naming the head, open threads,
-  `Open questions` of the report, `merge_gate` labels, body lines). Merge only on "may merge", **with the head sha it
+  `Open questions` of the report, `merge_gate` labels, body lines; with batches on, a slice needs no adversarial
+  verdict and a batch PR no open slice, §Batches). Merge only on "may merge", **with the head sha it
   prints** as the expected head (`gh pr merge <pr> --match-head-commit <sha>`); "could not check" (exit 2) is never a
   go. Then run the label reconcile, once the project has it (#62). A report (a PR comment carrying
   `<!-- harness:report -->`, otherwise the PR body) keeps its `Open questions` section empty or `none`.
@@ -166,6 +167,75 @@ writes the measure in a comment. No workflow measures the gate or lifts the hold
 
 **Who can do what** (lowest role that suffices): a contributor writes the `Lane:` line and the brief; a maintainer
 decides a drift and lifts an `on-hold`; an admin turns the check on, adds the labels and the drift form.
+
+## Batches by intent (opt-in)
+For a project whose maintainers review and merge PR by PR and cannot keep up (#102, #209). One roadmap row (or one
+epic) is delivered as small PRs into **one batch branch**; the batch then gets **one intent review** against that
+row, **one full CI** and **one merge** into the integration branch. It replaces batches built by arrival (N
+unrelated PRs merged together, observed on a large agent-built project): a batch built by intent can be reviewed
+against one goal. **Off by default**: a project that does not turn it on
+([ADOPTION](ADOPTION.md#optional-batches-by-intent)) sees no new check, line or branch.
+
+**Names.** The batch branch is `batch/<key>` (prefix: `batch-prefix` of `pr-hygiene.yml`, `batches.prefix` of the
+merge gate), cut from the up-to-date integration branch. With lanes on, `<key>` is the roadmap id
+(`batch/R-12`); without, any stable key (`batch/i102` for epic #102). A **slice** is a PR into `batch/<key>`; the
+**batch PR** is the PR from `batch/<key>` into the integration branch.
+
+| | Slice (PR into `batch/<key>`) | Batch PR (`batch/<key>` → integration branch) |
+|---|---|---|
+| Size | one issue, small enough for a diff review in one sitting | the row's whole change |
+| Body | the usual lines (`Closes #n`, `Claim:`, `Docs:`, models: the reviewer is the code reviewer); with lanes, no `Lane:` line needed (it inherits `roadmap <key>`), another lane or id fails | `Lane: roadmap <key>` (with lanes), one `Closes #n` per slice issue (a merge into a non-default branch closes nothing), the list of slices, the radius |
+| Intent review | none of its own: the merge gate accepts a slice **with no verdict**; a verdict posted anyway still counts (CHANGES REQUESTED or stale blocks) | once, by the adversarial reviewer, given the roadmap row or epic and the whole diff `<integration>...batch/<key>` ([ORCHESTRATION](ORCHESTRATION.md) §3) |
+| Code review | yes, on each slice (diff only, [REVIEW-ROUNDS](REVIEW-ROUNDS.md) §The two reviews) | done per slice; a review service that runs on the batch PR anyway sends its findings to a fix slice |
+| CI | the cheap checks; a workflow filtered on `pull_request: branches: [<integration>]` already skips slices | the full CI, on the batch PR's head |
+| Merge | by a maintainer, merge gate as usual | once, merge gate: also **no open slice** into the branch (deleting the branch would retarget an open slice to the base, unreviewed) |
+
+**Procedure.**
+1. A maintainer cuts `batch/<key>` from the integration branch and opens the batch PR **as a draft** at once, so the
+   batch is visible and has a place for its list and its report. One batch per roadmap row; one batch open per row.
+2. Slices are opened into `batch/<key>` (a fork can target any branch of the upstream repository: a contributor needs
+   no right). Each is merged on its own merit, gate included.
+3. When the row's definition of done is met, the batch PR goes ready: intent review, full CI, merge gate, one merge.
+   The merge method is the project's: squash keeps one commit per intent on the base (one revert undoes the row); a
+   merge commit keeps each slice revertable on its own. Then the branch is deleted.
+
+**Order inside a batch.** What others build on first (interfaces, data formats, migrations), then what uses it, then
+docs and clean-up. Otherwise the first ready slice is merged first. Slices are merged **one at a time** by one
+person (the batch's maintainer, or the orchestrator when delegated), never two in parallel. A slice that needs
+another says `Depends on #n` and stays a draft until #n is merged. The batch branch takes the integration branch by
+a **merge** (never a rebase, never a force-push: the branch is shared), through a PR like any slice, when it
+conflicts or right before the batch PR goes ready.
+
+**Two green slices that break each other.** Each slice is tested against the batch branch as it was; after a merge,
+the next one can turn the branch red. The project runs its tests on pushes to `batch/**` (cheap or full, its choice;
+the batch PR is a draft until the end, and nothing costly runs on a draft, [CI-BUDGET](CI-BUDGET.md) §2), otherwise
+the break shows at the latest on the batch PR's full CI. The first red run after a green one names the commit that
+broke it (`git log --first-parent batch/<key>` gives the merge order). Then:
+1. **freeze**: no slice is merged into that batch until it is green again (the batch PR's check list shows it);
+2. **who fixes**: the author of the slice merged last, in a new slice (`fix/...` into `batch/<key>`) that names both
+   PRs; the other author reviews it;
+3. **when it takes longer** than the project's bound (default: one working session): a maintainer reverts the last
+   slice by a slice PR (`git revert -m 1 <merge>` or the squash commit), reopens its issue, and its author redoes it
+   on the green branch. Never on the integration branch: a break inside a batch never reaches it.
+
+**Size and age: guidance, not caps.** The scale a row needs varies (a decoder, a migration, a rename across the tree
+are large by nature): the harness sets no maximum number of slices or days. A batch ends when its row is done, not at
+N PRs. Signs that it should be cut or closed early, read by the maintainer: it is older than about two weeks without
+a green full CI on its head; merging the base in conflicts again and again; slices of another row keep arriving; the
+intent review no longer fits one sitting. Cut the row into two rows (two batches) rather than letting one grow.
+How a lot states its radius, project thresholds and the heavier path above them: part G (#210).
+
+**What the checks do** (both off until turned on):
+- `pr-hygiene.yml` with `batch-prefix: "batch/"`: one notice naming the batch on a slice or a batch PR; with `lanes`,
+  a slice without a `Lane:` line inherits `roadmap <key>`, and a slice or batch PR naming another lane or another
+  roadmap id fails (a batch carries one intent).
+- `merge-gate.py` with `.harness/config.json` › `batches.enabled`: a slice with no adversarial verdict passes that
+  line (`ok`, "the intent review is given once, on the batch PR"); the batch PR needs its own APPROVED verdict on its
+  head and the line "no open slice into `batch/<key>`".
+
+**Who can do what** (lowest role that suffices): a contributor opens slices and writes their lines; a maintainer cuts
+the batch branch, merges slices, freezes, reverts and owns the batch PR (or delegates it to the orchestrator); an
+admin turns the checks on and may add a ruleset on `batch/**` (PR required, no force-push, no deletion before merge).
 
 ## GitHub comments
 - **Claim**: a comment whose **first line** is `/claim <id>`, with a `Context:` line (branch, worktree, session:

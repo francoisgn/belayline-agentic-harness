@@ -18,6 +18,10 @@ name: PR hygiene (reusable)
 #     `lane: …` label; both must agree): roadmap, improvement, nice-to-have or drift; `Lane: roadmap <id>` names an id
 #     found in `roadmap-file` on the BASE (a PR cannot add its own row); `Lane: drift` carries the `drift-heading`
 #     section with its five fields filled in. Off, none of this runs;
+#   - batches (`batch-prefix`, empty by default, CONVENTIONS.md §Batches, #209): a PR into `<prefix><key>` is a slice,
+#     a PR from it is the batch PR; each gets one notice (the intent review happens once, on the batch PR). With
+#     `lanes`, a slice without a `Lane:` line inherits `roadmap <key>`, and a slice or batch PR naming another lane or
+#     roadmap id fails: a batch carries one intent. Empty, none of this runs;
 #   - non-empty "Changelog" section if `require-changelog` (old convention, replaced by the ledger); with
 #     `changelog-fragments` set, a new fragment file in that folder satisfies it instead (#202).
 # A promotion PR (head in `promotion-heads`) and exempt authors (Dependabot) only go through the flow check.
@@ -78,6 +82,10 @@ on:
         description: 'With `lanes`: heading of the drift brief a `Lane: drift` PR carries'
         type: string
         default: "### Drift brief"
+      batch-prefix:
+        description: 'Batches by intent (CONVENTIONS.md §Batches): prefix of the batch branches (e.g. `batch/`); a PR into `<prefix><key>` is a slice, a PR from it the batch PR. Empty = no batch rules'
+        type: string
+        default: ""
       integration-branch:
         description: The project's integration branch (`.harness/config.json`); if it is not the default branch, a warning is emitted (never a failure). Empty = no check
         type: string
@@ -113,6 +121,7 @@ jobs:
           LANES: ${{ inputs.lanes }}
           ROADMAP_FILE: ${{ inputs.roadmap-file }}
           DRIFT_HEADING: ${{ inputs.drift-heading }}
+          BATCH_PREFIX: ${{ inputs.batch-prefix }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         with:
           script: |
@@ -184,6 +193,15 @@ jobs:
               || words(process.env.PROMOTION_HEADS).includes(head);
             if (!pr.draft && !exempt) {
               const body = (pr.body || '').replace(/<!--[\s\S]*?-->/g, '');
+              // Batches by intent (CONVENTIONS.md §Batches, #209): opt-in. A slice targets `<prefix><key>`, the batch PR
+              // comes from it; with lanes, the key is the roadmap id of the one intent the batch carries.
+              const batchPrefix = (process.env.BATCH_PREFIX || '').trim();
+              const keyOf = (ref) => (batchPrefix && ref.startsWith(batchPrefix) && ref.length > batchPrefix.length ? ref.slice(batchPrefix.length) : null);
+              const sliceOf = keyOf(base);
+              const batchOf = sliceOf ? null : keyOf(head);
+              const batchKey = sliceOf || batchOf;
+              if (sliceOf) core.notice(`Slice of batch ${sliceOf} (base ${base}): its intent review is given once, on the batch PR from ${base} (CONVENTIONS.md §Batches).`);
+              else if (batchOf) core.notice(`Batch PR of batch ${batchOf}: one intent review against its roadmap row or epic, one full CI, one merge; merge or retarget every open slice into ${head} first (CONVENTIONS.md §Batches).`);
               // The issue line's grammar is scripts/pr-issue-line.py's (PATTERN, DIRECT_PR_PATTERN), copied verbatim
               const direct = /^Direct-PR:[ \t]*\S/im.test(body);
               const linked = /\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?)\b:?[ \t]+#(\d+)\b/i.test(body);
@@ -274,11 +292,15 @@ jobs:
                 else if (written && labelled.length && labelled[0] !== written) errors.push(`the \`Lane:\` line (${written}) and the label \`lane: ${labelled[0]}\` disagree: keep one lane`);
                 else if (written) lane = written;
                 else if (labelled.length && LANES.includes(labelled[0])) lane = labelled[0];
+                else if (sliceOf) lane = 'roadmap';   // a slice inherits its batch's lane
                 else errors.push(`no lane: ${format}`);
+                const what = sliceOf ? 'slice' : 'batch PR';
+                if (lane && batchKey && lane !== 'roadmap') errors.push(`${what} of batch ${batchKey} in lane ${lane}: a batch carries one intent; write \`Lane: roadmap ${batchKey}\`${sliceOf ? ' or no `Lane:` line' : ''} (CONVENTIONS.md §Batches)`);
                 if (lane === 'roadmap') {
-                  const id = ((rest.match(/^`?([\w][\w.-]*)/) || [])[1] || '').replace(/\.+$/, '') || null;
+                  const id = ((rest.match(/^`?([\w][\w.-]*)/) || [])[1] || '').replace(/\.+$/, '') || sliceOf || null;
                   const file = (process.env.ROADMAP_FILE || '').trim().replace(/^\.?\//, '');
-                  if (!id) errors.push('`Lane: roadmap` without a roadmap id: write `Lane: roadmap <id>`, an id of the roadmap document');
+                  if (id && batchKey && id !== batchKey) errors.push(`${what} of batch ${batchKey} names roadmap ${id}: a batch carries one intent; write \`Lane: roadmap ${batchKey}\`${sliceOf ? ' or no `Lane:` line' : ''}, or target the batch of ${id} (CONVENTIONS.md §Batches)`);
+                  else if (!id) errors.push('`Lane: roadmap` without a roadmap id: write `Lane: roadmap <id>`, an id of the roadmap document');
                   else if (!file) errors.push('`Lane: roadmap`: no `roadmap-file` set to check the id against');
                   else {
                     // Read on the base: the roadmap is a human decision, a PR does not add the row it claims.

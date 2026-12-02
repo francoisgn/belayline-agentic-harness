@@ -77,9 +77,9 @@ class CheckCase(unittest.TestCase):
         cls.tmp.cleanup()
 
     def run_check(self, body, labels=(), base="develop", default="develop", files=(), draft=False, list_error=False,
-                  **extra_env):
+                  head="feat/x", **extra_env):
         pr = {"number": 7, "draft": draft, "body": body, "user": {"login": "someone"},
-              "base": {"ref": base, "sha": "base0"}, "head": {"ref": "feat/x", "sha": "abc"},
+              "base": {"ref": base, "sha": "base0"}, "head": {"ref": head, "sha": "abc"},
               "labels": [{"name": n} for n in labels]}
         env = dict(os.environ, TEST_PR=json.dumps(pr), TEST_FILES=json.dumps(list(files)), TEST_LIST_ERROR="1" if list_error else "", FLOW="", FLOW_BASES="", REQUIRE_ISSUE="true",
                    LEDGER_LABEL="ledger", LEDGER_HEADING="### Ledger", REQUIRE_CHANGELOG="false",
@@ -351,6 +351,61 @@ class LaneTests(CheckCase):
         self.assertIsNone(self.lanes(self.BODY, PROMOTION_HEADS="feat/x")["failed"])
 
 
+class BatchTests(CheckCase):
+    """Batches by intent (#209, CONVENTIONS.md §Batches): opt-in through `batch-prefix`; off, nothing changes."""
+    BODY = "Closes #1\n\nDocs: none (x)\n"
+
+    def batch(self, body, base="develop", head="feat/x", lanes=True, **env):
+        env = {"BATCH_PREFIX": "batch/", "ROADMAP_FILE": "docs/ROADMAP.md", "DRIFT_HEADING": "### Drift brief",
+               "LANES": "true" if lanes else "false", **env}
+        return self.run_check(body, base=base, head=head, files=(ROADMAP,), **env)
+
+    def test_off_by_default_nothing_changes(self):
+        for prefix in ({}, {"BATCH_PREFIX": ""}):
+            # a slice without a lane still fails the lane check, and nothing mentions a batch
+            core = self.run_check(self.BODY, base="batch/R-4", files=(ROADMAP,), LANES="true",
+                                  ROADMAP_FILE="docs/ROADMAP.md", **prefix)
+            self.assertIn("no lane", core["failed"] or "", prefix)
+            core = self.run_check(self.BODY, base="batch/R-4", head="batch/x", **prefix)
+            self.assertIsNone(core["failed"], prefix)
+            self.assertEqual(core["warnings"] + core["notices"], [], prefix)
+
+    def test_a_slice_is_named_and_its_intent_review_deferred(self):
+        core = self.batch(self.BODY, base="batch/R-4", lanes=False)
+        self.assertIsNone(core["failed"])
+        self.assertEqual(len(core["notices"]), 1, core)
+        self.assertIn("batch R-4", core["notices"][0])
+        self.assertIn("intent review", core["notices"][0])
+
+    def test_a_slice_inherits_the_batch_lane(self):
+        self.assertIsNone(self.batch(self.BODY, base="batch/R-4")["failed"])
+        self.assertIsNone(self.batch(self.BODY + "Lane: roadmap R-4\n", base="batch/R-4")["failed"])
+        self.assertIsNone(self.batch(self.BODY, base="batch/G9.b")["failed"])
+
+    def test_a_slice_of_another_intent_fails(self):
+        for line in ("Lane: roadmap G9.b", "Lane: improvement", "Lane: drift"):
+            core = self.batch(self.BODY + line + "\n", base="batch/R-4")
+            self.assertIn("batch R-4", core["failed"] or "", line)
+
+    def test_the_batch_pr_names_its_roadmap_id(self):
+        self.assertIsNone(self.batch(self.BODY + "Lane: roadmap R-4\n", head="batch/R-4")["failed"])
+        self.assertIn("no lane", self.batch(self.BODY, head="batch/R-4")["failed"] or "")
+        core = self.batch(self.BODY + "Lane: roadmap G9.b\n", head="batch/R-4")
+        self.assertIn("batch R-4", core["failed"] or "")
+        core = self.batch(self.BODY + "Lane: roadmap R-99\n", head="batch/R-99")
+        self.assertIn("not found in docs/ROADMAP.md", core["failed"] or "")
+
+    def test_without_lanes_the_batch_pr_is_only_named(self):
+        core = self.batch(self.BODY, head="batch/i102", lanes=False)
+        self.assertIsNone(core["failed"])
+        self.assertEqual(len(core["notices"]), 1, core)
+        self.assertIn("batch i102", core["notices"][0])
+
+    def test_the_bare_prefix_is_not_a_batch(self):
+        core = self.batch(self.BODY, base="batch/", lanes=False)
+        self.assertEqual(core["notices"], [])
+
+
 class LaneFilesTests(unittest.TestCase):
     """The lane building blocks are vendored inert: nothing is created or required until a project opts in (#206)."""
 
@@ -375,6 +430,10 @@ class LaneFilesTests(unittest.TestCase):
             self.assertIsNotNone(block, wf_name)
             self.assertIn("type: boolean", block.group(1), wf_name)
             self.assertIn("default: false", block.group(1), wf_name)
+        block = re.search(r"(?m)^      batch-prefix:\n((?:        .*\n)+)", (ROOT / ".github/workflows/pr-hygiene.yml")
+                          .read_text(encoding="utf-8"))
+        self.assertIsNotNone(block, "batch-prefix")
+        self.assertIn('default: ""', block.group(1))
         sync = (ROOT / ".github/workflows/labels-sync.yml").read_text(encoding="utf-8")
         self.assertIn("LANES_LABELS_FILE: ${{ inputs.lanes && inputs.lanes-labels-file || '' }}", sync)
 
