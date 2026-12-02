@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The one parser of a PR's issue line (Belayline harness, CONVENTIONS.md §Pull requests).
+r"""The one parser of a PR's issue line (Belayline harness, CONVENTIONS.md §Pull requests).
 
 Grammar, stated once here and in CONVENTIONS.md:
   - a closing keyword of GitHub (close, closes, closed, fix, fixes, fixed, resolve, resolves, resolved) or `ref`/`refs`,
