@@ -30,6 +30,19 @@ moving to this version.
   inert until promoted. The warning lists the files. LESSONS L50 moves to the archive as enforced.
   **Action**: none (the check needs no input; it reads the default branch from the event).
 
+- **Toolchain pin parity: the cloud setup script installs the CI's versions** (#128, retires L59):
+  `toolchain-parity.py` (vendored as `.harness/scripts/toolchain-parity.py`, standard library only) reads each
+  `<TOOL>_VERSION=` pin of `scripts/cloud-setup.sh` (`export`, quotes, `${VAR:-x}` default) and the workflows'
+  `<tool>-version:` / `<TOOL>_VERSION:` keys (`swift-version` and `SWIFT_VERSION` are one tool); versions are compared
+  as written (`1.22` is not `1.22.0`, only a leading `v` is ignored); a different version,
+  or two CI pins that disagree, fails; a computed value, an expression, a matrix list or a tool the CI does not show
+  says "could not check", never OK. No setup script: nothing checked. `.harness/config.json` › `toolchain_parity`
+  takes another `setup_script` path (`""` switches it off), `tools` regexes (one group) for other pin forms, and
+  `ignore` entries with a reason. Runs in the docs job of `docs-security.yml` (input `toolchain-parity`, on by
+  default). L59 moves to the archive as enforced. **Action**: update the harness; a project with a cloud setup
+  script runs `python3 .harness/scripts/toolchain-parity.py` once and aligns the versions, declares the pins it
+  cannot read, or sets `toolchain-parity: false` on its `docs` job.
+
 ## 0.7.0 — 2026-12-02
 
 New guards and checks for adopting projects: a filtered test run that executes no test fails (`tests-ran.py`, #126);
