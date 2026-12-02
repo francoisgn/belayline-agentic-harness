@@ -15,6 +15,11 @@ moving to this version.
   integration in the harness. **Action**: none (the issue forms are seeds: copy the new field by hand if you want
   it; to turn the opt-in on, add the key, METHODOLOGY §2 bis).
 
+- **Fix: `local-check.sh --quick` missed renamed files** (#161): `git diff --name-only` lists only the destination of a
+  rename (`diff.renames` is on by default), so renaming a file did not select the checks of its old path and quick
+  mode could report OK on an unchecked change. Now `--no-renames`: both paths are listed. **Action**: in your
+  `scripts/local-check.sh`, add `--no-renames` to the `git diff --name-only` of the quick-mode block.
+
 - **Fix: guard-git bypasses on a line that changes branch** (#4): on a protected branch, `git checkout -b fix/y &&
   git checkout - && git push` (also `switch -`, `@{-N}`) and `git switch -c fix/y; git push` (also `||`, `&`, when
   the switch may have failed) passed; `git push origin 'refs/*:refs/*'` passed; `git switch -c fix/y && bash -c

@@ -45,8 +45,9 @@ if [ "$MODE" = quick ]; then
     done
   fi
   if [ -n "$BASE" ] && MERGE_BASE="$(git merge-base "$BASE" HEAD 2>/dev/null)"; then
-    # Committed, staged and unstaged changes since the merge base, plus untracked files
-    CHANGED="$({ git diff --name-only "$MERGE_BASE"; git ls-files --others --exclude-standard; } | sort -u)"
+    # Committed, staged and unstaged changes since the merge base, plus untracked files; --no-renames lists a rename as
+    # a deletion plus an addition, so the checks of the old path run too
+    CHANGED="$({ git diff --no-renames --name-only "$MERGE_BASE"; git ls-files --others --exclude-standard; } | sort -u)"
     NOTE="quick: changes since $BASE"
   else
     NOTE="quick: no base branch found (set LOCAL_CHECK_BASE), every step runs"

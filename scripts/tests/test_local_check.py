@@ -137,6 +137,15 @@ class Outcomes(unittest.TestCase):
         self.assertRegex(proc.stdout, r"(?m)^ +ok +scripts$")
         self.assertRegex(proc.stdout, r"(?m)^ +skipped +docs \(quick: .*\)$")
 
+    def test_quick_mode_selects_the_old_path_of_a_renamed_file(self):
+        subprocess.run(["git", "-C", str(self.repo), "config", "diff.renames", "true"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "mv", "README.md", "README.txt"], check=True)
+        steps = step("readme", "false", paths="README.md") + "\n" + step("txt", "true", paths="README.txt")
+        proc = self.run_check(with_steps(steps), "--quick", env={"LOCAL_CHECK_BASE": "HEAD"})
+        self.assert_result(proc, EXIT_FAILED, "FAILED")
+        self.assertRegex(proc.stdout, r"(?m)^ +FAILED +readme \(exit 1\)$")
+        self.assertRegex(proc.stdout, r"(?m)^ +ok +txt$")
+
     def test_full_mode_runs_every_step(self):
         steps = step("docs", "false", paths="docs/*")
         self.assert_result(self.run_check(with_steps(steps), "--full"), EXIT_FAILED, "FAILED")
