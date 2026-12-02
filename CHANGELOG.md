@@ -5,6 +5,16 @@ moving to this version.
 
 ## Unreleased
 
+- **Success in production** (#167): `/intent`, METHODOLOGY §2 bis and the issue forms (feature: required; bug,
+  task: optional) gain a `Success in production` field: the signal that shows the change works for users and the
+  expected noise; "Not applicable (<reason>)" is valid. Merge = issue closed stays the default. Opt-in, off by
+  default (teams with SLOs and metrics an agent can read): `.harness/config.json` ›
+  `post_merge_verification.enabled: true` (`max_checks`, default 3) with an `Observability:` line in `AGENTS.md`;
+  the PR then says `Refs #n`, the agent schedules its own checks after the merge, posts the evidence on the issue
+  and closes it once verified, or leaves it to a human (`status: needs-decision`). No deploy or monitoring
+  integration in the harness. **Action**: none (the issue forms are seeds: copy the new field by hand if you want
+  it; to turn the opt-in on, add the key, METHODOLOGY §2 bis).
+
 - **Fix: guard-git bypasses on a line that changes branch** (#4): on a protected branch, `git checkout -b fix/y &&
   git checkout - && git push` (also `switch -`, `@{-N}`) and `git switch -c fix/y; git push` (also `||`, `&`, when
   the switch may have failed) passed; `git push origin 'refs/*:refs/*'` passed; `git switch -c fix/y && bash -c
