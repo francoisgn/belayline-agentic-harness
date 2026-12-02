@@ -123,6 +123,11 @@ These are the harness's choices, each with its file, and what else is reasonable
 | Deliver as soon as ready; a quota is a scheduling constraint, not something to save | [FINOPS](../FINOPS.md) §3 | Reserve some quota for urgent fixes when the team has on-call duty |
 | Pre-approve the tools a child needs, in a versioned settings file | [ORCHESTRATION](../ORCHESTRATION.md) §4 | A sandboxed environment where broad permissions are safe, so fewer rules are needed |
 
+**Code Mode** (experimental, off by default) is a possible lever on the context of a long local session: Claude writes
+JavaScript that makes many tool calls and returns only what it needs. It works in an interactive terminal session,
+not in cloud sessions, so it does not apply to spawned agents run in the cloud. We have no measurement of our own
+yet; the protocol and the vendor facts, read on 2026-12-02, are in [FINOPS](../FINOPS.md) §3 (Code Mode).
+
 Before adding a tool to the factory, ask how it behaves at a hundred spawns a day: does it prompt, does it need a
 seat or a hand-made token, and does its limit belong to one person or to the fleet. Parts 4 and 5 treat the triggers
 and the credentials: `docs/factory/run-when-needed.md` and `docs/factory/identity.md`.

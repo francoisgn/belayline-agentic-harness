@@ -134,8 +134,8 @@ claude plugin marketplace add francoisgn/belayline-agentic-harness
 claude plugin install belayline@belayline        # user scope
 ```
 Its skills are then called `/belayline:lot-start`, etc. Automatic update: `/plugin` → Marketplaces →
-Belayline → Enable auto-update. To declare it in a repository (local sessions only; a cloud session
-ignores it), add to `.claude/settings.json`, with `ref` set to a harness tag:
+Belayline → Enable auto-update. To declare it in a repository that has **not** adopted the harness (local sessions
+only; a cloud session ignores it), add to `.claude/settings.json`, with `ref` set to a harness tag:
 ```json
 {
   "extraKnownMarketplaces": {
@@ -148,8 +148,21 @@ The plugin is named `belayline` on `master` and in every tag after v0.3.0
 ([ADR 0004](adr/0004-plugin-named-belayline.md)). With `ref` v0.3.0 or earlier it is `belay@belayline`, with skills
 `/belay:<skill>`. A marketplace added without `ref` follows `master`; refresh it with
 `claude plugin marketplace update belayline`.
-In an adopted repository, prefer **not** to enable it (the skills would exist twice, `/lot-start` and
-`/belayline:lot-start`).
+In an adopted repository, **do not enable it**: with the vendored `.claude/skills/` and `.claude/agents/` present, a
+plugin installed at user scope lists every skill and every agent twice (`/lot-start` and `/belayline:lot-start`,
+`doc-steward` and `belayline:doc-steward`), about 1,900 tokens of descriptions in every session for nothing.
+Checked on 2026-12-02 with Claude Code 2.1.334, plugin installed at user scope, skills and agents vendored in a test
+project: the `skills` and `agents` lists of the session `init` event (`claude -p … --output-format stream-json
+--verbose`) held both names, and held only the bare ones once the plugin was disabled as below. This agrees with the
+official docs: a plugin skill is namespaced `/plugin-name:skill-name`, so "both load" when a project skill has the same
+name ([Skills › Resolve skills that share a name](https://code.claude.com/docs/en/skills)). To keep the user-scope
+plugin out of one project, set it to `false` there; the local setting overrides the project one, which overrides the
+user one ([Plugin loading › Find where a plugin is enabled](https://code.claude.com/docs/en/plugins/loading)):
+```json
+{ "enabledPlugins": { "belayline@belayline": false } }
+```
+in `.claude/settings.local.json` (yours alone; `harness-sync.sh` normally gitignores it) or in the committed
+`.claude/settings.json` (everyone's), then `/reload-plugins` or a new session. (A managed policy or the `--settings` flag still wins over both files.)
 
 ## Updates
 - Skill `/harness-update` (step-by-step guide), or by hand:

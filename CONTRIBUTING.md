@@ -51,6 +51,10 @@ needs more is listed in `SIZE_EXCEPTIONS` with its reason, the global limit is n
 skill or agent links a `.harness/docs/` or `${CLAUDE_PLUGIN_ROOT}/docs/` file that does not exist, or when the counts
 in the README or the skill list of `templates/CLAUDE.md.block` differ from `plugins/harness/`.
 
+A skill or agent `description` is capped at 350 characters, on one line (longest today 325, plus about 8 %), because
+every description loads in every session of an adopted project: state the trigger, drop the rest. No exception list
+applies to it.
+
 ## What does not go in
 
 - A rule with no observed failure behind it, or one that cannot be switched off.
