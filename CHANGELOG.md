@@ -11,7 +11,7 @@ moving to this version.
   `xcodebuild` call that has `-allowProvisioningUpdates` or `-allowProvisioningDeviceRegistration`, or builds, tests,
   archives or analyzes without `CODE_SIGNING_ALLOWED=NO` (argument, `CODE_SIGNING_ALLOWED: NO` env key, `export`, or
   an `-xcconfig` file). `-version`, `-list`, `-exportArchive`, `test-without-building` and mere mentions are not
-  findings; flags that come from a variable or an expression are not read. Runs in the docs job of
+  findings; flags that come from a variable or an expression, and a substitution inside double quotes, are not read. Runs in the docs job of
   `docs-security.yml` (input `xcodebuild-signing`, default on, passes at once in a project without xcodebuild).
   `.harness/config.json` › `xcodebuild_signing`: `enabled: false` switches it off; `allow` lists a signed release
   build by path glob with a required reason (shown as accepted in the output). L75 moves to the archive as enforced;

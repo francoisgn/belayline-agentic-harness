@@ -8,8 +8,9 @@ listed with its file and the line where the command starts. Failing:
 - an `xcodebuild` build, test, archive, analyze, install or build-for-testing call (no action given = build) without
   `CODE_SIGNING_ALLOWED=NO`. The setting counts when it is an argument or a `VAR=x` prefix of the command, a
   `CODE_SIGNING_ALLOWED: NO` key of the `env:` block of the file, of the job or of the step that holds the call, an
-  `export CODE_SIGNING_ALLOWED=NO` on an earlier line of the same file (a plain unexported variable does not reach
-  xcodebuild), or an `-xcconfig` file of the repository; `=YES` or any other value does not.
+  `export CODE_SIGNING_ALLOWED=NO` on an earlier line (in a script or a top-level Makefile line: to the end of the
+  file; in a YAML `run:` block or a Makefile recipe line: that block or line, each being a shell of its own; a plain
+  unexported variable does not reach xcodebuild), or an `-xcconfig` file of the repository; `=YES` or any other value does not.
 Not findings: `-version`, `-showsdks`, `-list`, `-showBuildSettings`, `-resolvePackageDependencies`,
 `test-without-building`, `-exportArchive`, and every mention that is not a call (comment, `which xcodebuild`, `echo`).
 Scanned: `.sh` `.bash` `.zsh` `.command` files, extensionless files with a sh/bash/zsh shebang, `Makefile`/`*.mk`/
@@ -17,7 +18,7 @@ Scanned: `.sh` `.bash` `.zsh` `.command` files, extensionless files with a sh/ba
 `DerivedData`, `build`, Markdown. Line continuations (`\\`), `run: >` blocks, `;` `&&` `||` `|` separators, `sudo`,
 `xcrun`, `env`, `timeout` and `VAR=x` prefixes, `$( )`, `( )` and backticks, `if !`, quoted `run:` scalars and
 `bash -c '…'` are read. Not read, so not seen: flags that come from a
-variable or a `${{ }}` expression, `eval`, a Fastfile; an unusual call that no rule reads can slip through: this
+variable or a `${{ }}` expression, a substitution inside double quotes (`X="$(xcodebuild …)"`), `eval`, a Fastfile; an unusual call that no rule reads can slip through: this
 check narrows the failure, it does not replace the review.
 Settings, `.harness/config.json` › `xcodebuild_signing` (every key optional):
   `enabled`: false switches the check off; `allow`: [{"path": "<glob from the root>", "reason": "<why, required>"}]
@@ -55,6 +56,7 @@ RUN_KEY = re.compile(r"^\s*(?:-\s+)?run:\s*(.*)$")
 SHEBANG = re.compile(rb"^#!.*\b(?:ba|z|da|k)?sh\b")
 EXPORT_SETTING = re.compile(r"""^\s*export\s+CODE_SIGNING_ALLOWED\s*[=:]?\s*=?\s*["']?NO["']?\s*(?:\s#.*)?$""", re.IGNORECASE)
 KEY_SETTING = re.compile(r"""^\s*CODE_SIGNING_ALLOWED\s*:\s*["']?NO["']?\s*(?:\s#.*)?$""", re.IGNORECASE)
+RECIPE_EXPORT = re.compile(r"""^\t.*\bexport\s+CODE_SIGNING_ALLOWED\s*=\s*["']?NO["']?(?:\s*(?:&&|;).*)?$""", re.IGNORECASE)
 ENV_KEY = re.compile(r"^(\s*)(?:-\s+)?env:\s*(?:#.*)?$")
 XCCONFIG_SETTING = re.compile(r"^\s*CODE_SIGNING_ALLOWED\s*=\s*NO\s*(?://.*)?$", re.IGNORECASE)
 FOLDED = re.compile(r"^(\s*)(?:-\s+)?[A-Za-z_-]+:\s*>[+-]?\s*$")
@@ -171,7 +173,7 @@ def calls(line, depth=0):
     """The argument lists (`VAR=x` prefixes, then what follows `xcodebuild`) of the calls in one logical line."""
     found = []
     for segment in split_commands(strip_comment(line)):
-        words = tokens(re.sub(r"\$\(|[(`]", " ", segment))
+        words = tokens(re.sub(r"\$\(|[()`]", " ", segment))
         for i, word in enumerate(words):
             if word.rsplit("/", 1)[-1] == "xcodebuild" and all(
                     w in PREFIXES or ASSIGN.match(w) or DURATION.match(w) for w in words[:i]):
@@ -209,7 +211,20 @@ def problem(args, file_setting, root):  # file_setting: the setting is on in the
 def setting_scopes(lines, yaml):
     """[(first line, last line)] (1-based) where CODE_SIGNING_ALLOWED=NO is set outside the command: from an `export`
     line to the end of the file, and, in YAML, the scope (file, job or step) of an `env:` block that sets it."""
-    scopes = [(n, len(lines)) for n, line in enumerate(lines, 1) if EXPORT_SETTING.match(line)]
+    scopes = []
+    for n, line in enumerate(lines, 1):
+        if not (EXPORT_SETTING.match(line) or (RECIPE_EXPORT.match(line) and not yaml)):
+            continue
+        if line.startswith("\t"):
+            scopes.append((n, n))  # a Makefile recipe line is a shell of its own
+        elif yaml:  # the `run:` block that holds it: until a line indented less
+            ind = len(line) - len(line.lstrip())
+            end = n
+            while end < len(lines) and (not lines[end].strip() or len(lines[end]) - len(lines[end].lstrip()) >= ind):
+                end += 1
+            scopes.append((n, end))
+        else:
+            scopes.append((n, len(lines)))
     if not yaml:
         return scopes
 
@@ -230,7 +245,8 @@ def setting_scopes(lines, yaml):
             found = found or bool(KEY_SETTING.match(lines[end - 1]))
         if not found:
             continue
-        parent = next((k for k in range(n - 1, 0, -1) if code(k) and indent(lines[k - 1]) < i), None)
+        parent = n if line.lstrip().startswith("-") else next(
+            (k for k in range(n - 1, 0, -1) if code(k) and indent(lines[k - 1]) < i), None)
         if parent is None:
             scopes.append((1, len(lines)))
             continue

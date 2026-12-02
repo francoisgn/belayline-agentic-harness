@@ -350,5 +350,46 @@ class ReviewRound1Tests(unittest.TestCase):
         self.assertEqual(code, 1, out)
 
 
+class ReviewRound2Tests(unittest.TestCase):
+    """Findings of the confirmation review of #197 (head 46fb642)."""
+
+    def test_closing_parenthesis_is_not_part_of_an_argument(self):
+        for line in ("V=$(xcodebuild -version)", "S=$(xcodebuild -project A.xcodeproj -showBuildSettings)",
+                     "(xcodebuild -scheme A test-without-building)",
+                     "O=$(xcodebuild -scheme A build CODE_SIGNING_ALLOWED=NO)"):
+            code, out = Repo({"scripts/b.sh": line + "\n"}).run()
+            self.assertEqual(code, 0, f"{line}: {out}")
+        line = "export CODE_SIGNING_ALLOWED=NO\nO=$(xcodebuild -scheme A archive -allowProvisioningUpdates)\n"
+        code, out = Repo({"scripts/b.sh": line}).run()
+        self.assertEqual(code, 1, out)
+
+    def test_step_whose_first_key_is_env_covers_only_that_step(self):
+        text = ('jobs:\n  a:\n    steps:\n      - env:\n          CODE_SIGNING_ALLOWED: NO\n        run: xcodebuild build -scheme A\n'
+                '      - run: xcodebuild archive -scheme A\n')
+        code, out = Repo({".github/workflows/ci.yml": text}).run()
+        self.assertEqual(code, 1, out)
+        self.assertIn("ci.yml:7", out)
+        self.assertNotIn("ci.yml:6", out)
+
+    def test_export_in_a_step_does_not_cover_the_next_step_or_job(self):
+        text = ("jobs:\n  a:\n    steps:\n      - run: |\n          export CODE_SIGNING_ALLOWED=NO\n"
+                "          xcodebuild build -scheme A\n      - run: xcodebuild archive -scheme A\n"
+                "  b:\n    steps:\n      - run: xcodebuild test -scheme A\n")
+        code, out = Repo({".github/workflows/ci.yml": text}).run()
+        self.assertEqual(code, 1, out)
+        self.assertIn("ci.yml:7", out)
+        self.assertIn("ci.yml:10", out)
+        self.assertNotIn("ci.yml:6", out)
+
+    def test_makefile_export_in_a_recipe_covers_only_its_line(self):
+        recipe = "a:\n\texport CODE_SIGNING_ALLOWED=NO\n\txcodebuild build -scheme A\n"
+        code, out = Repo({"Makefile": recipe}).run()
+        self.assertEqual(code, 1, out)
+        code, out = Repo({"Makefile": "export CODE_SIGNING_ALLOWED = NO\na:\n\txcodebuild build -scheme A\n"}).run()
+        self.assertEqual(code, 0, out)
+        code, out = Repo({"Makefile": "a:\n\texport CODE_SIGNING_ALLOWED=NO && xcodebuild build -scheme A\n"}).run()
+        self.assertEqual(code, 0, out)
+
+
 if __name__ == "__main__":
     unittest.main()
