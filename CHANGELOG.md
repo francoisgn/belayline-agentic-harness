@@ -5,6 +5,15 @@ moving to this version.
 
 ## Unreleased
 
+- **The harness repository runs its own issue hygiene** (#156): `issue-hygiene.yml` had no caller here, so an issue
+  opened with `gh` by someone without rights (labels dropped by GitHub) stayed without `status:`. The file now has
+  its own `issues` (opened, edited, labeled, unlabeled, reopened, closed) and `workflow_dispatch` triggers, as
+  `labels-sync.yml` has a `push` one: a local `uses: ./…` caller is flagged by zizmor (audit self-repository), and
+  a caller pinned to a SHA would run an older copy. Under a direct event the inputs are empty, so each env value
+  takes its default (only when `github.workflow_ref` names this file, so a caller passing an empty value still gets
+  it), with the taxonomy read from `templates/.github/labels.json`. Projects calling the workflow are unchanged.
+  **Action**: none.
+
 - **Bot review rounds and CodeRabbit's free tier** (#163): REVIEW-ROUNDS now says a round is one fix commit whatever
   reviewer triggered it, that minor bot findings after round 3 go to the next needed push or a follow-up issue, and
   that a 4th round for a real defect needs the operator (asked once on the PR, no stalling). New outcome tag `[deferred: #n]` for a minor finding carried past the bound

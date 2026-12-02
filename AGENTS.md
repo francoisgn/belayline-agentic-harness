@@ -35,8 +35,9 @@ name, its project-specific settings, a deliberate local deviation) unless you th
 4. Keep it public-safe: no secret, no name of a person, a client or a private project, no internal URL. Describe the
    failure, not the company.
 
-Upstream, the form adds `status: needs-triage`; an issue opened with `gh` by someone without rights here arrives
-unlabelled. The maintainer finds both with `is:issue is:open "Fork change:" in:title` and labels them as
+Upstream, the form adds `status: needs-triage`, and `issue-hygiene.yml` adds it to any new issue without a status
+(an issue opened with `gh` by someone without rights here arrives without labels, then gets it). The maintainer
+finds them with `is:issue is:open "Fork change:" in:title` and labels them as
 `/feedback-triage` does (status, type, priority, difficulty). An issue is a proposal, not a promise to merge: the maintainer may
 take the change, adapt it, or record why not in `.out-of-scope/`.
 

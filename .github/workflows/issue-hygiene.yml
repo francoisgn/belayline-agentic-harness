@@ -14,6 +14,13 @@ name: Issue hygiene (reusable)
 # Call on `issues` (opened, edited, labeled, unlabeled, reopened, closed); on `schedule` or `workflow_dispatch`,
 # sweeps the open issues and writes a report in the job summary, without commenting.
 # `issues` events run the copy of the calling workflow present on the repository's DEFAULT branch.
+#
+# The harness repository runs this same job on its own issues (`issues`, `workflow_dispatch`): the inputs
+# are then empty, so each takes the default below (only on such a direct run, recognised by `github.workflow_ref`
+# naming this file: a caller passing "" still gets ""), and the taxonomy is read from templates/.github/labels.json
+# (this repository has no .harness/labels.json). A direct trigger, not a second workflow with a local `uses: ./…`
+# call (flagged by zizmor, audit self-repository), as labels-sync.yml does. These triggers only exist in the harness
+# repository: a consumer project calls this file, it does not copy it.
 on:
   workflow_call:
     inputs:
@@ -58,6 +65,9 @@ on:
         description: Require a "### Summary" section at the top of the description
         type: boolean
         default: false
+  issues:
+    types: [opened, edited, labeled, unlabeled, reopened, closed]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -77,15 +87,16 @@ jobs:
           persist-credentials: false
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          LABELS_FILE: ${{ inputs.labels-file }}
-          LOCAL_LABELS_FILE: ${{ inputs.local-labels-file }}
-          REQUIRED_AXES: ${{ inputs.required-axes }}
-          TRIAGE_AXES: ${{ inputs.triage-axes }}
-          TRIAGE_LABEL: ${{ inputs.triage-label }}
-          BLOCKED_LABEL: ${{ inputs.blocked-label }}
-          UMBRELLA_LABEL: ${{ inputs.umbrella-label }}
-          UMBRELLA_AXES: ${{ inputs.umbrella-axes }}
-          EXEMPT_LABELS: ${{ inputs.exempt-labels }}
+          # Direct run in the harness repository (see the header): the defaults, else the caller's inputs, even empty.
+          LABELS_FILE: "${{ contains(github.workflow_ref, '/.github/workflows/issue-hygiene.yml@') && 'templates/.github/labels.json' || inputs.labels-file }}"
+          LOCAL_LABELS_FILE: "${{ contains(github.workflow_ref, '/.github/workflows/issue-hygiene.yml@') && '.github/labels.local.json' || inputs.local-labels-file }}"
+          REQUIRED_AXES: "${{ contains(github.workflow_ref, '/.github/workflows/issue-hygiene.yml@') && 'status,type' || inputs.required-axes }}"
+          TRIAGE_AXES: "${{ contains(github.workflow_ref, '/.github/workflows/issue-hygiene.yml@') && 'priority,difficulty' || inputs.triage-axes }}"
+          TRIAGE_LABEL: "${{ contains(github.workflow_ref, '/.github/workflows/issue-hygiene.yml@') && 'status: needs-triage' || inputs.triage-label }}"
+          BLOCKED_LABEL: "${{ contains(github.workflow_ref, '/.github/workflows/issue-hygiene.yml@') && 'status: blocked' || inputs.blocked-label }}"
+          UMBRELLA_LABEL: "${{ contains(github.workflow_ref, '/.github/workflows/issue-hygiene.yml@') && 'type: epic' || inputs.umbrella-label }}"
+          UMBRELLA_AXES: "${{ contains(github.workflow_ref, '/.github/workflows/issue-hygiene.yml@') && 'status,type,priority' || inputs.umbrella-axes }}"
+          EXEMPT_LABELS: "${{ contains(github.workflow_ref, '/.github/workflows/issue-hygiene.yml@') && 'dependencies' || inputs.exempt-labels }}"
           REQUIRE_SUMMARY: ${{ inputs.require-summary }}
         with:
           script: |
