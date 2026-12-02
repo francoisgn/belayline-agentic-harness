@@ -101,7 +101,7 @@ the sync), and the skill `/local-check` fills in its steps from the project's wo
    the default branch or installing the relay `harness-relay.yml` on the default branch
    ([ADOPTION](ADOPTION.md#integration-branch-that-is-not-the-default-branch)). Afterwards the session-start hook and
    `harness-sync.sh` (also `--check`) print a 🟠 line ("could not check" if `origin/HEAD` is unknown), and
-   `pr-hygiene.yml` emits a `::warning::` (input `integration-branch`). `"default_branch_check": false` silences
+   `pr-hygiene.yml` emits a `::warning::` (input `integration-branch`; it also warns on a PR to any non-default base that changes a default-branch-only workflow, issue form or `dependabot.yml`). `"default_branch_check": false` silences
    all of it for a project that keeps two branches on purpose.
 4. Ruleset: required checks = real job names ([CI-BUDGET](CI-BUDGET.md) §4), in `.github/repo-settings.json`.
 5. Tiers 2 and 3 depending on the project.
