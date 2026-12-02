@@ -24,6 +24,10 @@
 #                                 default branch only): a FIRST adoption (no lock yet) stops before writing (exit 4),
 #                                 unless .github/workflows/harness-relay.yml is on the default branch; later syncs warn;
 #   "default_branch_check": false never stops nor warns (says once, at adoption, what will not run).
+#   "compliance": [...]           .claude/agents/compliance-<id>.md is vendored only for an enabled built-in id,
+#                                 compliance-reviewer.md only for an enabled `spec` entry, .claude/skills/compliance-review/
+#                                 only if an entry is enabled (no config: none). A disabled one already vendored is removed
+#                                 if unmodified, otherwise reported (docs/COMPLIANCE.md §2). Must be a list.
 # ("language" in that file is the project's language for agents; it does not select the harness sources.)
 # Migration: a managed block still marked with the former id `cadre` gets its two marker lines rewritten to `harness`.
 # .gitignore: gets **/.claude/settings.local.json once (Claude Code's local settings can hold secrets); a tracked file
@@ -75,14 +79,34 @@ COMMIT="$(git -C "$SRC" rev-parse HEAD 2>/dev/null || echo unknown)"
 if [ "$COMMIT" != unknown ] && [ -n "$(git -C "$SRC" status --porcelain 2>/dev/null)" ]; then COMMIT="$COMMIT-modified"; fi
 LOCK_REL=".harness/lock"
 : >"$WORK/exclude"
+: >"$WORK/compliance-keep"
 if [ -f "$TARGET/.harness/config.json" ]; then
   command -v python3 >/dev/null 2>&1 || die "python3 is required to read .harness/config.json"
-  python3 - "$TARGET/.harness/config.json" "$WORK/exclude" <<'PY' || die "cannot read .harness/config.json"
+  python3 - "$TARGET/.harness/config.json" "$WORK/exclude" "$WORK/compliance-keep" <<'PY' || die "cannot read .harness/config.json"
 import json, sys
 config = json.load(open(sys.argv[1], encoding="utf-8"))
 with open(sys.argv[2], "w", encoding="utf-8") as f:
     for pattern in config.get("exclude", []):
         f.write(str(pattern) + "\n")
+# Compliance files to vendor (#132), read as compliance-plan.py reads the entries: a string is a built-in id; an object
+# with `agent` is a company agent (no harness file), with `spec` the generic reviewer; "enabled": false vendors nothing.
+entries = config.get("compliance", [])
+if not isinstance(entries, list):
+    sys.exit("harness-sync: `compliance` must be a list (e.g. [\"gdpr\"])")
+keep = set()
+for raw in entries:
+    entry = {"id": raw} if isinstance(raw, str) else raw
+    if not isinstance(entry, dict) or not isinstance(entry.get("id"), str) or not entry["id"].strip():
+        continue
+    if entry.get("enabled", True) is False:
+        continue
+    keep.add("skill")
+    if entry.get("spec"):
+        keep.add("compliance-reviewer.md")
+    elif not entry.get("agent"):
+        keep.add(f"compliance-{entry['id'].strip()}.md")
+with open(sys.argv[3], "w", encoding="utf-8") as f:
+    f.writelines(k + "\n" for k in sorted(keep))
 PY
 fi
 LOCK_VERSION="" LOCK_COMMIT=""
@@ -107,6 +131,14 @@ is_excluded() {
     case "$1" in $pattern) return 0 ;; esac
   done <"$WORK/exclude"
   return 1
+}
+# Compliance file that .harness/config.json does not enable (#132): neither vendored nor kept in the lock.
+is_gated() {
+  case "$1" in
+    .claude/skills/compliance-review/*) ! grep -qxF skill "$WORK/compliance-keep" ;;
+    .claude/agents/compliance-*.md) ! grep -qxF "${1#.claude/agents/}" "$WORK/compliance-keep" ;;
+    *) return 1 ;;
+  esac
 }
 # Former id of a managed block, for migration (empty if none).
 legacy_id() { case "$1" in harness) printf cadre ;; esac; }
@@ -133,7 +165,7 @@ conflict() { CONFLICTS=$((CONFLICTS + 1)); say "!" "$1: $2"; }
 copy_one() {
   local src="$1" rel="$2" dest="$TARGET/$2" new recorded current exec_bit=0
   if [ "$SKIP_WF" = 1 ] && is_workflow "$rel"; then SKIPPED=$((SKIPPED + 1)); return 0; fi
-  if is_excluded "$rel"; then return 0; fi
+  if is_excluded "$rel" || is_gated "$rel"; then return 0; fi
   new="$(sha "$src")"
   recorded="$(old_sha "$rel")"
   [ -x "$src" ] && exec_bit=1
@@ -392,6 +424,8 @@ while IFS="$(printf '\t')" read -r _ recorded rel; do
   if [ "$(sha "$TARGET/$rel")" = "$recorded" ] || [ "$FORCE" = 1 ]; then
     CHANGES=$((CHANGES + 1)); say "-" "$rel"
     if [ "$MODE" = apply ]; then rm -f "$TARGET/$rel"; rmdir -p "$(dirname "$TARGET/$rel")" 2>/dev/null || true; fi
+  elif is_gated "$rel"; then
+    conflict "$rel" "compliance not enabled in .harness/config.json but modified locally: kept as a project file, enable it or delete it"
   else
     conflict "$rel" "removed from the harness but modified locally: kept, delete it or take it over by hand"
   fi
