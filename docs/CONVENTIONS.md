@@ -195,7 +195,7 @@ or a screenshot; a stylised mock-up that conveys the intent is fine):
 | **Social preview** | `docs/assets/social-preview.png`, its source next to it (`.svg` or other) | PNG **1280×640**, under 1 MB, the essentials more than 40 px from the edges | preview of the repository link (social networks, messaging apps) |
 
 - Both share the same motif and the same project name. Text: one sentence of intent, **or** one sentence plus up to
-  three short capability chips (a few words each); no longer feature list. It is in **English** (a link preview
+  three short capability chips (a few words each); no feature list beyond that. It is in **English** (a link preview
   travels beyond the project's audience), unless the project's audience speaks only one other language. No secret,
   no personal data.
 - **No third-party logo or brand mark.** Naming a product in text is allowed when the project integrates with it
@@ -203,7 +203,7 @@ or a screenshot; a stylised mock-up that conveys the intent is fine):
   logo, colours or look to suggest endorsement.
 - **Screenshot vs mock-up**: a screenshot of the real product is discouraged (it dates quickly and may expose data);
   a stylised mock-up of the planned or actual UI that conveys the intent is allowed, with no real data.
-- **Legibility**: the image must stay readable as a 400×200 thumbnail. This is the hard requirement; chips and
+- **Legibility**: each image must stay readable as a small thumbnail (400×200 for the social preview). This is the hard requirement; chips and
   mock-ups give way to it.
 - Anything beyond this (more text, a logo under licence) is a deviation, recorded in the project's "Harness
   overrides".
