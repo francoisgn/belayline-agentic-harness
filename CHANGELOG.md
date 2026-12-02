@@ -11,7 +11,8 @@ moving to this version.
   a **Lots** column with the `LOT-…` ids at the start of the sub-issues' titles (absent when none has one, so a
   project with one epic per lot sees no change). An epic reads 🔴 only when it is itself blocked, or its open
   sub-issues are blocked and none is `status: ready` or claimed; otherwise "⚪ to do (N waiting)" / "🔵 in progress
-  (N waiting)". **Action**: regenerate the block (`/readme-update`, or `readme-progress.py`) after updating; name
+  (N waiting)". `readme-check.py` only warns (⚠, exit 0) about ids of `docs/LOTS.md` missing from a block that has a
+  Lots column (lots without issue yet). **Action**: regenerate the block (`/readme-update`, or `readme-progress.py`) after updating; name
   each lot issue `LOT-… title` so its id can be read.
 
 - **Fix: guard-git bypasses on a line that changes branch** (#4): on a protected branch, `git checkout -b fix/y &&

@@ -49,7 +49,7 @@ PER_PAGE = 100
 MAX_PAGES = 50   # 5,000 items per list: a bound, so a misbehaving API cannot loop forever
 # Closing keywords of GitHub (docs.github.com/en/issues/tracking-your-work-with-issues/linking-a-pull-request-to-an-issue)
 # plus `Refs`, used by the harness for a partial PR (CONVENTIONS.md §Pull requests)
-LOT_ID = re.compile(r"LOT-[A-Za-z0-9]+\b")   # same id as readme-check.py, read at the start of a sub-issue title
+LOT_ID = re.compile(r"LOT-[A-Za-z0-9]+\b")   # id of readme-check.py, read here at the start of a sub-issue title
 LINK_RE = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?)\b:?\s+#(\d+)", re.I)
 
 
@@ -122,6 +122,7 @@ def lot_row(epic, subs, pulls):
                 sub_statuses.append(found[0])
         else:   # zero or several: shown as such, never used to pick a state
             warnings.append(f"#{item['number']}: " + ("no status label" if not found else f"{len(found)} status labels"))
+    epic_status = _statuses(epic)[0] if epic["state"] == "open" and len(_statuses(epic)) == 1 else None
     sub_blocked = sum(1 for st in sub_statuses if st in BLOCKED)
     waiting = f" ({sub_blocked} waiting)" if sub_blocked else ""
     if done == len(subs):
@@ -130,14 +131,14 @@ def lot_row(epic, subs, pulls):
         state = "🟠 in review"
     elif CLAIMED in statuses:
         state = "🔵 in progress" + waiting
-    elif _statuses(epic) and set(_statuses(epic)) & set(BLOCKED) and epic["state"] == "open":
+    elif epic_status in BLOCKED:
         state = "🔴 blocked"
     elif sub_blocked and READY not in sub_statuses:
         state = "🔴 blocked"
-    elif sub_blocked:
-        state = "⚪ to do" + waiting
     elif ON_HOLD in statuses:
         state = "⏸ on hold"
+    elif sub_blocked:
+        state = "⚪ to do" + waiting
     else:
         state = "⚪ to do"
     row["state"] = state + (" ⚠ " + "; ".join(warnings) if warnings and state != "🟢 shipped" else "")

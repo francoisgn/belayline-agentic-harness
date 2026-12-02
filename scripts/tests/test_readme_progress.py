@@ -166,6 +166,19 @@ class EpicStateTests(unittest.TestCase):
         self.assertTrue(self.row("status: blocked", "")["state"].startswith("🔴"))
 
 
+class EpicStateEdgeTests(unittest.TestCase):
+    row = EpicStateTests.row
+    def test_several_status_labels_on_the_epic_never_choose_the_state(self):
+        epic = {"number": 1, "title": "M1", "state": "open", "html_url": "", "labels": [
+            {"name": "status: ready"}, {"name": "status: blocked"}]}
+        subs = [{"number": 2, "title": "s", "state": "open", "html_url": "", "labels": [{"name": "status: ready"}]}]
+        self.assertTrue(rp.lot_row(epic, subs, [])["state"].startswith("⚪ to do ⚠"))
+
+    def test_on_hold_epic_stays_on_hold_next_to_blocked_and_ready_sub_issues(self):
+        row = self.row("status: ready", "status: blocked", epic_status="status: on-hold")
+        self.assertEqual(row["state"], "⏸ on hold")
+
+
 class LotsColumnTests(unittest.TestCase):
     """The lot ids of the sub-issues appear in the row, so the generated block satisfies readme-check.py."""
     EPIC = {"number": 1, "title": "M1 Foundations", "state": "open", "html_url": f"{R}/issues/1",

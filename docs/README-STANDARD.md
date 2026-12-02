@@ -52,8 +52,9 @@ Free order after the header. The rest (FAQ, roadmap, credits) belongs to the pro
   are and none is `status: ready` or claimed. With one ready or claimed, the blocked ones are only counted: "⚪ to do
   (8 waiting)". A project with one epic per milestone and one issue per lot gets a **Lots** column: the `LOT-…` ids
   at the start of the sub-issues' titles, which is what `readme-check.py` looks for from `docs/LOTS.md` (a sub-issue
-  title without its `LOT-…` id cannot be named; the checker then reports the id as missing). The column is absent
-  when no sub-issue carries an id (one epic per lot).
+  title without its `LOT-…` id cannot be named). With a Lots column, `readme-check.py` only **warns** about ids of
+  `docs/LOTS.md` that no row names (a planned lot without issue yet); without it (one epic per lot, hand-written
+  table) every id is required. The model is chosen by the data: no config key.
 - **Never guessed**: an epic without sub-issue, or an open issue with zero or several `status:` labels, is shown
   with a ⚠ mark; such an issue's labels do not choose the state.
 - `--check` writes nothing and exits 1 if the committed block differs from the issues (diff printed). No token or no
