@@ -216,6 +216,10 @@ findings is under-assigned for that type of task. What the script does not
 see (tokens consumed per session) is read by hand in the provider's console and carried into the
 orchestrator's weekly report.
 
+**Native telemetry, with no proxy:** Claude Code can export tokens, cost and sessions as OpenTelemetry metrics, and
+GitHub Actions has usage and performance metrics; both, with the id/issue/lot tagging convention, are in
+[agent telemetry](factory/agent-telemetry.md). The cost figure is an approximation, not billing data. The harness still collects nothing itself.
+
 **Token usage stays outside the dashboard** ([.out-of-scope](../.out-of-scope/token-cost-accounting.md)). An operator who
 wants their own figures for Claude Code can run [inevolin/claude-code-usage-analysis](https://github.com/inevolin/claude-code-usage-analysis) (used at
 commit `e9451a4` for #146) on

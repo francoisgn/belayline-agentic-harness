@@ -83,6 +83,7 @@ one minute per spawn is more than an hour and a half of that person's day.
 
 The dashboard is [`scripts/flow-metrics.py`](../../scripts/flow-metrics.py), published by `flow-report.yml`
 ([FINOPS](../FINOPS.md) §4). It reads issues, PRs and CI runs from the GitHub API.
+Tokens and cost can come from the agent's own telemetry: [agent telemetry](agent-telemetry.md).
 
 | Measured | Signal of |
 |---|---|
