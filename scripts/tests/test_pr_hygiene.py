@@ -76,14 +76,17 @@ class CheckCase(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def run_check(self, body, labels=(), base="develop", default="develop", files=(), draft=False, list_error=False):
+    def run_check(self, body, labels=(), base="develop", default="develop", files=(), draft=False, list_error=False,
+                  **extra_env):
         pr = {"number": 7, "draft": draft, "body": body, "user": {"login": "someone"},
               "base": {"ref": base}, "head": {"ref": "feat/x", "sha": "abc"},
               "labels": [{"name": n} for n in labels]}
         env = dict(os.environ, TEST_PR=json.dumps(pr), TEST_FILES=json.dumps(list(files)), TEST_LIST_ERROR="1" if list_error else "", FLOW="", FLOW_BASES="", REQUIRE_ISSUE="true",
                    LEDGER_LABEL="ledger", LEDGER_HEADING="### Ledger", REQUIRE_CHANGELOG="false",
                    CHANGELOG_HEADING="## Changelog", PROMOTION_HEADS="develop beta", EXEMPT_AUTHORS="",
-                   DOCS_CODE_PATHS="", INTEGRATION_BRANCH="", DEFAULT_BRANCH=default)
+                   DOCS_CODE_PATHS="", INTEGRATION_BRANCH="", DEFAULT_BRANCH=default,
+                   CHANGELOG_FRAGMENTS="")
+        env.update(extra_env)
         run = subprocess.run([NODE, str(self.js)], env=env, capture_output=True, text=True, timeout=30, check=False)
         self.assertEqual(run.returncode, 0, run.stderr)
         return json.loads(run.stdout.strip().splitlines()[-1])
@@ -131,6 +134,42 @@ class LedgerCheckTests(CheckCase):
     def test_unclosed_block_fails(self):
         core = self.run_check("Closes #1\n\n### Ledger\n\n```changelog\nAdded Y\n")
         self.assertIn("not closed", core["failed"] or "")
+
+
+class ChangelogTests(CheckCase):
+    """`require-changelog`: a "Changelog" section in the body, or (input `changelog-fragments`, #202) a new fragment."""
+    BODY = "Closes #1\n\nDocs: none (x)\n"
+
+    def check(self, body, files=(), fragments=""):
+        return self.run_check(body, files=files, REQUIRE_CHANGELOG="true", CHANGELOG_FRAGMENTS=fragments)
+
+    def test_default_unchanged_section_required(self):
+        self.assertIn("Changelog", self.check(self.BODY)["failed"] or "")
+        self.assertIsNone(self.check(self.BODY + "\n## Changelog\n\n- Added X\n")["failed"])
+        added = [{"filename": "changelog.d/1-x.md", "status": "added"}]
+        self.assertIn("Changelog", self.check(self.BODY, files=added)["failed"] or "")   # input off: file ignored
+
+    def test_a_new_fragment_satisfies_the_check(self):
+        for path in ("changelog.d", "changelog.d/", "./changelog.d"):
+            core = self.check(self.BODY, files=[{"filename": "changelog.d/1-x.md", "status": "added"}], fragments=path)
+            self.assertIsNone(core["failed"], path)
+
+    def test_a_section_still_satisfies_it_with_fragments_on(self):
+        self.assertIsNone(self.check(self.BODY + "\n## Changelog\n\nNone\n", fragments="changelog.d")["failed"])
+
+    def test_what_is_not_a_new_fragment(self):
+        for f in ({"filename": "changelog.d/1-x.md", "status": "modified"},
+                  {"filename": "changelog.d/1-x.md", "status": "removed"},
+                  {"filename": "changelog.d/README.md", "status": "added"},
+                  {"filename": "changelog.d/sub/1-x.md", "status": "added"},
+                  {"filename": "changelog.d/1-x.txt", "status": "added"},
+                  {"filename": "other/changelog.d/1-x.md", "status": "added"}):
+            core = self.check(self.BODY, files=[f], fragments="changelog.d")
+            self.assertIn("fragment", core["failed"] or "", f)
+
+    def test_a_listing_error_fails_with_the_reason(self):
+        core = self.run_check(self.BODY, list_error=True, REQUIRE_CHANGELOG="true", CHANGELOG_FRAGMENTS="changelog.d")
+        self.assertIn("could not list", core["failed"] or "")
 
 
 def wf(name, on_block):

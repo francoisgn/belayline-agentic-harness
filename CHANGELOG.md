@@ -2,6 +2,8 @@
 
 Format: one section per version (semver), from newest to oldest. "Action" = what a consumer project must do when
 moving to this version.
+Pending changes are fragments in [`changelog.d/`](changelog.d/README.md), moved here at release by
+`scripts/changelog-release.py`; a PR does not edit this file.
 
 ## Unreleased
 

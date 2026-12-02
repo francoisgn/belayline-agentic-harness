@@ -67,7 +67,9 @@ jobs:
           else
             grep -q "^## $V " CHANGELOG.md || { echo "::error::CHANGELOG.md has no section $V"; exit 1; }
             N=$(awk '/^## /{u=($0=="## Unreleased");next} u&&NF{n++} END{print n+0}' CHANGELOG.md)
+            F=$(find changelog.d -maxdepth 1 -type f -name '*.md' ! -name README.md 2>/dev/null | wc -l)
             [ "$N" = 0 ] || { echo "::error::CHANGELOG.md has changes under Unreleased but VERSION $V is already released: master carries the next version, X.Y.Z-dev (docs/BRANCHING-RELEASE.md)"; exit 1; }
+            [ "$((F))" = 0 ] || { echo "::error::changelog.d/ holds $((F)) fragment(s) but VERSION $V is already released: master carries the next version, X.Y.Z-dev (docs/BRANCHING-RELEASE.md)"; exit 1; }
           fi
 
       - name: Tests of harness-sync.sh and the hooks
