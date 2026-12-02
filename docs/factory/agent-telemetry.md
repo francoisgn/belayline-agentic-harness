@@ -6,9 +6,9 @@ for the agents.
 > **Last checked: 2026-12-02.** Every vendor name below (metric, attribute, variable) comes from the two pages cited,
 > read on that date. A name the pages did not show is left out. Re-read the pages before you wire anything: Claude
 > Code's list changes between versions.
-> Sources: [Claude Code monitoring](https://code.claude.com/docs/en/monitoring-usage) (read 2026-12-02; the first
-> 100,000 characters of a 186,762-character page, the later part is not covered),
-> [GitHub Actions metrics](https://docs.github.com/en/actions/concepts/metrics) (read 2026-12-02).
+> Sources, all read 2026-12-02: [Claude Code monitoring](https://code.claude.com/docs/en/monitoring-usage),
+> [Claude Code settings](https://code.claude.com/docs/en/settings) (for where the variables can be set),
+> [GitHub Actions metrics](https://docs.github.com/en/actions/concepts/metrics).
 
 **TL;DR**
 
@@ -29,7 +29,7 @@ Off by default. `CLAUDE_CODE_ENABLE_TELEMETRY=1` turns it on; the exporters are 
 |---|---|
 | `CLAUDE_CODE_ENABLE_TELEMETRY` | `1` enables collection (required) |
 | `OTEL_METRICS_EXPORTER` | `console`, `otlp`, `prometheus`, or `none`; comma-separated |
-| `OTEL_LOGS_EXPORTER` | `console`, `otlp`, or `none`: the events |
+| `OTEL_LOGS_EXPORTER` | `console`, `otlp`, or `none`, comma-separated: the events |
 | `OTEL_EXPORTER_OTLP_PROTOCOL` | `grpc`, `http/json` or `http/protobuf` (default `http/protobuf` for `http(s)://` endpoints) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | the collector, for all signals (per-signal `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` and `…_LOGS_ENDPOINT` override it) |
 | `OTEL_EXPORTER_OTLP_HEADERS` | authentication headers (per-signal `…_METRICS_HEADERS`, `…_LOGS_HEADERS` are merged in) |
@@ -39,11 +39,13 @@ Three shapes the page shows: `console` with `OTEL_METRIC_EXPORT_INTERVAL=1000` t
 (`OTEL_METRICS_EXPORTER=otlp`, protocol `grpc`, endpoint `http://localhost:4317`); and `prometheus`, which serves a
 scrape endpoint at `http://localhost:9464/metrics`.
 
-**Where to set them.** The page says Claude Code ignores the OpenTelemetry exporter variables in a repository's
-`.claude/settings.json` and `.claude/settings.local.json`, and shows them in the `env` block of the **managed
-settings** file (and, for `OTEL_RESOURCE_INCLUDE_HOST`, user settings or the shell that starts `claude`). So a
-harness-vendored project file is not the place; the environment that starts the agent is. The page does not say
-whether `OTEL_RESOURCE_ATTRIBUTES` falls under that rule: test it before relying on a project file for it.
+**Where to set them.** Claude Code ignores the telemetry export variables in an `env` block of a repository's
+`.claude/settings.json` and `.claude/settings.local.json`, apart from a few off values (a project file can still
+switch a signal off with `none`) ([settings](https://code.claude.com/docs/en/settings), "Troubleshoot a setting that
+doesn't apply"; the list is in the settings reference, section "Variables Claude Code ignores in env"). They belong
+in managed settings (`env` block), in each developer's user settings or shell, or in the environment that starts the
+agent. For a cloud session, the settings page says to set an environment variable on the cloud environment. Read the
+settings-reference list before you rely on a project file for `OTEL_RESOURCE_ATTRIBUTES`.
 
 ### Metrics
 
@@ -51,7 +53,7 @@ whether `OTEL_RESOURCE_ATTRIBUTES` falls under that rule: test it before relying
 |---|---|---|
 | `claude_code.session.count` | sessions started | none |
 | `claude_code.token.usage` | tokens used | tokens |
-| `claude_code.cost.usage` | cost of the session | USD |
+| `claude_code.cost.usage` | cost of the session (an approximation, not billing data: the vendor page points to its cost-management page for official figures) | USD |
 | `claude_code.active_time.total` | active time | s |
 | `claude_code.lines_of_code.count` | lines of code modified | none |
 | `claude_code.commit.count` | git commits created | none |
@@ -75,14 +77,17 @@ On a Prometheus-only setup the page says the `USD`, `tokens` and `s` units are o
 ### Attributes and events
 
 Every metric and event carries `session.id` (and `ccr.session.id`), `user.id`, `organization.id` when available, and
-`terminal.type`; `app.version` and `app.entrypoint` are opt-in. Events (`claude_code.user_prompt`,
-`claude_code.api_request`, `claude_code.api_error`, `claude_code.tool_result` and others) additionally carry
-`agent_id` and `parent_agent_id`: the **subagent** that raised the event and the agent that spawned it (absent for
-the main session; needs Claude Code v2.1.310 or later). They are never attached to metrics. These two are the
+`terminal.type`; `app.version` and `app.entrypoint` are opt-in. `ccr.session.id` appears in cloud sessions only, and
+the page recommends it for telling cloud sessions apart; `session.id` is replaced by `/clear`. Events (for example
+`claude_code.api_request`, `claude_code.api_error`, `claude_code.tool_result`) raised by a **subagent** additionally
+carry `agent_id` and `parent_agent_id`. `agent_id` is absent on main-session and in-process teammate events;
+`parent_agent_id` is absent when the parent is the main session (needs Claude Code v2.1.310 or later). They are never
+attached to metrics. These two are the
 vendor's own subagent identifiers, **not** the harness's agent id (§2).
 
-In sessions started with `-p` or the Agent SDK, Claude Code reads `TRACEPARENT` and `TRACESTATE` from its
-environment, so a lot session's records can join the trace of whatever spawned it.
+Only in sessions started with `-p` or the Agent SDK does Claude Code read `TRACEPARENT` and `TRACESTATE` from its
+environment (interactive sessions ignore them), so such a child's records can join the trace of the process that
+started it, when that process passes them.
 
 ### Privacy and cardinality
 
@@ -93,7 +98,7 @@ environment, so a lot session's records can join the trace of whatever spawned i
 - Each metric label multiplies the series. The `OTEL_METRICS_INCLUDE_*` switches trade detail for storage:
   `SESSION_ID` (default on), `ACCOUNT_UUID` (on), `VERSION` (off), `ENTRYPOINT` (off), `REPOSITORY` (off),
   `RESOURCE_ATTRIBUTES` (on). With a fleet, `session.id` is a new series per spawn: turn `SESSION_ID` off if you only
-  need totals per issue or model.
+  need totals per issue or model. It also drops `ccr.session.id`, the cloud-session join key of §2.
 - `agent.name`, `skill.name`, `plugin.name`, `mcp_server.name` and `mcp_tool.name` read `custom` or `third-party`
   unless `OTEL_LOG_TOOL_DETAILS=1`.
 
@@ -101,13 +106,24 @@ environment, so a lot session's records can join the trace of whatever spawned i
 
 `OTEL_RESOURCE_ATTRIBUTES` takes comma-separated `key=value` pairs and tags the telemetry; custom keys appear on
 datapoints and events and in the OTLP resource block, and never override the standard attributes (except `vcs.*`).
-The orchestrator sets it in the environment of each child it starts, from the id it already gives the child
-([ORCHESTRATION](../ORCHESTRATION.md) §7):
+Where the launcher controls the child's environment (a launcher script, or `claude -p` with the variables inline in
+its command), it sets the value from the id it already gives the child ([ORCHESTRATION](../ORCHESTRATION.md) §7):
 
 ```bash
-export OTEL_RESOURCE_ATTRIBUTES="harness.agent_id=belayline.orc-1202.lot.i207-telemetry-docs,harness.issue=207"
+export OTEL_RESOURCE_ATTRIBUTES="harness.agent_id=harness.orc-1202.lot.i207,harness.issue=207"
 # a lot of the plan: add harness.lot=LOT-082
 ```
+
+**Where it does not work per agent.**
+
+- **Cloud child sessions**: the value is per environment (an environment variable of the cloud environment, or
+  server-managed settings), not per session. Join on `ccr.session.id` instead, to the session link in the claim's
+  `Context:` line and the session tags ([ORCHESTRATION](../ORCHESTRATION.md) §7).
+- **Subagents** run inside their parent's process and share its resource attributes. Only the vendor's `agent_id` on
+  their events tells them apart.
+- **A local Claude Code orchestrator**: the vendor page says the `OTEL_*` variables do not reach the Bash tool's
+  subprocesses, so a `claude -p` child it starts needs every `OTEL_*` variable inline in the command, not only this
+  one.
 
 | Key (harness convention) | Value | Why |
 |---|---|---|
@@ -119,12 +135,13 @@ The key names are ours: the vendor page defines none. Rules from the page:
 
 - **No spaces**, no commas, semicolons, double quotes or backslashes in a value; percent-encode anything else
   (`=` in a value is `%3D`). The §7 ids and issue numbers already fit.
-- Claude Code **does not expand** the value: `$(…)` arrives as those characters. The orchestrator computes the id and
-  writes the literal.
+- Written in a settings file's `env` block, the value is **not expanded** (`$(…)` arrives as those characters); in
+  a shell `export`, the shell expands it first. Either way, write the literal id.
 - **Cardinality**: each custom key becomes a metric label. `harness.issue` is bounded by the backlog; `harness.agent_id`
-  is a new value per spawn and restart. Keep it for events and the resource block
-  (`OTEL_METRICS_INCLUDE_RESOURCE_ATTRIBUTES=false` keeps all custom keys out of metric labels, including the issue),
-  or accept it if your backend copes. Decide once, per backend.
+  is a new value per spawn and restart. `OTEL_METRICS_INCLUDE_RESOURCE_ATTRIBUTES=false` sends all
+  custom keys in the OTLP resource block only: off metric labels, and also off events. No switch keeps them on events
+  while dropping them from metrics. Accept the series count if your backend copes, or give up the label. Decide
+  once, per backend.
 
 ## 3. GitHub Actions: usage and performance metrics
 
@@ -132,13 +149,13 @@ GitHub's own page names two sets, with no setup in the workflows:
 
 | Set | Tells you | Reads like |
 |---|---|---|
-| **Usage metrics** | minutes consumed and the number of workflow runs | where the CI minutes go ([CI-BUDGET](../CI-BUDGET.md)) |
+| **Usage metrics** | minutes consumed and the volume of workflow runs | where the CI minutes go ([CI-BUDGET](../CI-BUDGET.md)) |
 | **Performance metrics** | average run time, average queue time and job failures | efficiency and reliability of the pipeline |
 
 Both can be broken down by workflow, job, repository, runtime OS and runner type (self-hosted or GitHub-hosted).
 Organization owners can give someone access with a custom organization role carrying "View organization Actions
 metrics". The page points to "Viewing GitHub Actions metrics" for where to find them at organization or repository
-level, and does not say about filters, retention, limits or plan requirements: read that page, not this one, for them.
+level, and does not cover filters, retention, limits or plan requirements: look for them in GitHub's documentation, not here.
 
 How it fits next to the dashboard: `flow-metrics.py` ([FINOPS](../FINOPS.md) §4) reads the Actions REST API for the
 harness's own signals (loops, stalls, flaky jobs, billed minutes). GitHub's metrics are an interface of the platform,
