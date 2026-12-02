@@ -5,6 +5,12 @@ moving to this version.
 
 ## Unreleased
 
+- **Seeded `docs/DECISIONS.md` names the checker that runs** (#162): the template said `scripts/decisions-check.py`,
+  a path that exists in the harness repository only; in an adopting project the vendored copy is
+  `.harness/scripts/decisions-check.py` (`harness.manifest`; what `docs-security.yml` and `scripts/local-check.sh`
+  run). The template now names it. A test pins it. **Action**: none; a project that already seeded the file may fix
+  the one line by hand (the sync never overwrites a seeded file).
+
 - **Compliance agents vendored only when enabled** (#132): `harness-sync.sh` vendored the whole agents folder, so the
   descriptions of the 9 compliance agents and of `/compliance-review` (~750 tokens, chars/4) loaded in every session
   of an adopted project, whatever `.harness/config.json` › `compliance` said. The sync now vendors
