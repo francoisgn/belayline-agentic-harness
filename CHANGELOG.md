@@ -12,6 +12,16 @@ moving to this version.
   on. `test_guard_git.py` gains `test_code_mode_command_forms` (`cd 'app' && git push …` forms, seen failing when the
   hook stops splitting compound commands). **Action**: none.
 
+- **Seeded `docs/DECISIONS.md` names the checker that runs** (#162): the template said `scripts/decisions-check.py`,
+  a path that exists in the harness repository only; in an adopting project the vendored copy is
+  `.harness/scripts/decisions-check.py` (`harness.manifest`; what `docs-security.yml` runs).
+  The template now names it. A test pins it. **Action**: none; a project that already seeded the file may fix
+  the one line by hand (the sync never overwrites a seeded file).
+
+- **Fix: `pr-issue-line.py` warned on every run** (#189 follow-up): its docstring held `\d` in a non-raw string
+  (`SyntaxWarning: invalid escape sequence`, an error in a later Python). Raw docstring; a test now compiles every
+  `scripts/*.py` with warnings as errors. **Action**: none (the sync brings the script).
+
 - **Binary delivery artefacts: a release asset plus off-git storage, never in git** (#112): store visuals, videos,
   signed builds and PDFs in git (even with LFS) weigh on every clone and spend a quota for no useful diff.
   BRANCHING-RELEASE gains §Binary artefacts (six points, the public-repository warning: release assets are public
