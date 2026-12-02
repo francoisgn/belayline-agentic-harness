@@ -83,6 +83,26 @@ class AnalyseTests(unittest.TestCase):
         self.assertEqual([s["number"] for s in r["stalled"]], [1])
         self.assertEqual(r["status"], "🟠")
 
+    def test_stalled_claim_shows_the_agent_id(self):
+        def cm(body, assoc="MEMBER"):
+            return {"body": body, "author_association": assoc, "created_at": "2026-11-01T00:00:00Z"}
+        comments = [cm("/claim intruder.solo.lot.i1", "NONE"), cm("/claim h.orc-0711.lot.i1\n- plan"),
+                    cm("/claim other.agent")]
+        r = self.analyse(issues=[dict(issue(1, ["status: claimed"], updated="2026-11-05T00:00:00Z"), claim_comments=comments),
+                                 issue(2, ["status: claimed"], updated="2026-11-05T00:00:00Z")])
+        self.assertEqual([s["agent"] for s in r["stalled"]], ["h.orc-0711.lot.i1", None])
+        md = fm.render_markdown(r, "o/r")
+        self.assertIn("| issue #1 | Issue 1 | h.orc-0711.lot.i1 | ", md)
+        self.assertIn("| issue #2 | Issue 2 | — | ", md)
+
+    def test_rest_comment_count_does_not_crash(self):
+        r = self.analyse(issues=[dict(issue(1, ["status: claimed"], updated="2026-11-05T00:00:00Z"), comments=3)])
+        self.assertEqual([s["agent"] for s in r["stalled"]], [None])
+
+    def test_released_claim_has_no_agent(self):
+        cs = [{"body": "/claim a.b.c.d", "author_association": "OWNER"}, {"body": "/release", "author_association": "OWNER"}]
+        self.assertIsNone(fm.claim_holder(cs))
+
     def test_stalled_high_or_critical_priority_is_red(self):
         for priority in ("priority: high", "priority: critical"):
             r = self.analyse(issues=[issue(1, ["status: claimed", priority], updated="2026-11-05T00:00:00Z")])
@@ -210,6 +230,25 @@ class CollectTests(unittest.TestCase):
         self.assertTrue(any(c.startswith("repos/o/r/milestones") for c in calls), calls)
         closed = [c for c in calls if c.startswith("repos/o/r/issues") and "state=closed" in c]
         self.assertTrue(closed and all("since=" in c for c in closed), calls)
+
+    def test_idle_claimed_issue_gets_its_comments(self):
+        calls = []
+
+        def fake(path):
+            calls.append(path)
+            if path.startswith("repos/o/r/issues?state=open"):
+                return [issue(5, ["status: claimed"], updated="2026-11-05T00:00:00Z"),
+                        issue(6, ["status: claimed"], updated="2026-11-07T11:00:00Z"), issue(7)]
+            return []
+        original = fm._gh
+        fm._gh = fake
+        try:
+            with mock.patch.object(fm.time, "time", return_value=fm.parse_time(NOW)):
+                fm.collect("o/r", 14)
+        finally:
+            fm._gh = original
+        self.assertEqual([c for c in calls if c.startswith("repos/o/r/issues/")],
+                         ["repos/o/r/issues/5/comments?per_page=100"])
 
     def test_merged_prs_get_reviews_comments_and_commits(self):
         calls = []
