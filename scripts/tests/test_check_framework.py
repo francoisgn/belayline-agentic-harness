@@ -231,6 +231,20 @@ class CheckFrameworkTests(unittest.TestCase):
         self.append("plugins/harness/agents/flow-monitor.md", "\nfiller line\n" * 600)
         self.assertIn("plugins/harness/agents/flow-monitor.md: body", run(self.tmp).stdout)
 
+    def test_long_description_is_a_gap_for_skill_and_agent(self):
+        for rel in ("plugins/harness/skills/intent/SKILL.md", "plugins/harness/agents/flow-monitor.md"):
+            p = self.tmp / rel
+            p.write_text(p.read_text().replace("description: ", "description: " + "word " * 80, 1))
+            out = run(self.tmp).stdout
+            self.assertRegex(out, rf"{rel}: description is \d+ characters, limit 350")
+            p.write_text(p.read_text().replace("word " * 80, "", 1))
+        self.assertEqual(run(self.tmp).returncode, 0)
+
+    def test_multiline_description_is_a_gap(self):
+        p = self.tmp / "plugins/harness/skills/intent/SKILL.md"
+        p.write_text(p.read_text().replace("description: ", "description: >-\n  ", 1))
+        self.assertIn("must be one line", run(self.tmp).stdout)
+
     def test_essentials_has_its_own_tighter_limit(self):
         self.append("docs/ESSENTIALS.md", "\nfiller line\n" * 100)  # ~1.4 kB over: passes a skill-sized limit, not the tighter one
         out = run(self.tmp).stdout
