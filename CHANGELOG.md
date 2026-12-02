@@ -12,6 +12,19 @@ moving to this version.
   on. `test_guard_git.py` gains `test_code_mode_command_forms` (`cd 'app' && git push …` forms, seen failing when the
   hook stops splitting compound commands). **Action**: none.
 
+- **github-script compile test: extractor hardened** (#159): `scripts/tests/test_github_script.py` took the first
+  `script:` of a step (an `env:` key named `script` won), read only the first line of a multi-line inline scalar,
+  merged a step opened by a bare `-` into the previous one, and ignored an explicit indentation indicator
+  (`script: >2`), so a script could be compiled as other text than github-script runs while the test stayed green.
+  `script:` is now read only as a child of the step's `with:`, a bare `-` opens a step, `|N`/`>N` set the content
+  indentation to the key's plus N, and a multi-line, unterminated or `#`-commented plain inline scalar is reported as an unextracted
+  step (the test fails). Test-only; no switch needed. **Action**: none.
+
+- **Shorter skill and agent descriptions, capped** (#133): `compliance-review`, `readme-update`, `local-check`,
+  `lot-finish` and `doc-steward` descriptions cut to 258-325 characters with their trigger conditions kept (319 characters,
+  ~80 tokens per session saved in an adopted project). `check-framework.py` now fails a skill or agent `description` over 350
+  characters (`DESCRIPTION_LIMIT`). **Action**: none.
+
 - **Seeded `docs/DECISIONS.md` names the checker that runs** (#162): the template said `scripts/decisions-check.py`,
   a path that exists in the harness repository only; in an adopting project the vendored copy is
   `.harness/scripts/decisions-check.py` (`harness.manifest`; what `docs-security.yml` runs).
