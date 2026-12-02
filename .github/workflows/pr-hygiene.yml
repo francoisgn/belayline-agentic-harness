@@ -13,9 +13,11 @@ name: PR hygiene (reusable)
 #   - warning (never a failure) if the base is not the default branch and the PR changes a workflow with an `issues`,
 #     `issue_comment`, `schedule`, `workflow_dispatch` or `pull_request_target` trigger, an issue form or the
 #     Dependabot config: they act only from the default branch, so they stay inert until promoted (LESSONS L50);
+#     the trigger list is the one of issue #127, not every event GitHub runs from the default branch;
 #   - non-empty "Changelog" section if `require-changelog` (old convention, replaced by the ledger).
 # A promotion PR (head in `promotion-heads`) and exempt authors (Dependabot) only go through the flow check.
 # A draft only goes through the flow check: the rest is judged on the switch to "Ready for review".
+# Exception to both: the integration-branch and non-default-base warnings above run on every PR.
 # The body is read from the event, never interpolated into a shell; the PR code is not checked out.
 on:
   workflow_call:
@@ -95,6 +97,8 @@ jobs:
             const globToRegExp = (p) => new RegExp('^' + p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$');
             const base = pr.base.ref, head = pr.head.ref;
             const errors = [];
+            let changedFiles = null;
+            const listChanged = async () => changedFiles ||= await github.paginate(github.rest.pulls.listFiles, { ...context.repo, pull_number: pr.number, per_page: 100 });
 
             const integration = (process.env.INTEGRATION_BRANCH || '').trim();
             if (integration) {
@@ -109,16 +113,27 @@ jobs:
             if (defaultBranch && base !== defaultBranch) {
               const onlyDefault = ['issues', 'issue_comment', 'schedule', 'workflow_dispatch', 'pull_request_target'];
               const triggerOf = (text) => {
-                const lines = text.split(/\r?\n/);
+                const lines = text.split(/\r?\n/).filter((l) => !/^\s*#/.test(l)).map((l) => l.replace(/\s+#.*$/, ''));
                 const at = lines.findIndex((l) => /^["']?on["']?\s*:/.test(l));
                 if (at < 0) return false;
-                const inline = lines[at].replace(/^["']?on["']?\s*:/, '').replace(/#.*$/, '');
+                const inline = lines[at].replace(/^["']?on["']?\s*:/, '');
                 const block = [];
-                for (const l of lines.slice(at + 1)) { if (/^\S/.test(l)) break; block.push(l.replace(/#.*$/, '')); }
-                const names = /\S/.test(inline) ? inline.split(/[\s,[\]]+/) : block.map((l) => l.match(/^\s{1,4}(?:-\s+)?([\w-]+)\s*:?/)).filter(Boolean).map((m) => m[1]);
+                for (const l of lines.slice(at + 1)) { if (/^\S/.test(l)) break; if (/\S/.test(l)) block.push(l); }
+                const count = (c) => inline.split(c).length - 1;
+                let names;
+                if (/\S/.test(inline)) {
+                  // `on: issues`, `on: [push, issues]`, `on: {issues: …}` (a flow value left open continues on the next lines)
+                  const open = count('[') + count('{') > count(']') + count('}');
+                  names = [inline, ...(open ? block : [])].join(' ').split(/[\s,[\]{}:'"]+/);
+                } else {
+                  const indent = block.length ? block[0].match(/^\s*/)[0].length : 0;
+                  names = block.filter((l) => l.match(/^\s*/)[0].length === indent)
+                    .map((l) => l.match(/^\s*(?:-\s+)?["']?([\w-]+)/)).filter(Boolean).map((m) => m[1]);
+                }
                 return names.some((n) => onlyDefault.includes(n));
               };
-              const changed = (await github.paginate(github.rest.pulls.listFiles, { ...context.repo, pull_number: pr.number, per_page: 100 }))
+              // Never a failure: a listing error is a log line (the same list serves the doc-impact check below)
+              const changed = (await listChanged().catch((e) => { core.info(`Changed files not listed: ${e.message}`); return []; }))
                 .filter((f) => f.status !== 'removed').map((f) => f.filename);
               const inert = [];
               for (const f of changed) {
@@ -198,7 +213,7 @@ jobs:
                 const line = docsWhere.map((l) => l.match(/^\s*(?:[-*]\s+)?Docs:[ \t]*(.*)$/i)).find(Boolean);
                 const notes = [];
                 if (!line) {
-                  const files = await github.paginate(github.rest.pulls.listFiles, { ...context.repo, pull_number: pr.number, per_page: 100 });
+                  const files = await listChanged();
                   const code = files.map((f) => f.filename).find((f) => !/\.md$/i.test(f) && codeGlobs.some((g) => g.test(f)));
                   if (code) notes.push(`no \`Docs:\` line in ${where} although code paths change (${code}): list the doc files to update, or write \`Docs: none (<reason>)\``);
                 } else if (/^none\b/i.test(line[1].trim())) {

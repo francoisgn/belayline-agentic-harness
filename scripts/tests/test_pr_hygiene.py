@@ -22,7 +22,7 @@ const core = { failed: null, warnings: [], notices: [], infos: [],
 const pr = JSON.parse(process.env.TEST_PR);
 const context = { payload: { pull_request: pr }, repo: { owner: 'o', repo: 'r' } };
 const files = JSON.parse(process.env.TEST_FILES || '[]');   // [{filename, status, text}]
-const github = { paginate: async () => files, rest: { pulls: { listFiles: null },
+const github = { paginate: async () => { if (process.env.TEST_LIST_ERROR) throw new Error('403'); return files; }, rest: { pulls: { listFiles: null },
   issues: { addLabels: async () => ({}) },
   repos: { getContent: async ({ path }) => {
     const f = files.find((x) => x.filename === path);
@@ -62,7 +62,7 @@ def ledger_body(*lines, docs="Docs: none (tests only)"):
 
 
 @unittest.skipUnless(NODE, "node not installed")
-class LedgerCheckTests(unittest.TestCase):
+class CheckCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
@@ -74,11 +74,11 @@ class LedgerCheckTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def run_check(self, body, labels=(), base="develop", default="develop", files=(), draft=False):
+    def run_check(self, body, labels=(), base="develop", default="develop", files=(), draft=False, list_error=False):
         pr = {"number": 7, "draft": draft, "body": body, "user": {"login": "someone"},
               "base": {"ref": base}, "head": {"ref": "feat/x", "sha": "abc"},
               "labels": [{"name": n} for n in labels]}
-        env = dict(os.environ, TEST_PR=json.dumps(pr), TEST_FILES=json.dumps(list(files)), FLOW="", FLOW_BASES="", REQUIRE_ISSUE="true",
+        env = dict(os.environ, TEST_PR=json.dumps(pr), TEST_FILES=json.dumps(list(files)), TEST_LIST_ERROR="1" if list_error else "", FLOW="", FLOW_BASES="", REQUIRE_ISSUE="true",
                    LEDGER_LABEL="ledger", LEDGER_HEADING="### Ledger", REQUIRE_CHANGELOG="false",
                    CHANGELOG_HEADING="## Changelog", PROMOTION_HEADS="develop beta", EXEMPT_AUTHORS="",
                    DOCS_CODE_PATHS="", INTEGRATION_BRANCH="", DEFAULT_BRANCH=default)
@@ -86,6 +86,8 @@ class LedgerCheckTests(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         return json.loads(run.stdout.strip().splitlines()[-1])
 
+
+class LedgerCheckTests(CheckCase):
     def test_entries_are_valid_with_or_without_the_label(self):
         for labels in ((), ("ledger",)):
             core = self.run_check(ledger_body("```changelog", "Added X", "```"), labels=labels)
@@ -124,7 +126,7 @@ def wf(name, on_block):
     return {"filename": f".github/workflows/{name}", "status": "modified", "text": f"name: x\non:\n{on_block}\njobs: {{}}\n"}
 
 
-class DefaultBranchOnlyTests(LedgerCheckTests):
+class DefaultBranchOnlyTests(CheckCase):
     """A PR to a base that is not the default branch: files that only act from the default branch (LESSONS L50)."""
     BODY = "Closes #1\n\n### Ledger\n\nNone (x)\n"
 
@@ -155,7 +157,10 @@ class DefaultBranchOnlyTests(LedgerCheckTests):
             self.assertIn(path, got[0])
 
     def test_inline_and_scalar_triggers(self):
-        for on in ("on: [push, issues]", "on: schedule", "on: workflow_dispatch"):
+        for on in ("on: [push, issues]", "on: schedule", "on: workflow_dispatch", "on: ['push', 'issues']",
+                   'on: "schedule"', "on: {issues: {types: [opened]}}", "on: { push: {}, schedule: [{cron: x}] }",
+                   "on:\n  push:\n# weekly\n  schedule:\n    - cron: x", 'on:\n    "issues":\n      types: [opened]',
+                   "on:\n  - push\n  - issue_comment", '"on":\n  pull_request_target:', "on: # c\n  issues:"):
             f = {"filename": ".github/workflows/x.yml", "status": "added", "text": f"name: x\n{on}\njobs: {{}}\n"}
             self.assertEqual(len(self.inert([f])), 1, on)
 
@@ -170,6 +175,16 @@ class DefaultBranchOnlyTests(LedgerCheckTests):
         f = {"filename": ".github/workflows/x.yml", "status": "modified",
              "text": "name: x\non:\n  push:\n# issues: no\njobs:\n  a:\n    env:\n      schedule: weekly\n"}
         self.assertEqual(self.inert([f]), [])
+
+    def test_a_branch_named_like_a_trigger_is_not_a_trigger(self):
+        f = {"filename": ".github/workflows/x.yml", "status": "modified",
+             "text": "on:\n  push:\n    branches:\n    - issues\n    - schedule\n  pull_request:\n"}
+        self.assertEqual(self.inert([f]), [])
+
+    def test_a_listing_error_is_not_a_failure(self):
+        core = self.run_check(self.BODY, base="beta", default="master", files=[wf("a.yml", "  issues:")],
+                              list_error=True)
+        self.assertIsNone(core["failed"])
 
     def test_silent_on_the_default_branch_and_without_default_branch_info(self):
         files = [wf("a.yml", "  issues:")]
