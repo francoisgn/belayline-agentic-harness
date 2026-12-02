@@ -154,7 +154,7 @@ CMD
 step "Python (hook syntax)" "python3" "*.py" <<'CMD'
 python3 -m py_compile plugins/harness/scripts/guard-git.py scripts/*.py scripts/diagrams/*.py
 CMD
-step "Valid JSON and consistent versions" "git jq" "*.json VERSION CHANGELOG.md" <<'CMD'
+step "Valid JSON and consistent versions" "git jq" "*.json VERSION CHANGELOG.md changelog.d/*" <<'CMD'
 for f in $(git ls-files '*.json'); do jq empty "$f" || exit 1; done
 V=$(cat VERSION); P=$(jq -r .version plugins/harness/.claude-plugin/plugin.json)
 [ "$V" = "$P" ] || { echo "::error::VERSION ($V) ≠ plugin.json ($P)"; exit 1; }
@@ -165,7 +165,9 @@ if [ "$B" != "$V" ]; then
 else
   grep -q "^## $V " CHANGELOG.md || { echo "::error::CHANGELOG.md has no section $V"; exit 1; }
   N=$(awk '/^## /{u=($0=="## Unreleased");next} u&&NF{n++} END{print n+0}' CHANGELOG.md)
+  F=$(find changelog.d -maxdepth 1 -type f -name '*.md' ! -name README.md 2>/dev/null | wc -l)
   [ "$N" = 0 ] || { echo "::error::CHANGELOG.md has changes under Unreleased but VERSION $V is already released: master carries the next version, X.Y.Z-dev (docs/BRANCHING-RELEASE.md)"; exit 1; }
+  [ "$((F))" = 0 ] || { echo "::error::changelog.d/ holds $((F)) fragment(s) but VERSION $V is already released: master carries the next version, X.Y.Z-dev (docs/BRANCHING-RELEASE.md)"; exit 1; }
 fi
 CMD
 step "Tests of harness-sync.sh and the hooks" "git jq python3" "" <<'CMD'

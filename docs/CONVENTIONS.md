@@ -60,6 +60,16 @@ Detail and promotions: [BRANCHING-RELEASE](BRANCHING-RELEASE.md).
 - No new PR while one of your own has a review comment without a reply.
 - Before opening: search for duplicates (issues and PRs, open and closed) and for PRs that touch the same files.
 
+## Changelog fragments
+The harness's own `CHANGELOG.md` is never edited by a PR (#202): a PR adds **one file**,
+`changelog.d/<issue>-<slug>.md`, holding one bullet in the CHANGELOG style with its `**Action**` line
+([changelog.d/README.md](../changelog.d/README.md)). Parallel PRs add different files, so none conflicts on
+`## Unreleased`, which stays empty between releases. `scripts/changelog-release.py X.Y.Z` assembles them at release
+([BRANCHING-RELEASE](BRANCHING-RELEASE.md) §Versions and tags); `--check` validates them and runs with the unit tests.
+A project can take the same scheme: `pr-hygiene.yml` with `require-changelog: true` and
+`changelog-fragments: changelog.d` accepts a new fragment in place of the PR's "Changelog" section (default: section
+only). The ledger below is the other way to the same end, for files a script folds after each merge.
+
 ## Ledger: never a conflict on a shared file
 Optional building block, for projects that keep a shared log-like file (CHANGELOG, What's New, gap report, tracking
 table) that many PRs would want to modify at the same time.

@@ -14,7 +14,8 @@ name: PR hygiene (reusable)
 #     `issue_comment`, `schedule`, `workflow_dispatch` or `pull_request_target` trigger, an issue form or the
 #     Dependabot config: they act only from the default branch, so they stay inert until promoted (LESSONS L50);
 #     the trigger list is the one of issue #127, not every event GitHub runs from the default branch;
-#   - non-empty "Changelog" section if `require-changelog` (old convention, replaced by the ledger).
+#   - non-empty "Changelog" section if `require-changelog` (old convention, replaced by the ledger); with
+#     `changelog-fragments` set, a new fragment file in that folder satisfies it instead (#202).
 # A promotion PR (head in `promotion-heads`) and exempt authors (Dependabot) only go through the flow check.
 # A draft only goes through the flow check: the rest is judged on the switch to "Ready for review".
 # Exception to both: the integration-branch and non-default-base warnings above run on every PR.
@@ -47,6 +48,10 @@ on:
       changelog-heading:
         type: string
         default: "## Changelog"
+      changelog-fragments:
+        description: 'With `require-changelog`: folder of changelog fragments (e.g. `changelog.d`); a PR that adds a `.md` file directly in it (not `README.md`) passes without the "Changelog" section. Empty = section only'
+        type: string
+        default: ""
       promotion-heads:
         type: string
         default: "develop beta"
@@ -84,6 +89,7 @@ jobs:
           LEDGER_HEADING: ${{ inputs.ledger-heading }}
           REQUIRE_CHANGELOG: ${{ inputs.require-changelog }}
           CHANGELOG_HEADING: ${{ inputs.changelog-heading }}
+          CHANGELOG_FRAGMENTS: ${{ inputs.changelog-fragments }}
           PROMOTION_HEADS: ${{ inputs.promotion-heads }}
           EXEMPT_AUTHORS: ${{ inputs.exempt-authors }}
           DOCS_CODE_PATHS: ${{ inputs.docs-code-paths }}
@@ -237,7 +243,15 @@ jobs:
                 const section = at < 0 ? [] : body.split(/\r?\n/).slice(at + 1);
                 const end = section.findIndex((l) => /^#{1,2}\s/.test(l));
                 const content = (end < 0 ? section : section.slice(0, end)).map((l) => l.replace(/^[-*]\s*/, '').trim()).filter(Boolean);
-                if (!content.length) errors.push(`section "${heading}" missing or empty (write "None" if nothing is visible)`);
+                const dir = (process.env.CHANGELOG_FRAGMENTS || '').trim().replace(/^\.\//, '').replace(/\/+$/, '');
+                if (!content.length && !dir) errors.push(`section "${heading}" missing or empty (write "None" if nothing is visible)`);
+                else if (!content.length) {
+                  const isFragment = (f) => f.status === 'added' && f.filename.startsWith(`${dir}/`) && f.filename.endsWith('.md')
+                    && !f.filename.slice(dir.length + 1).includes('/') && f.filename !== `${dir}/README.md`;
+                  let listed = null;
+                  try { listed = await listChanged(); } catch (e) { errors.push(`could not list the PR files to look for a changelog fragment: ${e.message}`); }
+                  if (listed && !listed.some(isFragment)) errors.push(`no changelog: add a fragment \`${dir}/<issue>-<slug>.md\` or a non-empty section "${heading}" (write "None" if nothing is visible)`);
+                }
               }
             }
 
