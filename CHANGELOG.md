@@ -12,6 +12,21 @@ moving to this version.
   on. `test_guard_git.py` gains `test_code_mode_command_forms` (`cd 'app' && git push …` forms, seen failing when the
   hook stops splitting compound commands). **Action**: none.
 
+- **Binary delivery artefacts: a release asset plus off-git storage, never in git** (#112): store visuals, videos,
+  signed builds and PDFs in git (even with LFS) weigh on every clone and spend a quota for no useful diff.
+  BRANCHING-RELEASE gains §Binary artefacts (six points, the public-repository warning: release assets are public
+  there). New vendored `.harness/scripts/archive-artifact.py <name> <version> <files…>`: reproducible zip with
+  `SHA256SUMS`, manifest and explicit order, plus `.sha256`; attached to the existing release `v<version>`, removed
+  from the previous release only once the upload is listed; refused in a release for an artefact declared
+  `sensitive`, or not declared `publishable` in a public repository; copied to
+  `<storage root>/<repo>/<artefact>/<version>/` (`HARNESS_ARTIFACT_STORAGE` or `artifacts.storage_root`), reported
+  "not done" (exit 3, with the `--no-release` command for a machine that reaches it) when the root is unset or
+  unreachable. `/lot-finish` runs `archive-artifact.py --check` (the project's `artifacts.production_check` per
+  artefact), skipped when none is declared. New `.harness/config.json` key `artifacts` (seed and ADOPTION table).
+  **Action**: none unless the project ships binary artefacts; then declare them in `.harness/config.json` ›
+  `artifacts.items` (the seed is never rewritten: add the key by hand), set `HARNESS_ARTIFACT_STORAGE` on the machine
+  that reaches the storage, and, for the end-of-lot check, an `artifacts.production_check` command.
+
 - **One parser for a PR's issue line** (#148): pr-hygiene.yml, the merge gate and the README progress / status sweep
   (`readme-progress.py`, `issue-reconcile.py`) each carried their own `Closes/Refs #n` pattern, so a body one check
   accepted could be one another ignored (`- Closes #12`, `**Closes #12**`, `LOT-012 · Closes #12` passed
