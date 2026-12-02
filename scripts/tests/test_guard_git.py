@@ -173,7 +173,7 @@ class GuardTests(unittest.TestCase):
     def test_code_mode_command_forms(self):
         # Claude Code's Code Mode can hand the hook `cd 'app' && git push` for a push made in a folder `app`
         # (https://code.claude.com/docs/en/code-mode, §Permission checks, read 2026-12-02). The hook must split the
-        # compound command, follow the quoted `cd`, and judge the push as it does a plain one.
+        # compound command, follow the quoted `cd`, and refuse what it refuses in a plain command.
         for command in ("cd 'app' && git push --force origin fix/x", "cd 'app' && git push -f origin fix/x",
                         "cd 'app' && git push origin main", 'cd "app" && git push origin master',
                         "cd 'app' && git push origin HEAD:develop", "cd 'app' && git commit --no-verify -m x",
@@ -185,6 +185,9 @@ class GuardTests(unittest.TestCase):
         self.assertBlocked("cd '..' && git status && git push origin HEAD", cwd=self.on_feature)
         self.assertAllowed("cd 'wt' && git push", cwd=self.on_protected)
         self.assertAllowed("cd 'wt' && git status && git push origin HEAD", cwd=self.on_protected)
+        # No `app` directory exists here, so the branch is unreadable and the hook fails open: these only show that a
+        # quoted `cd` in front of a harmless command does not make the hook refuse it; the `cd 'wt'` cases above are
+        # the ones that judge the branch.
         for command in ("cd 'app' && git push origin fix/x", "cd 'app' && git push -u origin fix/x",
                         "cd 'app' && git status", "cd 'app' && git commit -m x"):
             with self.subTest(command=command):

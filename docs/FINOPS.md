@@ -157,7 +157,7 @@ What the doc says, which decides where it can serve:
   auto mode the classifier reviews the code, not each call, and does not see values computed at run time, so what must
   never happen stays in rules and hooks. A hook sees a command such as `cd 'app' && git push`; the doc says to check
   each part of a compound command. A hook that does not finish refuses the call; one that fails another way goes on to
-  the permission checks unless `"onFailure": "block"` is set. `guard-git` splits compound commands and follows a
+  the permission checks (v2.1.329 or later, with rare exceptions) unless `"onFailure": "block"` is set. `guard-git` splits compound commands and follows a
   quoted `cd`: `scripts/tests/test_guard_git.py::test_code_mode_command_forms` pins it.
 
 **Measurement protocol** (to run from a local terminal, before any recommendation). Take 2 or 3 lots of similar size
