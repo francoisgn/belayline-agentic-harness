@@ -54,6 +54,8 @@ copy      scripts/job-timeout.py                      .harness/scripts/job-timeo
 copy      scripts/ghas-check.py                       .harness/scripts/ghas-check.py
 # The cloud setup script pins the CI's toolchain versions (docs-security.yml, LESSONS L59)
 copy      scripts/toolchain-parity.py                 .harness/scripts/toolchain-parity.py
+# No xcodebuild call that signs in a workflow or script (docs-security.yml, LESSONS L75)
+copy      scripts/xcodebuild-signing.py               .harness/scripts/xcodebuild-signing.py
 # Zero-tests guard: a test command whose filter matched nothing fails (CI-BASELINE.md §3, local-check.sh)
 copy      scripts/tests-ran.py                        .harness/scripts/tests-ran.py
 # Binary delivery artefacts: release asset + off-git storage, end-of-lot check (BRANCHING-RELEASE.md §Binary artefacts)
