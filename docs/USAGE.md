@@ -57,9 +57,7 @@ calls to the reusable workflows of a private harness (ADR 0001); vendoring is en
 {
   "language": "en",
   "exclude": [".github/ISSUE_TEMPLATE/*", ".github/pull_request_template.md", "docs/lots/TEMPLATE.md",
-              ".markdownlint-cli2.jsonc", ".github/workflows/harness*.yml",
-              ".claude/agents/compliance-tisax.md", ".claude/agents/compliance-pci.md",
-              ".claude/agents/compliance-hds.md", ".claude/agents/compliance-soc2.md"],
+              ".markdownlint-cli2.jsonc", ".github/workflows/harness*.yml"],
   "protected_branches": ["master", "dev-swift"],
   "integration_branch": "dev-swift",
   "branch_model": "B",

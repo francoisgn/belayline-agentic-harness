@@ -27,7 +27,10 @@ grep -q '@.harness/docs/ESSENTIALS.md' "$T/CLAUDE.md" || fail "ESSENTIALS import
 [ -f "$T/.harness/docs/ESSENTIALS.md" ] && [ ! -e "$T/.harness/docs/ESSENTIEL.md" ] || fail "ESSENTIALS.md not vendored"
 [ -f "$T/.harness/docs/LESSONS.md" ] && [ -f "$T/.claude/skills/lot-start/SKILL.md" ] || fail "docs or skills missing"
 [ -x "$T/.harness/hooks/guard-git.py" ] || fail "hook not executable"
-[ -f "$T/.claude/agents/adversarial-reviewer.md" ] && [ -f "$T/.claude/agents/compliance-gdpr.md" ] || fail "agents missing"
+[ -f "$T/.claude/agents/adversarial-reviewer.md" ] && [ -f "$T/.claude/agents/issue-steward.md" ] || fail "agents missing"
+# No .harness/config.json before the first sync: no compliance entry, so no compliance agent nor skill (#132)
+! find "$T/.claude/agents" -name 'compliance-*' | grep -q . && [ ! -e "$T/.claude/skills/compliance-review" ] \
+  || fail "compliance agents or skill vendored without a compliance entry"
 [ -x "$T/scripts/local-check.sh" ] && grep -qF '# >>> steps' "$T/scripts/local-check.sh" || fail "local-check skeleton not seeded executable"
 [ -f "$T/.github/ISSUE_TEMPLATE/task.yml" ] && [ ! -e "$T/.github/ISSUE_TEMPLATE/tache.yml" ] || fail "task.yml template"
 [ "$(grep -cFx '<!-- harness:begin harness -->' "$T/AGENTS.md")" = 1 ] || fail "AGENTS.md block"
@@ -38,7 +41,7 @@ grep -q '@.harness/docs/ESSENTIALS.md' "$T/CLAUDE.md" || fail "ESSENTIALS import
 # The vendored merge gate finds flow-metrics.py next to it (shared verdict parsing)
 python3 "$T/.harness/scripts/merge-gate.py" --help >/dev/null 2>&1 || fail "vendored merge-gate.py cannot load flow-metrics.py"
 [ -f "$T/.harness/scripts/issue-reconcile.py" ] || fail "issue-reconcile.py not vendored next to readme-progress.py (it imports it)"
-[ -f "$T/docs/compliance/TEMPLATE.md" ] && [ -f "$T/.claude/agents/compliance-reviewer.md" ] || fail "spec template or generic reviewer missing"
+[ -f "$T/docs/compliance/TEMPLATE.md" ] || fail "spec template missing"
 jq -e '.permissions.allow[0] == "Bash(swift test:*)" and (.hooks.PreToolUse | length) == 1' "$T/.claude/settings.json" >/dev/null \
   || fail "settings.json merge"
 # The vendored State script finds decisions-check.py and flow-metrics.py next to it and prints the State without a token (exit 2)
@@ -143,6 +146,42 @@ JSON
 [ ! -e "$T/.claude/skills/feedback-triage/SKILL.md" ] || fail "excluded file not removed"
 [ -f "$T/.github/ISSUE_TEMPLATE/bug.yml" ] || fail "an excluded seed that was already created stays with the project"
 ok "exclusions"
+
+# Compliance agents and /compliance-review are vendored only for the frameworks .harness/config.json enables (#132):
+# a built-in id vendors its agent, a `spec` entry the generic reviewer, any enabled entry the skill; a company `agent`
+# or `"enabled": false` vendors nothing. A disabled one is removed if unmodified, otherwise reported and kept.
+T5="$WORK/compliance"
+mkdir -p "$T5/.harness" && git -C "$T5" init -q -b develop
+c5() { printf '{ "compliance": %s }\n' "$1" >"$T5/.harness/config.json"; }
+run5() { "$SYNC" --source "$ROOT" --target "$T5" "$@" >"$WORK/out" 2>&1; echo $?; }
+has5() { [ -f "$T5/.claude/agents/compliance-$1.md" ]; }
+skill5() { [ -f "$T5/.claude/skills/compliance-review/SKILL.md" ]; }
+c5 '[]'
+[ "$(run5)" = 0 ] || fail "compliance: first sync: $(cat "$WORK/out")"
+! find "$T5/.claude/agents" -name 'compliance-*' | grep -q . && ! skill5 && [ -f "$T5/.claude/agents/adversarial-reviewer.md" ] \
+  && [ -f "$T5/.harness/scripts/compliance-plan.py" ] || fail "compliance: [] must vendor no compliance agent nor skill"
+! grep -q 'compliance-gdpr' "$T5/.harness/lock" || fail "compliance: a gated agent recorded in the lock"
+c5 '["gdpr", {"id": "pci", "agent": ".claude/agents/acme-pci.md"}, {"id": "nis2", "enabled": false}]'
+[ "$(run5)" = 0 ] || fail "compliance: enable gdpr: $(cat "$WORK/out")"
+has5 gdpr && skill5 && ! has5 pci && ! has5 nis2 && ! has5 reviewer && ! has5 soc2 \
+  || fail "compliance: only gdpr and the skill expected ($(find "$T5/.claude/agents" -name 'compliance-*' | tr '\n' ' '))"
+grep -q 'compliance-gdpr.md' "$T5/.harness/lock" || fail "compliance: enabled agent not recorded in the lock"
+c5 '["gdpr", {"id": "soc2"}, {"id": "dora", "spec": "docs/compliance/dora.md"}]'
+[ "$(run5)" = 0 ] && has5 gdpr && has5 soc2 && has5 reviewer || fail "compliance: object id or spec entry not vendored"
+[ "$(run5 --check)" = 0 ] || fail "compliance: --check after enabling: $(cat "$WORK/out")"
+echo "local change" >>"$T5/.claude/agents/compliance-soc2.md"
+c5 '[{"id": "dora", "spec": "docs/compliance/dora.md"}]'
+[ "$(run5 --check)" = 3 ] && has5 gdpr || fail "compliance: --check must report the conflict and write nothing"
+[ "$(run5)" = 3 ] || fail "compliance: a modified disabled agent must be reported (exit 3): $(cat "$WORK/out")"
+! has5 gdpr && grep -q 'local change' "$T5/.claude/agents/compliance-soc2.md" && skill5 && has5 reviewer \
+  || fail "compliance: unmodified disabled agent removed, modified one kept, skill and generic reviewer kept"
+grep -q 'compliance-soc2.md: .*compliance' "$WORK/out" || fail "compliance: the report must say compliance is not enabled"
+c5 '[]'
+[ "$(run5)" = 0 ] && ! skill5 && ! has5 reviewer && has5 soc2 || fail "compliance: skill and reviewer not removed, or project copy lost"
+[ "$(run5)" = 0 ] && grep -q 'Up to date' "$WORK/out" || fail "compliance: not idempotent once disabled"
+c5 '"gdpr"'
+[ "$(run5 --check)" = 2 ] || fail "compliance: a non-list compliance must be a usage error (2)"
+ok "compliance agents and skill vendored only when enabled"
 
 # "language" is the project's language for agents: it no longer selects the harness sources (English only).
 cmp -s "$ROOT/docs/ESSENTIALS.md" "$T/.harness/docs/ESSENTIALS.md" || fail "language must not change the vendored docs"

@@ -26,9 +26,9 @@ end becomes an issue only after the operator's go.
      with a config switch for a repository that has the licence.
 - **Context cost**: an adopted project's Claude Code session starts with about **15.5 kB, ~3,900 tokens** (chars/4)
   from the harness: `docs/ESSENTIALS.md` 35 %, agent descriptions 25 %, skill descriptions 23 %, the `CLAUDE.md`
-  block 12 %, the SessionStart hook 4 %. The 9 compliance agents' descriptions (~650 tokens, 17 %) load in **every**
-  session whatever `.harness/config.json` › `compliance` says. Proposals below save up to **~1,125 tokens per
-  session** (~29 %).
+  block 12 %, the SessionStart hook 4 %. The 9 compliance agents' descriptions (~650 tokens, 17 %) loaded in **every**
+  session whatever `.harness/config.json` › `compliance` said (vendored only when enabled since #132). Proposals
+  below save up to **~1,125 tokens per session** (~29 %).
 
 ## 1. Inventory of the `judgment` rows
 
@@ -157,11 +157,13 @@ Count check: yes 7 (L50, L52, L59, L64, L72, L74, L83); partly 41; no 41; total 
   of the subagent and "only loads when that subagent runs"
   ([sub-agents](https://code.claude.com/docs/en/sub-agents)). `permissions.deny` with `Agent(<name>)` blocks a
   subagent; the page does not say whether that removes its description from context (to verify).
-- **How the harness enables compliance agents**: `harness.manifest` vendors `plugins/harness/agents` as a whole
-  tree into `.claude/agents/`; `.harness/config.json` › `compliance` only drives `compliance-plan.py` (which agent
-  `/compliance-review` runs). The only way not to load a framework's description is the manual `exclude` list
-  ([COMPLIANCE](COMPLIANCE.md) §2, [ADOPTION](ADOPTION.md)). So by default all 9 compliance descriptions load in
-  every session of every adopted project, including projects with no compliance entry.
+- **How the harness enabled compliance agents** (at `e8b5f03`): `harness.manifest` vendors `plugins/harness/agents`
+  as a whole tree into `.claude/agents/`; `.harness/config.json` › `compliance` only drove `compliance-plan.py`
+  (which agent `/compliance-review` runs). The only way not to load a framework's description was the manual
+  `exclude` list. So all 9 compliance descriptions loaded in every session of every adopted project, including
+  projects with no compliance entry. Since #132 the sync vendors only the enabled ones
+  ([COMPLIANCE](COMPLIANCE.md) §2) (measured with this method: 9 agent descriptions 2,588 chars + the `compliance-review`
+  skill 406 = 2,994 chars, **~750 tokens** saved per session with no compliance entry).
 
 ### Measured: every session
 
