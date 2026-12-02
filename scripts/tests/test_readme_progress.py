@@ -48,6 +48,16 @@ Intro text that must stay.
 
 Untouched too.
 """
+CORPUS = json.loads((pathlib.Path(__file__).resolve().parent / "fixtures" / "pr-issue-line" / "bodies.json")
+                    .read_text(encoding="utf-8"))["bodies"]   # shared with test_pr_issue_line.py (#148)
+
+
+
+class IssueLineTest(unittest.TestCase):
+    def test_linked_issues_reads_the_shared_bodies_as_pr_issue_line_does(self):
+        for case in CORPUS:
+            with self.subTest(case["name"]):
+                self.assertEqual(rp.linked_issues(case["body"]), set(case["closes"]) | set(case["refs"]))
 
 
 class RowsTests(unittest.TestCase):

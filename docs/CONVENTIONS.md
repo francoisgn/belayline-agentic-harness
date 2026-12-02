@@ -36,6 +36,11 @@ Detail and promotions: [BRANCHING-RELEASE](BRANCHING-RELEASE.md).
   1. `LOT-XXX` for a lot PR;
   2. `Closes #n`, **one line per issue** (`Refs #n` for partial work, saying what is left; `Direct-PR: <reason>`
      for a small fix without an issue, never for a lot);
+     the grammar every check reads (pr-hygiene.yml, the merge gate, the README progress, the status sweep), one
+     parser `.harness/scripts/pr-issue-line.py`: a closing keyword of GitHub (`Closes`, `Fixes`, `Resolves` and their forms)
+     or `Refs`, any case, an optional `:`, then `#n` of this repository, anywhere in a line (`- Closes #12`,
+     `**Closes #12**`, `LOT-012 · Closes #12` count), never inside an HTML comment; the PR's issue is the first
+     `Closes`, else the first `Refs`;
   3. `Claim: <id>` on its own line, equal to the issue's active claim (§GitHub comments);
   4. the problem, the cause, what changes and why this wide and no wider;
   5. the tests: names, what they check, shown failing without the change; commands run; watch points / not tested
