@@ -39,7 +39,9 @@ A model to write in the project (e.g. `scripts/mac-handoff.sh`). Run on the Mac,
    `origin/<branch>`);
 2. replays the local CI without the app build (`local-check.sh --no-app`);
 3. compiles the app for a dynamically chosen simulator, like the CI job (same compilation conditions depending on
-   the Xcode version), `CODE_SIGNING_ALLOWED=NO`;
+   the Xcode version), `CODE_SIGNING_ALLOWED=NO` (`xcodebuild-signing.py`, docs job of `docs-security.yml`, fails a
+   workflow or script that builds without it or passes `-allowProvisioningUpdates`; a signed release build is listed in
+   `.harness/config.json` › `xcodebuild_signing.allow` with a reason, `enabled: false` switches the check off);
 4. **only if the build succeeds** (and unless `--no-smoke`): installs, launches, rotates the device, checks that it
    does not crash, collects the crash logs, takes screenshots;
 5. writes `build/handoff/REPORT.md`: header (branch @ SHA, date, macOS, Xcode), results 🟢 / 🟠 / 🔴, compilation

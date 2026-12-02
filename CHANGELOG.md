@@ -5,6 +5,20 @@ moving to this version.
 
 ## Unreleased
 
+- **Check: no xcodebuild that signs in CI or in a script** (#27, retires L75): `xcodebuild-signing.py` (vendored as
+  `.harness/scripts/xcodebuild-signing.py`, standard library only, static text analysis) reads the workflows and
+  composite actions of `.github/`, shell scripts, Makefiles and justfiles, and lists with file and line every
+  `xcodebuild` call that has `-allowProvisioningUpdates` or `-allowProvisioningDeviceRegistration`, or builds, tests,
+  archives or analyzes without `CODE_SIGNING_ALLOWED=NO` (argument, `CODE_SIGNING_ALLOWED: NO` env key, `export`, or
+  an `-xcconfig` file). `-version`, `-list`, `-exportArchive`, `test-without-building` and mere mentions are not
+  findings; flags that come from a variable or an expression are not read. Runs in the docs job of
+  `docs-security.yml` (input `xcodebuild-signing`, default on, passes at once in a project without xcodebuild).
+  `.harness/config.json` › `xcodebuild_signing`: `enabled: false` switches it off; `allow` lists a signed release
+  build by path glob with a required reason (shown as accepted in the output). L75 moves to the archive as enforced;
+  a project that switched the check off reads it again from the archive.
+  **Action**: none for a project without Xcode; an iOS project lists its signed release workflow or script in
+  `xcodebuild_signing.allow` (or fixes the call) before the next sync.
+
 - **Compliance agents vendored only when enabled** (#132): `harness-sync.sh` vendored the whole agents folder, so the
   descriptions of the 9 compliance agents and of `/compliance-review` (~750 tokens, chars/4) loaded in every session
   of an adopted project, whatever `.harness/config.json` › `compliance` said. The sync now vendors

@@ -2,8 +2,8 @@ name: Docs and security (reusable)
 
 # Free baseline, no third-party account (CI-BUDGET.md §Security), in ONE job: markdownlint (tables and anchors), README
 # at the harness standard, relative links and cross-file anchors in Markdown, operator decisions file,
-# gitleaks (history), zizmor, actionlint, timeout-minutes on every job (workflows) and the cloud setup script's
-# toolchain versions against the CI's. Each tool runs even if the
+# gitleaks (history), zizmor, actionlint, timeout-minutes on every job (workflows), the cloud setup script's
+# toolchain versions against the CI's and xcodebuild calls that sign. Each tool runs even if the
 # previous one fails: a single run gives every finding. Nothing runs on a draft.
 # Disable what the project already covers elsewhere (inputs), so as not to pay twice.
 on:
@@ -39,6 +39,10 @@ on:
         default: true
       toolchain-parity:
         description: The cloud setup script (default scripts/cloud-setup.sh) pins the toolchain versions the workflows pin (toolchain-parity.py, MAC-HANDOFF.md §2); nothing checked without a setup script; skipped if the script is not vendored
+        type: boolean
+        default: true
+      xcodebuild-signing:
+        description: No xcodebuild call in a workflow or script signs (-allowProvisioningUpdates, or a build without CODE_SIGNING_ALLOWED=NO; xcodebuild-signing.py, LESSONS L75); passes when the project has no xcodebuild call; skipped if the script is not vendored
         type: boolean
         default: true
 
@@ -113,3 +117,9 @@ jobs:
         run: |
           if [ ! -f .harness/scripts/toolchain-parity.py ]; then echo "::notice::toolchain-parity.py not vendored: check skipped"; exit 0; fi
           python3 .harness/scripts/toolchain-parity.py
+
+      - name: Xcode · no xcodebuild call that signs
+        if: ${{ !cancelled() && inputs.xcodebuild-signing }}
+        run: |
+          if [ ! -f .harness/scripts/xcodebuild-signing.py ]; then echo "::notice::xcodebuild-signing.py not vendored: check skipped"; exit 0; fi
+          python3 .harness/scripts/xcodebuild-signing.py

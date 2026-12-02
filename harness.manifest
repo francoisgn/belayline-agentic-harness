@@ -50,6 +50,8 @@ copy      scripts/decisions-check.py                  .harness/scripts/decisions
 copy      scripts/job-timeout.py                      .harness/scripts/job-timeout.py
 # The cloud setup script pins the CI's toolchain versions (docs-security.yml, LESSONS L59)
 copy      scripts/toolchain-parity.py                 .harness/scripts/toolchain-parity.py
+# No xcodebuild call that signs in a workflow or script (docs-security.yml, LESSONS L75)
+copy      scripts/xcodebuild-signing.py               .harness/scripts/xcodebuild-signing.py
 # Zero-tests guard: a test command whose filter matched nothing fails (CI-BASELINE.md §3, local-check.sh)
 copy      scripts/tests-ran.py                        .harness/scripts/tests-ran.py
 # Orchestrator State: one comment of the memory issue rewritten from the facts (ORCHESTRATION.md §8); reads the
