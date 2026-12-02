@@ -7,6 +7,64 @@ Pending changes are fragments in [`changelog.d/`](changelog.d/README.md), moved 
 
 ## Unreleased
 
+## 0.9.0 — 2026-12-02
+
+Large projects (epic #102), every part opt-in and off by default: lanes, drift brief and milestone gates (#206),
+friction KPIs per PR (#208), batches by intent (#209), blast-radius guidance (#210), agent telemetry docs (#207).
+Also: the repository-identity images rule is clarified (#166), and `/harness-update` and `/status-report` are
+started by the operator only (#134). Read the **Action** lines below.
+
+- **Blast radius and module boundaries, opt-in guidance** (#210): CONVENTIONS.md §Blast radius says how a project
+  declares and checks module boundaries with its own tool (no new checker), the optional `Radius:` / `Size:` lines
+  of a lot, how a large-by-nature change (decoder, migration, tree-wide rename) is cut, reviewed and merged (with
+  batches when useful), and what to do when two green lots collide. No maximum size, no new label or check; the
+  forward link left by §Batches now points to it. Docs only.
+  **Action**: none.
+
+- **Batches by intent, opt-in** (#209): one roadmap row (or epic) is delivered as small slices into a `batch/<key>`
+  branch, then gets one intent review, one full CI and one merge into the integration branch. CONVENTIONS.md
+  §Batches gives the procedure, the merge order inside a batch, what to do when two green slices break each other
+  (freeze, the last merged slice's author fixes in a new slice, revert past the bound) and size and age as guidance,
+  not caps. `pr-hygiene.yml` with `batch-prefix` names slices and batch PRs and, with `lanes`, lets a slice inherit
+  `roadmap <key>` and fails one of another intent; `merge-gate.py` with `batches.enabled` accepts a slice with no
+  adversarial verdict and asks the batch PR for no open slice. Off by default: nothing changes.
+  **Action**: none; to turn it on, ADOPTION.md §Optional: batches by intent.
+
+- **Friction KPIs per PR, opt-in** (#208): with `.harness/config.json` › `pr_kpis.enabled`, `/lot-finish` writes one
+  `kpis` block in the PR body with what GitHub cannot infer (review rounds, agent relaunches, tokens and cost when the
+  tool reports them), checked by `pr-kpis.py --check`. `pr-kpis.py --repo` reports the KPIs of the merged PRs (CI-tested
+  pushes, re-runs and ready-to-merge time derived from the API through `flow-metrics.py`) and ranks the bottlenecks;
+  the orchestrator runs it on demand, nothing is posted (FINOPS.md §4). Off by default: no block, no check.
+  **Action**: none; to turn it on, `"pr_kpis": { "enabled": true }` in `.harness/config.json` (ADOPTION.md).
+
+- **Agent telemetry page in the factory guide** (#207): `docs/factory/agent-telemetry.md` (part 7) says how to see
+  what a fleet spends without a proxy: Claude Code's native OpenTelemetry export (enabling variables, metrics,
+  attributes, privacy and cardinality switches) and GitHub Actions usage and performance metrics, each name checked
+  against its vendor page on 2026-12-02, plus a harness convention to tag telemetry with the agent id, issue and lot
+  through `OTEL_RESOURCE_ATTRIBUTES`. Linked from `docs/FINOPS.md` §4, the factory index and its spawn-economics part. Docs only; the harness
+  still collects no usage itself. **Action**: none.
+
+- **Lanes, drift brief and milestone gates, opt-in** (#206): a ready PR names its lane on a `Lane:` line
+  (`roadmap <id>`, `improvement`, `nice-to-have`, `drift`); `pr-hygiene.yml` with `lanes: true` checks it, finds a
+  roadmap id in `roadmap-file` (default `docs/ROADMAP.md`) on the base, and asks a drift PR for its `### Drift brief`
+  (user story, serves, cost, delays, if refused). `labels-sync.yml` with `lanes: true` creates the `lane:` labels.
+  `.harness/lanes/` holds the labels, a drift issue form and a roadmap example with stages and measured gates
+  (CONVENTIONS.md §Lanes). Off by default: nothing changes for a project that does not turn it on.
+  **Action**: none; to turn it on, ADOPTION.md §Optional: lanes, drift brief, milestone gates.
+
+- **Repository identity: the images rule is clarified** (#166)
+  "No third-party trademark" now means no third-party logo or brand mark: naming a product in text is fine when the
+  project integrates with it. The banner and social preview may carry one sentence of intent or one sentence plus up
+  to three short capability chips, and a stylised mock-up (not a screenshot). Legibility at 400×200 is the hard requirement.
+  **Action**: none; a project with a "Harness overrides" entry for this can drop it if it now fits.
+
+- **`/harness-update` and `/status-report` are started by the operator only** (#134): both skills now carry
+  `disable-model-invocation: true`, so their descriptions leave the model's context (~132 tokens per session) and
+  Claude no longer starts them from a plain-language request; the operator types `/harness-update` or
+  `/status-report`. Neither can be preloaded into a subagent or fired as the prompt of a session-scoped scheduled
+  task any more. `/feedback-triage` stays invocable by the model. **Action**: re-run `harness-sync.sh` to vendor
+  the flag (a project that wants the model to start one of them removes the line from its copy).
+
 ## 0.8.0 — 2026-12-02
 
 New checks for adopting projects (each can be switched off): xcodebuild signing in CI (#27), GitHub Advanced Security
