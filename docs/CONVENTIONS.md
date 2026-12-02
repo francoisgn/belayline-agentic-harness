@@ -247,8 +247,8 @@ guidance: no new label, check or required line; a project adopts what helps.
 
 **Module boundaries: the project's own tool.** The harness prescribes no architecture and ships no checker. Where
 the project has modules (crates, packages, layers), it declares the allowed dependencies in the form its stack
-already has and runs the check in its local gate and its CI (a layering check such as LightCraft's
-`cargo xtask layers`, `import-linter`, `dependency-cruiser`, Gradle or Bazel visibility, a CODEOWNERS entry per
+already has and runs the check in its local gate and its CI (a layering check such as a
+`cargo xtask layers` command, `import-linter`, `dependency-cruiser`, Gradle or Bazel visibility, a CODEOWNERS entry per
 module). The project names that command in its `CLAUDE.md` or `AGENTS.md` so agents run it before opening a PR. A
 lot that must cross a boundary changes the declaration **in the same lot**, so the exception is reviewed with it.
 A project with no modules skips this.
@@ -283,18 +283,19 @@ module, interface or file can break each other once both are merged. To lower th
 open PRs on the same modules before opening (§Pull requests), and merge one at a time with the next lot updated
 from the base (a merge, never a rebase of a shared branch). When it happens inside a batch, follow §Batches (freeze,
 the last-merged author fixes, revert past the bound). On the integration branch: the author of the lot merged last
-fixes forward or reverts it at once (`git revert -m 1 <merge>` or the squash commit), reopening its issue; the
-other author reviews the fix. A red base is fixed before anything else is merged.
+fixes forward, within the project's bound (default: one working session); past it, a maintainer reverts by a PR
+(`git revert -m 1 <merge>` or the squash commit) and reopens its issue. The other author reviews the fix. A red base is fixed before anything else is merged.
 
 **Signals, not limits.** A lot was too big when: it broke another green lot; its review took more rounds than the
-bound ([REVIEW-ROUNDS](REVIEW-ROUNDS.md)); its revert was not clean; CI time per merge grew
-([FINOPS](FINOPS.md#friction-kpis-per-pr-opt-in) §4 reports rounds, relaunches and CI per PR where the project
-records them). The maintainer reads them and adjusts the project's threshold or the way the next lot is cut;
+bound ([REVIEW-ROUNDS](REVIEW-ROUNDS.md#convergence-a-settled-finding-stays-settled)); its revert was not clean; CI runs or re-runs per merged PR grew
+([FINOPS](FINOPS.md#friction-kpis-per-pr-opt-in) §4 reports rounds, relaunches and re-runs per PR where the project
+records them; CI time is read from the CI provider's own metrics). The maintainer reads them and adjusts the project's threshold or the way the next lot is cut;
 nothing is refused for a past signal.
 
 **Who can do what** (lowest role that suffices): a contributor writes `Radius:` and `Size:` and runs the project's
 boundary check; a maintainer decides the heavier path, merges, and reverts; an admin adds the boundary check to the
-CI and, if wanted, the thresholds.
+CI. Thresholds, if any, are written next to the boundary command in the project's `CLAUDE.md` or `AGENTS.md`.
+There is nothing to turn on: adopting this is reading this section.
 
 ## GitHub comments
 - **Claim**: a comment whose **first line** is `/claim <id>`, with a `Context:` line (branch, worktree, session:
