@@ -14,7 +14,9 @@ moving to this version.
   `closes` and `refs`, and the PR's issue is the first `Closes`, else the first `Refs`. The merge gate and
   `readme-progress.py` import it; pr-hygiene.yml carries its pattern verbatim (checked by a test). Changes: the
   merge gate now accepts decorated lines; pr-hygiene no longer counts `Closes owner/repo#n` (another repository's
-  issue) as this PR's issue line; the README progress block ignores issue lines inside HTML comments.
+  issue) as this PR's issue line; the README progress block ignores issue lines inside HTML comments; everywhere, the keyword and `#n`
+  must share a line (`Closes\n#4` no longer counts) and `#n` must end on a word boundary (`Closes #4abc` no longer
+  counts).
   **Action**: update the harness (`pr-issue-line.py` arrives next to `merge-gate.py`). A project with its own
   issue-line regex (claim check, sweep, ledger) can load `.harness/scripts/pr-issue-line.py` by path and call
   `parse`, `issue` or `linked` instead.

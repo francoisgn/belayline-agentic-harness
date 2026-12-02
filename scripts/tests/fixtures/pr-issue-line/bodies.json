@@ -17,6 +17,7 @@
     {"name": "no space before the number", "body": "Closes#4\nCloses:#5\n", "closes": [], "refs": []},
     {"name": "keyword and number on two lines", "body": "Closes\n#4\n", "closes": [], "refs": []},
     {"name": "number glued to a word", "body": "Closes #4abc\n", "closes": [], "refs": []},
+    {"name": "non-ASCII: word boundary and digits are ASCII, as in JavaScript", "body": "Closes #12é\néfix #3\nCloses #٣\n", "closes": [12, 3], "refs": []},
     {"name": "empty body", "body": "", "closes": [], "refs": []}
   ]
 }

@@ -56,7 +56,7 @@ class OneGrammarTest(unittest.TestCase):
     pattern, checked here character for character."""
 
     def test_no_other_grammar_in_the_scripts(self):
-        keywords = re.compile(r"close\[sd\]\?")
+        keywords = re.compile(r"close\[sd\]|\(\?:closes?\||\bcloses\|refs|refs\?\)")
         owners = sorted(p.name for p in (ROOT / "scripts").glob("*.py") if keywords.search(p.read_text(encoding="utf-8")))
         self.assertEqual(owners, ["pr-issue-line.py"])
 
