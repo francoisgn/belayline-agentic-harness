@@ -20,6 +20,22 @@ moving to this version.
   `artifacts.items` (the seed is never rewritten: add the key by hand), set `HARNESS_ARTIFACT_STORAGE` on the machine
   that reaches the storage, and, for the end-of-lot check, an `artifacts.production_check` command.
 
+- **One parser for a PR's issue line** (#148): pr-hygiene.yml, the merge gate and the README progress / status sweep
+  (`readme-progress.py`, `issue-reconcile.py`) each carried their own `Closes/Refs #n` pattern, so a body one check
+  accepted could be one another ignored (`- Closes #12`, `**Closes #12**`, `LOT-012 · Closes #12` passed
+  pr-hygiene but failed the merge gate's line-start rule). New `scripts/pr-issue-line.py` (vendored to
+  `.harness/scripts/`) holds the one grammar, stated in CONVENTIONS §Pull requests: a GitHub closing keyword or
+  `Refs`, an optional `:`, `#n` of this repository, anywhere in a line, never in an HTML comment; it returns
+  `closes` and `refs`, and the PR's issue is the first `Closes`, else the first `Refs`. The merge gate and
+  `readme-progress.py` import it; pr-hygiene.yml carries its pattern verbatim (checked by a test). Changes: the
+  merge gate now accepts decorated lines; pr-hygiene no longer counts `Closes owner/repo#n` (another repository's
+  issue) as this PR's issue line; the README progress block ignores issue lines inside HTML comments; everywhere, the keyword
+  and `#n` must share a line (`Closes\n#4` no longer counts) and `#n` must end on a word boundary (`Closes #4abc` no longer
+  counts).
+  **Action**: update the harness (`pr-issue-line.py` arrives next to `merge-gate.py`). A project with its own
+  issue-line regex (claim check, sweep, ledger) can load `.harness/scripts/pr-issue-line.py` by path and call
+  `parse`, `issue` or `linked` instead.
+
 - **Compliance agents vendored only when enabled** (#132): `harness-sync.sh` vendored the whole agents folder, so the
   descriptions of the 9 compliance agents and of `/compliance-review` (~750 tokens, chars/4) loaded in every session
   of an adopted project, whatever `.harness/config.json` › `compliance` said. The sync now vendors

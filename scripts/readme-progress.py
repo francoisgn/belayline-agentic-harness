@@ -16,8 +16,8 @@ Lot state, first rule that applies (open issues with zero or several `status:` l
   ⚪ to do        otherwise;   ⚠ no sub-issue: the epic has none (never guessed)
 Lots column: the `LOT-…` ids found at the start of the sub-issues' titles, so the block names every lot a milestone-like
 epic holds (readme-check.py requires each id of docs/LOTS.md in the block); the column is absent when none has one.
-A PR belongs to a lot when its body names the epic or one of its sub-issues after Closes/Fixes/Resolves/Refs (`#n`);
-a PR closed without merge is not linked.
+A PR belongs to a lot when its body names the epic or one of its sub-issues on an issue line (Closes/Fixes/Resolves/Refs
+`#n`, read by pr-issue-line.py); a PR closed without merge is not linked.
 Milestone state: 🟢 closed or all issues closed · 🔵 some closed · ⚪ none closed · ⚠ no issue.
 
 Usage: readme-progress.py [--repo owner/name] [--readme README.md] [--check]
@@ -29,8 +29,10 @@ API (REST, 2022-11-28): GET /repos/{o}/{r}/issues, /issues/{n}/sub_issues, /pull
 """
 import argparse
 import difflib
+import importlib.util
 import json
 import os
+import pathlib
 import re
 import sys
 import urllib.error
@@ -47,10 +49,13 @@ READY = "status: ready"
 ON_HOLD = "status: on-hold"
 PER_PAGE = 100
 MAX_PAGES = 50   # 5,000 items per list: a bound, so a misbehaving API cannot loop forever
-# Closing keywords of GitHub (docs.github.com/en/issues/tracking-your-work-with-issues/linking-a-pull-request-to-an-issue)
-# plus `Refs`, used by the harness for a partial PR (CONVENTIONS.md §Pull requests)
 LOT_ID = re.compile(r"LOT-[A-Za-z0-9]+\b")   # id of readme-check.py, read here at the start of a sub-issue title
-LINK_RE = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?)\b:?\s+#(\d+)", re.I)
+# A PR's linked issues: its Closes/Fixes/Resolves/Refs #n lines, read by the one parser vendored next to this script
+_spec = importlib.util.spec_from_file_location("pr_issue_line",
+                                               pathlib.Path(__file__).resolve().with_name("pr-issue-line.py"))
+_issue_line = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_issue_line)
+linked_issues = _issue_line.linked
 
 
 class FetchError(Exception):
@@ -99,7 +104,7 @@ def lot_row(epic, subs, pulls):
     """Row of one lot (pure function): {issue, title, url, state, done, total, lots, pulls}."""
     numbers = {epic["number"]} | {s["number"] for s in subs}
     linked = [p for p in pulls if p.get("state") == "open" or p.get("merged_at")]
-    linked = [p for p in linked if numbers & {int(n) for n in LINK_RE.findall(p.get("body") or "")}]
+    linked = [p for p in linked if numbers & linked_issues(p.get("body"))]
     linked.sort(key=lambda p: p["number"])
     done = sum(1 for s in subs if s["state"] == "closed")
     lots = []
