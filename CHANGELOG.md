@@ -13,6 +13,37 @@ moving to this version.
   indentation to the key's plus N, and a multi-line, unterminated or `#`-commented plain inline scalar is reported as an unextracted
   step (the test fails). Test-only; no switch needed. **Action**: none.
 
+- **Binary delivery artefacts: a release asset plus off-git storage, never in git** (#112): store visuals, videos,
+  signed builds and PDFs in git (even with LFS) weigh on every clone and spend a quota for no useful diff.
+  BRANCHING-RELEASE gains §Binary artefacts (six points, the public-repository warning: release assets are public
+  there). New vendored `.harness/scripts/archive-artifact.py <name> <version> <files…>`: reproducible zip with
+  `SHA256SUMS`, manifest and explicit order, plus `.sha256`; attached to the existing release `v<version>`, removed
+  from the previous release only once the upload is listed; refused in a release for an artefact declared
+  `sensitive`, or not declared `publishable` in a public repository; copied to
+  `<storage root>/<repo>/<artefact>/<version>/` (`HARNESS_ARTIFACT_STORAGE` or `artifacts.storage_root`), reported
+  "not done" (exit 3, with the `--no-release` command for a machine that reaches it) when the root is unset or
+  unreachable. `/lot-finish` runs `archive-artifact.py --check` (the project's `artifacts.production_check` per
+  artefact), skipped when none is declared. New `.harness/config.json` key `artifacts` (seed and ADOPTION table).
+  **Action**: none unless the project ships binary artefacts; then declare them in `.harness/config.json` ›
+  `artifacts.items` (the seed is never rewritten: add the key by hand), set `HARNESS_ARTIFACT_STORAGE` on the machine
+  that reaches the storage, and, for the end-of-lot check, an `artifacts.production_check` command.
+
+- **One parser for a PR's issue line** (#148): pr-hygiene.yml, the merge gate and the README progress / status sweep
+  (`readme-progress.py`, `issue-reconcile.py`) each carried their own `Closes/Refs #n` pattern, so a body one check
+  accepted could be one another ignored (`- Closes #12`, `**Closes #12**`, `LOT-012 · Closes #12` passed
+  pr-hygiene but failed the merge gate's line-start rule). New `scripts/pr-issue-line.py` (vendored to
+  `.harness/scripts/`) holds the one grammar, stated in CONVENTIONS §Pull requests: a GitHub closing keyword or
+  `Refs`, an optional `:`, `#n` of this repository, anywhere in a line, never in an HTML comment; it returns
+  `closes` and `refs`, and the PR's issue is the first `Closes`, else the first `Refs`. The merge gate and
+  `readme-progress.py` import it; pr-hygiene.yml carries its pattern verbatim (checked by a test). Changes: the
+  merge gate now accepts decorated lines; pr-hygiene no longer counts `Closes owner/repo#n` (another repository's
+  issue) as this PR's issue line; the README progress block ignores issue lines inside HTML comments; everywhere, the keyword
+  and `#n` must share a line (`Closes\n#4` no longer counts) and `#n` must end on a word boundary (`Closes #4abc` no longer
+  counts).
+  **Action**: update the harness (`pr-issue-line.py` arrives next to `merge-gate.py`). A project with its own
+  issue-line regex (claim check, sweep, ledger) can load `.harness/scripts/pr-issue-line.py` by path and call
+  `parse`, `issue` or `linked` instead.
+
 - **Compliance agents vendored only when enabled** (#132): `harness-sync.sh` vendored the whole agents folder, so the
   descriptions of the 9 compliance agents and of `/compliance-review` (~750 tokens, chars/4) loaded in every session
   of an adopted project, whatever `.harness/config.json` › `compliance` said. The sync now vendors

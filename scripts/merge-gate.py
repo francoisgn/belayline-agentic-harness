@@ -53,8 +53,6 @@ SECTION_RE = re.compile(r"^(?:#{1,6}[ \t]*|\*\*)Open questions\b[*: \t]*(.*)$", 
 SECTION_END_RE = re.compile(r"^(?:#{1,6}\s|\*\*[^*]+\*\*|-{3,}\s*$)")
 NONE_RE = re.compile(r"^(?:none|nothing|n/a)\.?$", re.I)
 COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
-ISSUE_LINE_RE = re.compile(r"^(?:(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?)\b:?\s+#\d+|Direct-PR:[ \t]*\S)",
-                           re.I | re.M)
 CLAIM_RE = re.compile(r"^Claim:[ \t]*\S", re.M)
 MODELS_RE = re.compile(r"^Author model:[ \t]*(.*?)[ \t]*[·|;][ \t]*reviewer:[ \t]*(.*?)[ \t]*$", re.M | re.I)
 DOCS_RE = re.compile(r"^Docs:[ \t]*(\S.*)$", re.M)
@@ -84,6 +82,18 @@ def _load_flow():
 
 
 flow = _load_flow()
+
+
+def _load_issue_line():
+    """pr-issue-line.py, vendored in the same folder: the single parser of a PR's issue line."""
+    path = pathlib.Path(__file__).resolve().with_name("pr-issue-line.py")
+    spec = importlib.util.spec_from_file_location("pr_issue_line_shared", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+issue_line = _load_issue_line()
 
 
 class FetchError(Exception):
@@ -243,7 +253,7 @@ def check_body(body, lines, ledger):
         return None
     text = COMMENT_RE.sub("", body)
     gaps = []
-    if "issue" in lines and not ISSUE_LINE_RE.search(text):
+    if "issue" in lines and not (issue_line.linked(text) or issue_line.direct_pr(text)):
         gaps.append("Closes/Refs #n (or Direct-PR:)")
     if "claim" in lines and not CLAIM_RE.search(text):
         gaps.append("Claim:")
