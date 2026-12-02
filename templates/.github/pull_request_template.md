@@ -17,7 +17,7 @@ Claim: <!-- identifier of the active /claim of the issue -->
 
 <!-- Reviews: each verdict (adversarial, compliance) is posted as a comment, the first negative one included
      (REVIEW-ROUNDS.md §Traceability). Settled findings, one per line, starting with [fixed],
-     [declined: false positive] or [declined: not worth it] (REVIEW-ROUNDS.md §Convergence). A lot that stays big
+     [declined: false positive], [declined: not worth it] or [deferred: #n] (REVIEW-ROUNDS.md §Convergence). A lot that stays big
      says why in one line (METHODOLOGY.md §5). -->
 
 <!-- Doc impact (CONVENTIONS.md §Ledger): the doc files this change makes untrue, or "none (<reason>)". With a

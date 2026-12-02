@@ -130,7 +130,10 @@ Rules:
   missing), CI-BUDGET §2.
 - **Bounded loops** (after the repair loop of OpenHarness, [`autopilot/service.py`](https://github.com/HKUDS/OpenHarness/blob/main/src/openharness/autopilot/service.py), `repair max_rounds`, read on 2026-11-07):
   at most **3 review rounds** and **6 CI-tested pushes** per PR; beyond that, the orchestrator stops the author, writes
-  the diagnosis on the issue and reassigns (model above, spec to clarify, or a human).
+  the diagnosis on the issue and reassigns (model above, spec to clarify, or a human). A round is one fix commit,
+  whatever reviewer triggered it; minor bot findings after the bound go to the next needed push or a follow-up issue,
+  a 4th round for a real defect needs the operator, asked once on the PR; the stop-and-reassign above applies if
+  they decline or the work is blocked ([REVIEW-ROUNDS](REVIEW-ROUNDS.md) §Convergence).
 
 ## 4. Watching for drift
 
@@ -141,7 +144,7 @@ The dashboard (`flow-report.yml`, script `flow-metrics.py`) computes every day, 
 | Claimed issue (`/claim`, label `status: claimed`) with no activity | 24 h | Session dead or silently blocked | Watchdog: stop, note the state, release the issue |
 | Ready PR with no activity / draft | 24 h / 120 h | Review or author stalled | Nudge the right actor |
 | CI-tested pushes on a PR (distinct SHAs, skipped or cancelled runs excluded) | > 6 | Trial-push loop | Stop, local diagnosis, one commit per round |
-| Reviews on a PR | > 3 | Review loop (fixes to the instance, not the class) | Cross-check, REVIEW-ROUNDS §3 |
+| Reviews on a PR (every GitHub review counts, clean bot reviews too; the round rule counts fix commits) | > 3 | Review loop (fixes to the instance, not the class) | Cross-check, REVIEW-ROUNDS §3 |
 | `status: blocked`, `status: needs-decision` | any | External bottleneck or product decision | Escalate to the operator, with the exact question |
 | Median time from open to merge | trend | Flow | Compare week over week |
 | Merged PRs, agents / humans | trend | Agentic volume | Calibrate CI and review (CI-BUDGET §5) |
@@ -190,7 +193,7 @@ compute an answer: it keeps the data readable, and the operator draws the conclu
 
 The data, written as part of the normal flow:
 - **Outcome of each finding**: the settled findings listed in the PR start with `[fixed]`,
-  `[declined: false positive]` or `[declined: not worth it]` ([REVIEW-ROUNDS](REVIEW-ROUNDS.md), convergence).
+  `[declined: false positive]`, `[declined: not worth it]` or `[deferred: #n]` ([REVIEW-ROUNDS](REVIEW-ROUNDS.md), convergence).
 - **Defects that got through**: a `type: bug` or `type: security` issue found after a merge carries the line
   `Introduced by #NNN` (the PR that brought it, when known; [METHODOLOGY](METHODOLOGY.md) §6).
 - **Context**: the verdict line names the reviewer's model, the PR's model line names the author's
@@ -208,7 +211,7 @@ q 'is:issue "Introduced by"'                       # defects that got through (t
 q 'is:pr is:merged "Adversarial review (fable)"'   # PRs reviewed by a model: write the name the verdicts use
 # The settled findings of one PR (body and comments): a tag counts only at the start of a line
 { gh api repos/OWNER/REPO/pulls/N --jq .body; gh api repos/OWNER/REPO/issues/N/comments --paginate --jq '.[].body'; } |
-  grep -oE '^[[:space:]]*([-*] )?\[(fixed|declined: false positive|declined: not worth it)\]' |
+  grep -oE '^[[:space:]]*([-*] )?\[(fixed|declined: false positive|declined: not worth it|deferred: #[0-9]+)\]' |
   sed 's/^[-* ]*//' | sort | uniq -c
 ```
 
