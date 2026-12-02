@@ -5,6 +5,10 @@ moving to this version.
 
 ## Unreleased
 
+- **Fix: `pr-issue-line.py` warned on every run** (#189 follow-up): its docstring held `\d` in a non-raw string
+  (`SyntaxWarning: invalid escape sequence`, an error in a later Python). Raw docstring; a test now compiles every
+  `scripts/*.py` with warnings as errors. **Action**: none (the sync brings the script).
+
 - **Binary delivery artefacts: a release asset plus off-git storage, never in git** (#112): store visuals, videos,
   signed builds and PDFs in git (even with LFS) weigh on every clone and spend a quota for no useful diff.
   BRANCHING-RELEASE gains §Binary artefacts (six points, the public-repository warning: release assets are public
