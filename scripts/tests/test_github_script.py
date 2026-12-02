@@ -165,6 +165,8 @@ def read_script(lines, j):
         following = next((lines[k] for k in range(j + 1, len(lines)) if lines[k].strip()), "")
         if indent_of(following) > key_indent and not following.lstrip().startswith("#"):
             return None  # continuation lines of a multi-line scalar: not read, reported
+        if value[0] not in "\"'" and re.search(r"\s#", value):
+            return None  # a plain scalar ends at ` #`: the comment is not script (and may hide its tail)
         return unquote(value)
     body = []
     # An explicit indentation indicator fixes the content indentation (YAML 1.2.2 §8.1.1.1): key indentation + N.
@@ -370,6 +372,15 @@ class ExtractionTests(unittest.TestCase):
             found, missing = script_blocks("    steps:\n      - uses: actions/github-script@abc\n        with:\n"
                                            "          script: " + value, "t")
             self.assertEqual((found, missing), ([], ["t:2"]), value)
+
+    def test_plain_inline_value_with_a_comment_is_reported(self):
+        # YAML ends a plain scalar at ` #`: `core.info('step #1')` reaches github-script as `core.info('step`.
+        for value in ("core.info('step #1')", "a() /* # c */", "a() # c"):
+            found, missing = script_blocks("    steps:\n      - uses: actions/github-script@abc\n        with:\n"
+                                           "          script: " + value + "\n", "t")
+            self.assertEqual((found, missing), ([], ["t:2"]), value)
+        self.check("      - uses: actions/github-script@abc\n        with:\n          script: core.info('a#b')\n",
+                   "core.info('a#b')")
 
     def test_unterminated_quote_is_reported(self):
         found, missing = script_blocks("    steps:\n      - uses: actions/github-script@abc\n        with:\n"

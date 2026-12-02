@@ -10,7 +10,7 @@ moving to this version.
   merged a step opened by a bare `-` into the previous one, and ignored an explicit indentation indicator
   (`script: >2`), so a script could be compiled as other text than github-script runs while the test stayed green.
   `script:` is now read only as a child of the step's `with:`, a bare `-` opens a step, `|N`/`>N` set the content
-  indentation to the key's plus N, and a multi-line or unterminated inline scalar is reported as an unextracted
+  indentation to the key's plus N, and a multi-line, unterminated or `#`-commented plain inline scalar is reported as an unextracted
   step (the test fails). Test-only; no switch needed. **Action**: none.
 
 - **Compliance agents vendored only when enabled** (#132): `harness-sync.sh` vendored the whole agents folder, so the
