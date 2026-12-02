@@ -21,8 +21,14 @@ const core = { failed: null, warnings: [], notices: [], infos: [],
   notice(m) { this.notices.push(m); }, info(m) { this.infos.push(m); } };
 const pr = JSON.parse(process.env.TEST_PR);
 const context = { payload: { pull_request: pr }, repo: { owner: 'o', repo: 'r' } };
-const github = { paginate: async () => [], rest: { pulls: { listFiles: null },
-  issues: { addLabels: async () => ({}) }, repos: { getContent: async () => ({}) } } };
+const files = JSON.parse(process.env.TEST_FILES || '[]');   // [{filename, status, text}]
+const github = { paginate: async () => files, rest: { pulls: { listFiles: null },
+  issues: { addLabels: async () => ({}) },
+  repos: { getContent: async ({ path }) => {
+    const f = files.find((x) => x.filename === path);
+    if (!f || f.text === undefined) { const e = new Error('Not Found'); e.status = 404; throw e; }
+    return { data: { content: Buffer.from(f.text).toString('base64'), encoding: 'base64' } };
+  } } } };
 // As actions/github-script v9 runs it: the script is the body of an async function whose parameters are the injected
 // names (dist/index.js callAsyncFunction), so redeclaring one with const/let is a SyntaxError, as on a real runner.
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
@@ -68,14 +74,14 @@ class LedgerCheckTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def run_check(self, body, labels=()):
-        pr = {"number": 7, "draft": False, "body": body, "user": {"login": "someone"},
-              "base": {"ref": "develop"}, "head": {"ref": "feat/x", "sha": "abc"},
+    def run_check(self, body, labels=(), base="develop", default="develop", files=(), draft=False):
+        pr = {"number": 7, "draft": draft, "body": body, "user": {"login": "someone"},
+              "base": {"ref": base}, "head": {"ref": "feat/x", "sha": "abc"},
               "labels": [{"name": n} for n in labels]}
-        env = dict(os.environ, TEST_PR=json.dumps(pr), FLOW="", FLOW_BASES="", REQUIRE_ISSUE="true",
+        env = dict(os.environ, TEST_PR=json.dumps(pr), TEST_FILES=json.dumps(list(files)), FLOW="", FLOW_BASES="", REQUIRE_ISSUE="true",
                    LEDGER_LABEL="ledger", LEDGER_HEADING="### Ledger", REQUIRE_CHANGELOG="false",
                    CHANGELOG_HEADING="## Changelog", PROMOTION_HEADS="develop beta", EXEMPT_AUTHORS="",
-                   DOCS_CODE_PATHS="", INTEGRATION_BRANCH="", DEFAULT_BRANCH="develop")
+                   DOCS_CODE_PATHS="", INTEGRATION_BRANCH="", DEFAULT_BRANCH=default)
         run = subprocess.run([NODE, str(self.js)], env=env, capture_output=True, text=True, timeout=30, check=False)
         self.assertEqual(run.returncode, 0, run.stderr)
         return json.loads(run.stdout.strip().splitlines()[-1])
@@ -112,6 +118,72 @@ class LedgerCheckTests(unittest.TestCase):
     def test_unclosed_block_fails(self):
         core = self.run_check("Closes #1\n\n### Ledger\n\n```changelog\nAdded Y\n")
         self.assertIn("not closed", core["failed"] or "")
+
+
+def wf(name, on_block):
+    return {"filename": f".github/workflows/{name}", "status": "modified", "text": f"name: x\non:\n{on_block}\njobs: {{}}\n"}
+
+
+class DefaultBranchOnlyTests(LedgerCheckTests):
+    """A PR to a base that is not the default branch: files that only act from the default branch (LESSONS L50)."""
+    BODY = "Closes #1\n\n### Ledger\n\nNone (x)\n"
+
+    def inert(self, files, **kw):
+        core = self.run_check(self.BODY, files=files, base="beta", default="master", **kw)
+        self.assertIsNone(core["failed"])
+        return [w for w in core["warnings"] if "default branch" in w and "inert" in w]
+
+    def test_default_branch_only_triggers_warn_with_the_file_list(self):
+        files = [wf("a.yml", "  issues:\n    types: [opened]"), wf("b.yml", "  schedule:\n    - cron: '0 0 * * 1'"),
+                 wf("c.yml", "  workflow_dispatch:"), wf("d.yml", "  pull_request_target:"),
+                 wf("e.yml", "  issue_comment:")]
+        got = self.inert(files)
+        self.assertEqual(len(got), 1, got)
+        for name in "abcde":
+            self.assertIn(f".github/workflows/{name}.yml", got[0])
+        self.assertIn("master", got[0])
+        self.assertIn("beta", got[0])
+
+    def test_issue_forms_and_dependabot_warn(self):
+        files = [{"filename": ".github/ISSUE_TEMPLATE/bug.yml", "status": "added"},
+                 {"filename": ".github/ISSUE_TEMPLATE/config.yml", "status": "modified"},
+                 {"filename": ".github/dependabot.yml", "status": "modified"},
+                 {"filename": ".github/dependabot.yaml", "status": "added"}]
+        got = self.inert(files)
+        self.assertEqual(len(got), 1, got)
+        for path in (f["filename"] for f in files):
+            self.assertIn(path, got[0])
+
+    def test_inline_and_scalar_triggers(self):
+        for on in ("on: [push, issues]", "on: schedule", "on: workflow_dispatch"):
+            f = {"filename": ".github/workflows/x.yml", "status": "added", "text": f"name: x\n{on}\njobs: {{}}\n"}
+            self.assertEqual(len(self.inert([f])), 1, on)
+
+    def test_nothing_to_say_when_the_files_work_on_this_base(self):
+        files = [wf("ci.yml", "  push:\n  pull_request:\n  workflow_call:"),
+                 {"filename": ".github/workflows/gone.yml", "status": "removed"},
+                 {"filename": "README.md", "status": "modified"},
+                 {"filename": ".github/workflows/notes.md", "status": "modified"}]
+        self.assertEqual(self.inert(files), [])
+
+    def test_text_mentioning_a_trigger_is_not_a_trigger(self):
+        f = {"filename": ".github/workflows/x.yml", "status": "modified",
+             "text": "name: x\non:\n  push:\n# issues: no\njobs:\n  a:\n    env:\n      schedule: weekly\n"}
+        self.assertEqual(self.inert([f]), [])
+
+    def test_silent_on_the_default_branch_and_without_default_branch_info(self):
+        files = [wf("a.yml", "  issues:")]
+        core = self.run_check(self.BODY, files=files, base="master", default="master")
+        self.assertEqual(core["warnings"], [])
+        core = self.run_check(self.BODY, files=files, base="beta", default="")
+        self.assertEqual(core["warnings"], [])
+
+    def test_a_draft_is_warned_too(self):
+        self.assertEqual(len(self.inert([wf("a.yml", "  issues:")], draft=True)), 1)
+
+    def test_a_workflow_that_cannot_be_read_is_not_listed(self):
+        f = {"filename": ".github/workflows/a.yml", "status": "added"}   # no content: getContent 404s
+        self.assertEqual(self.inert([f]), [])
 
 
 if __name__ == "__main__":
