@@ -29,8 +29,8 @@ The required hosts (e.g. `download.swift.org`, `github.com`, `release-assets.git
 environment's allowed domains. Public example: `scripts/cloud-setup.sh` of HFRnow (Swift 6.2.x + SwiftLint);
 install into a fixed folder (e.g. `/opt/swift`) at the version pinned by the CI.
 `toolchain-parity.py` (docs job of `docs-security.yml`, input `toolchain-parity`) fails when a `<TOOL>_VERSION=` pin
-of `scripts/cloud-setup.sh` differs from the workflows' `<tool>-version:` or `<TOOL>_VERSION:`, and says "could not
-check" on a pin it cannot read; another path, regexes for other pin forms and exceptions with a reason go in
+of `scripts/cloud-setup.sh` differs from the workflows' `<tool>-version:` or `<TOOL>_VERSION:` (compared as written:
+`1.22` is not `1.22.0`), and says "could not check" on a pin it cannot read; another path, regexes for other pin forms and exceptions with a reason go in
 `.harness/config.json` › `toolchain_parity` (`setup_script: ""` switches it off).
 
 ## 3. Handing over to the Mac: the handoff script

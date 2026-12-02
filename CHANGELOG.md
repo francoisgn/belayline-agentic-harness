@@ -8,7 +8,8 @@ moving to this version.
 - **Toolchain pin parity: the cloud setup script installs the CI's versions** (#128, retires L59):
   `toolchain-parity.py` (vendored as `.harness/scripts/toolchain-parity.py`, standard library only) reads each
   `<TOOL>_VERSION=` pin of `scripts/cloud-setup.sh` (`export`, quotes, `${VAR:-x}` default) and the workflows'
-  `<tool>-version:` / `<TOOL>_VERSION:` keys (`swift-version` and `SWIFT_VERSION` are one tool); a different version,
+  `<tool>-version:` / `<TOOL>_VERSION:` keys (`swift-version` and `SWIFT_VERSION` are one tool); versions are compared
+  as written (`1.22` is not `1.22.0`, only a leading `v` is ignored); a different version,
   or two CI pins that disagree, fails; a computed value, an expression, a matrix list or a tool the CI does not show
   says "could not check", never OK. No setup script: nothing checked. `.harness/config.json` › `toolchain_parity`
   takes another `setup_script` path (`""` switches it off), `tools` regexes (one group) for other pin forms, and

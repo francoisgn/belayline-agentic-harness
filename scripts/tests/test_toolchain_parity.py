@@ -180,6 +180,36 @@ class ParityTests(unittest.TestCase):
         code, out = Repo(setup=setup, workflows={"ci.yml": ci}).run()
         self.assertEqual(code, 0, out)
 
+    def test_byte_order_mark_does_not_hide_the_first_pin(self):
+        setup = "﻿PYTHON_VERSION=3.11\nNODE_VERSION=20\n"
+        ci = CI.replace("swift-version: '6.2.1'", "python-version: '3.12'\n          node-version: 20")
+        code, out = Repo(setup=setup, workflows={"ci.yml": "﻿" + ci.replace('  SWIFTLINT_VERSION: "0.59.1"   # same as the cloud\n', "")}).run()
+        self.assertEqual(code, 1, out)
+        self.assertIn("python 3.11", out)
+
+    def test_empty_group_of_a_declared_pattern_could_not_check(self):
+        setup = SETUP + "MYTOOL_PIN=\n"
+        ci = CI + "# x\n    container: mytool:\n"
+        cfg = {"toolchain_parity": {"tools": [{"name": "mytool", "setup": r"MYTOOL_PIN=([0-9.]*)", "ci": r"mytool:([0-9.]*)"}]}}
+        code, out = Repo(setup=setup, workflows={"ci.yml": ci}, config=cfg).run()
+        self.assertEqual(code, 2, out)
+        self.assertIn("could not check", out)
+
+    def test_continuation_or_chained_command_could_not_check(self):
+        for line in ('SWIFT_VERSION=\\\n  6.2.1', "SWIFT_VERSION=6.2.1&&echo", "SWIFT_VERSION=6.2.1|tee x"):
+            with self.subTest(line=line):
+                code, out = Repo(setup=SETUP.replace('SWIFT_VERSION="6.2.1"', line)).run()
+                self.assertEqual(code, 2, out)
+                self.assertIn("could not check", out)
+
+    def test_versions_are_compared_as_written(self):
+        code, out = Repo(workflows={"ci.yml": CI.replace("'6.2.1'", "'6.2'")}).run()
+        self.assertEqual(code, 1, out)
+
+    def test_yaml_extension_and_crlf_are_read(self):
+        code, out = Repo(setup=SETUP.replace("\n", "\r\n"), workflows={"ci.yaml": CI.replace("\n", "\r\n")}).run()
+        self.assertEqual(code, 0, out)
+
     def test_unreadable_config_could_not_check(self):
         repo = Repo()
         (repo.root / ".harness").mkdir()

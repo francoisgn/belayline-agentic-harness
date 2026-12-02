@@ -6,9 +6,10 @@ reverse. Checked, every finding listed:
 - each version the setup script pins (default `scripts/cloud-setup.sh`), read from a `<TOOL>_VERSION=<value>` shell
   assignment (`export`, quotes and a `${VAR:-<value>}` default understood), equals the one the workflows of
   `.github/workflows/` pin for that tool, read from a `<tool>-version:` or `<TOOL>_VERSION:` key (`swift-version`
-  and `SWIFT_VERSION` are both the tool `swift`; a leading `v` is ignored); two CI pins that disagree also fail;
+  and `SWIFT_VERSION` are both the tool `swift`); versions are compared as written, only a leading `v` is ignored
+  (`1.22` is not `1.22.0`: pin the same text on both sides); two CI pins that disagree also fail;
 - a pin the reader cannot take (computed value, `${{ }}` expression, matrix list, block value), or a tool the CI does
-  not show, answers "could not check", never OK. Only the setup script's pins are compared: a version the CI pins
+  not show (composite actions under `.github/actions/` are not read), answers "could not check", never OK. Only the setup script's pins are compared: a version the CI pins
   for a tool the cloud does not install is not this check's business.
 Settings, `.harness/config.json` › `toolchain_parity` (every key optional):
   `setup_script` (path from the root; "" switches the check off); `tools`: [{"name": "<tool>", "setup": "<regex>",
@@ -58,7 +59,7 @@ def shell_value(rest):
     m = SHELL_DEFAULT.match(value)
     if m:
         value = m.group(1).strip("\"'")
-    if not value or any(c in value for c in "$`()"):
+    if not value or any(c in value for c in "$`()\\&|<>"):
         return None
     return value
 
@@ -101,7 +102,7 @@ def declared_pins(text, regex):
     found = []
     for number, line in code_lines(text):
         for m in regex.finditer(line):
-            found.append((number, m.group(1)))
+            found.append((number, m.group(1) or None))  # an empty or unmatched group is unreadable
     return found
 
 
@@ -181,7 +182,7 @@ def main(argv=None):
         print(f"could not check: the setup script {setup_rel} ({DEFAULT_CONFIG} › {SECTION}.setup_script) does not exist")
         return 2
     try:
-        setup_text = setup_path.read_text(encoding="utf-8")
+        setup_text = setup_path.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError) as exc:
         print(f"could not check: {setup_rel}: {exc}")
         return 2
@@ -191,7 +192,7 @@ def main(argv=None):
     if folder.is_dir():
         for path in sorted(p for p in folder.iterdir() if p.is_file() and p.suffix in (".yml", ".yaml")):
             try:
-                workflows.append((str(rel_dir / path.name), path.read_text(encoding="utf-8")))
+                workflows.append((str(rel_dir / path.name), path.read_text(encoding="utf-8-sig")))
             except (OSError, UnicodeDecodeError) as exc:
                 unchecked.append(f"could not check {rel_dir / path.name}: {exc}")
 
