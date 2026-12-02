@@ -5,6 +5,13 @@ moving to this version.
 
 ## Unreleased
 
+- **Code Mode documented as an option for local sessions, `guard-git` tested on its commands** (#142): `docs/FINOPS.md`
+  §3 and `docs/factory/spawn-economics.md` describe Claude Code's experimental Code Mode (fewer tokens on tasks with
+  many related tool calls, per the vendor doc read 2026-12-02): terminal sessions only, never cloud sessions, enabled
+  by the user, how rules and hooks apply; a measurement protocol with an empty results table. No rule, nothing turned
+  on. `test_guard_git.py` gains `test_code_mode_command_forms` (`cd 'app' && git push …` forms, seen failing when the
+  hook stops splitting compound commands). **Action**: none.
+
 - **One parser for a PR's issue line** (#148): pr-hygiene.yml, the merge gate and the README progress / status sweep
   (`readme-progress.py`, `issue-reconcile.py`) each carried their own `Closes/Refs #n` pattern, so a body one check
   accepted could be one another ignored (`- Closes #12`, `**Closes #12**`, `LOT-012 · Closes #12` passed

@@ -135,6 +135,41 @@ Rules:
   a 4th round for a real defect needs the operator, asked once on the PR; the stop-and-reassign above applies if
   they decline or the work is blocked ([REVIEW-ROUNDS](REVIEW-ROUNDS.md) §Convergence).
 
+### Code Mode: an option for local terminal sessions, not a rule
+
+Claude Code's **Code Mode** (experimental) lets Claude write JavaScript that makes several tool calls in one step and
+returns only the part of the output it needs, which can cut the context a many-call task consumes
+([doc](https://code.claude.com/docs/en/code-mode), read 2026-12-02). The doc suggests it for a change repeated across
+many files, a search whose results need filtering, and independent commands that can run together. The only figure
+the operator has seen is one public anecdote (one task run twice, $3.41 and 31 % of context without it, $1.48 and 10 %
+with it, same answer); it proves nothing for our projects, so the harness sets **no rule** and does not turn it on.
+What the doc says, which decides where it can serve:
+
+- **Opt-in, by the user**: `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` in the shell or in `~/.claude/settings.json`; a
+  project's settings files are ignored for it, so a cloned repository cannot enable it. Off by default, "may change or
+  be removed in any release".
+- **Where**: an interactive `claude` session in a terminal. Not the VS Code panel, the Desktop app or **cloud
+  sessions**: the harness's cloud orchestrators and lot agents cannot use it. Not through a gateway. A session started
+  with it resumes only with it on. Version, model and account requirements: the doc's *Requirements*.
+- **Telemetry**: OpenTelemetry events and metrics need v2.1.329 or later, tracing v2.1.333 or later; the doc lists
+  what to leave unset to keep tool output out of the backend.
+- **Controls**: `deny` and `ask` rules and `PreToolUse` hooks apply to each tool call under its usual name (`Bash`). In
+  auto mode the classifier reviews the code, not each call, and does not see values computed at run time, so what must
+  never happen stays in rules and hooks. A hook sees a command such as `cd 'app' && git push`; the doc says to check
+  each part of a compound command. A hook that does not finish refuses the call; one that fails another way goes on to
+  the permission checks unless `"onFailure": "block"` is set. `guard-git` splits compound commands and follows a
+  quoted `cd`: `scripts/tests/test_guard_git.py::test_code_mode_command_forms` pins it.
+
+**Measurement protocol** (to run from a local terminal, before any recommendation). Take 2 or 3 lots of similar size
+and the same model, each run twice from the same commit: Code Mode off, then on. Record, per run: cost (the provider's
+console or `/cost`), the share of context used at the end, the result (tests, diff size, same behaviour or not),
+review rounds to approval, and wall-clock time. One row per run in the table below; a single pair is an anecdote, so
+the page draws no conclusion before the rows are filled.
+
+| Lot | Code Mode | Cost | Context | Result | Review rounds | Date |
+|---|---|---|---|---|---|---|
+| _none run yet_ | | | | | | |
+
 ## 4. Watching for drift
 
 The dashboard (`flow-report.yml`, script `flow-metrics.py`) computes every day, from the GitHub API:

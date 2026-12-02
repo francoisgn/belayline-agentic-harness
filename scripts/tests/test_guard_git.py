@@ -170,6 +170,26 @@ class GuardTests(unittest.TestCase):
         self.assertBlocked("cd .. && git push", cwd=self.on_feature)
         self.assertAllowed("cd wt && git push", cwd=self.on_protected)
 
+    def test_code_mode_command_forms(self):
+        # Claude Code's Code Mode can hand the hook `cd 'app' && git push` for a push made in a folder `app`
+        # (https://code.claude.com/docs/en/code-mode, §Permission checks, read 2026-12-02). The hook must split the
+        # compound command, follow the quoted `cd`, and judge the push as it does a plain one.
+        for command in ("cd 'app' && git push --force origin fix/x", "cd 'app' && git push -f origin fix/x",
+                        "cd 'app' && git push origin main", 'cd "app" && git push origin master',
+                        "cd 'app' && git push origin HEAD:develop", "cd 'app' && git commit --no-verify -m x",
+                        "cd 'a b' && git push --mirror origin"):
+            with self.subTest(command=command):
+                self.assertBlocked(command)
+        # The quoted `cd` is followed: from the feature checkout, `..` is the repository on `develop`.
+        self.assertBlocked("cd '..' && git push", cwd=self.on_feature)
+        self.assertBlocked("cd '..' && git status && git push origin HEAD", cwd=self.on_feature)
+        self.assertAllowed("cd 'wt' && git push", cwd=self.on_protected)
+        self.assertAllowed("cd 'wt' && git status && git push origin HEAD", cwd=self.on_protected)
+        for command in ("cd 'app' && git push origin fix/x", "cd 'app' && git push -u origin fix/x",
+                        "cd 'app' && git status", "cd 'app' && git commit -m x"):
+            with self.subTest(command=command):
+                self.assertAllowed(command)
+
     def test_unreadable_current_branch_fails_open(self):
         outside = tempfile.mkdtemp()
         try:
