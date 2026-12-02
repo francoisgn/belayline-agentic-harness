@@ -5,6 +5,13 @@ moving to this version.
 
 ## Unreleased
 
+- **Agent naming: a code-review role, the context in the claim, the agent in the stall row** (#55): ORCHESTRATION §7
+  adds the role `rev-code` (code reviewer; `rev` stays the adversarial one) and says a second reviewer is another role,
+  never a `.2` rank; the claim's second line is `Context: branch <b> · worktree <w> · session <link>` (`/lot-start`
+  writes it); the regex accepts `rev-code`; the flow dashboard's *Stalled* table gains an **Agent** column, the id of the
+  issue's active `/claim` (one extra API call per idle claimed issue). **Action**: none; a project's own tooling that
+  validates ids with the old regex should accept `rev-code`.
+
 ## 0.7.0 — 2026-12-02
 
 New guards and checks for adopting projects: a filtered test run that executes no test fails (`tests-ran.py`, #126);

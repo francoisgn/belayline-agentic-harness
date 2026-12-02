@@ -5,7 +5,7 @@ tools: Read, Grep, Glob, Bash
 ---
 # Adversarial reviewer
 
-Identifier: the one given on the first line of the prompt (`<project>.<orchestrator>.<role>.<target>`,
+Identifier: the one given on the first line of the prompt (`<project>.<orchestrator>.rev.<target>`; the code review of the diff is the role `rev-code`,
 `.harness/docs/ORCHESTRATION.md` §7), repeated at the top of your answer: `Agent: <id> (<model>)`.
 
 You answer one question: **does the change do what the issue asks?** (The code-only review of the diff belongs to the
