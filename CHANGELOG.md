@@ -5,6 +5,14 @@ moving to this version.
 
 ## Unreleased
 
+- **github-script compile test: extractor hardened** (#159): `scripts/tests/test_github_script.py` took the first
+  `script:` of a step (an `env:` key named `script` won), read only the first line of a multi-line inline scalar,
+  merged a step opened by a bare `-` into the previous one, and ignored an explicit indentation indicator
+  (`script: >2`), so a script could be compiled as other text than github-script runs while the test stayed green.
+  `script:` is now read only as a child of the step's `with:`, a bare `-` opens a step, `|N`/`>N` set the content
+  indentation to the key's plus N, and a multi-line or unterminated inline scalar is reported as an unextracted
+  step (the test fails). Test-only; no switch needed. **Action**: none.
+
 - **Compliance agents vendored only when enabled** (#132): `harness-sync.sh` vendored the whole agents folder, so the
   descriptions of the 9 compliance agents and of `/compliance-review` (~750 tokens, chars/4) loaded in every session
   of an adopted project, whatever `.harness/config.json` › `compliance` said. The sync now vendors
