@@ -5,6 +5,13 @@ moving to this version.
 
 ## Unreleased
 
+## 0.7.0 — 2026-12-02
+
+New guards and checks for adopting projects: a filtered test run that executes no test fails (`tests-ran.py`, #126);
+guard-git refuses branch-moving commands from reviewer subagents and commits on a detached HEAD (#125, #4); `/intent`
+asks for "Success in production" (#167, the check after the merge stays opt-in); the README progress block and its
+check agree (#178). Read the **Action** lines below: some are seeds to copy by hand (`harness.yml`).
+
 - **The harness repository runs its own issue hygiene** (#156): `issue-hygiene.yml` had no caller here, so an issue
   opened with `gh` by someone without rights (labels dropped by GitHub) stayed without `status:`. The file now has
   its own `issues` (opened, edited, labeled, unlabeled, reopened, closed) and `workflow_dispatch` triggers, as
