@@ -203,8 +203,8 @@ or a screenshot; a stylised mock-up that conveys the intent is fine):
   logo, colours or look to suggest endorsement.
 - **Screenshot vs mock-up**: a screenshot of the real product is discouraged (it dates quickly and may expose data);
   a stylised mock-up of the planned or actual UI that conveys the intent is allowed, with no real data.
-- **Legibility**: each image must stay readable as a small thumbnail (400×200 for the social preview). This is the hard requirement; chips and
-  mock-ups give way to it.
+- **Legibility**: each image must stay readable as a small thumbnail (400×200 for the social preview). This is
+  the hard requirement; chips and mock-ups give way to it.
 - Anything beyond this (more text, a logo under licence) is a deviation, recorded in the project's "Harness
   overrides".
 - The social preview **is uploaded by hand**: repository → Settings → General → Social preview
