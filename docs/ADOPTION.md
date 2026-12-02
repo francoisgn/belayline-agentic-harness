@@ -16,9 +16,10 @@ Why this mechanism (vendoring + plugin + reusable workflows) and its limits: [AD
 | `.claude/skills/<skill>/SKILL.md` | copy | Harness (`/intent`, `/lot-start`, `/lot-finish`, `/review-round`, `/feedback-triage`, `/lessons-check`, `/lesson-propose`, `/compliance-review`, `/status-report`, `/harness-update`) |
 | `.claude/agents/*.md` | copy | Harness: `adversarial-reviewer`, `issue-steward`, `doc-steward`, `flow-monitor`, `compliance-*` (only those `compliance` enables in `.harness/config.json`, [COMPLIANCE](COMPLIANCE.md) §2) |
 | `.harness/scripts/flow-metrics.py` | copy | Harness: flow dashboard (`flow-report.yml`, `/status-report`) |
-| `.harness/scripts/merge-gate.py` | copy | Harness: merge gate, "may merge now" or why not (CONVENTIONS.md §Pull requests); needs `flow-metrics.py` next to it |
-| `.harness/scripts/readme-progress.py` | copy | Harness: README progress table generated from the issues (`/readme-update`) |
-| `.harness/scripts/issue-reconcile.py` | copy | Harness: `status:` labels brought in line with issues, PRs and claims, no workflow needed (session start, after a merge, `issue-reconcile.yml`); imports `readme-progress.py` |
+| `.harness/scripts/merge-gate.py` | copy | Harness: merge gate, "may merge now" or why not (CONVENTIONS.md §Pull requests); needs `flow-metrics.py` and `pr-issue-line.py` next to it |
+| `.harness/scripts/pr-issue-line.py` | copy | Harness: the one parser of a PR's issue line, `Closes/Refs #n` (CONVENTIONS.md §Pull requests); imported by `merge-gate.py` and `readme-progress.py` |
+| `.harness/scripts/readme-progress.py` | copy | Harness: README progress table generated from the issues (`/readme-update`); needs `pr-issue-line.py` next to it |
+| `.harness/scripts/issue-reconcile.py` | copy | Harness: `status:` labels brought in line with issues, PRs and claims, no workflow needed (session start, after a merge, `issue-reconcile.yml`); imports `readme-progress.py` (and so `pr-issue-line.py`) |
 | `.harness/scripts/decisions-check.py` | copy | Harness: `docs/DECISIONS.md` has at most one decision in force per scope key (`docs-security.yml`, input `decisions`) |
 | `.harness/scripts/toolchain-parity.py` | copy | Harness: the cloud setup script (default `scripts/cloud-setup.sh`) pins the toolchain versions the workflows pin (`docs-security.yml`, input `toolchain-parity`; patterns and exceptions in `.harness/config.json` › `toolchain_parity`) |
 | `.harness/scripts/job-timeout.py` | copy | Harness: every job of `.github/workflows/` that runs steps has `timeout-minutes` (`docs-security.yml`, input `job-timeout`; exceptions and ceiling in `.harness/config.json` › `job_timeout`) |
