@@ -11,6 +11,11 @@ moving to this version.
   switch-off (`enabledPlugins` `false` in `.claude/settings.local.json` or `.claude/settings.json`). No code change.
   **Action**: an operator with the plugin at user scope adds that line to their adopted projects.
 
+- **Shorter skill and agent descriptions, capped** (#133): `compliance-review`, `readme-update`, `local-check`,
+  `lot-finish` and `doc-steward` descriptions cut to 258-325 characters with their trigger conditions kept (319 characters,
+  ~80 tokens per session saved in an adopted project). `check-framework.py` now fails a skill or agent `description` over 350
+  characters (`DESCRIPTION_LIMIT`). **Action**: none.
+
 - **Seeded `docs/DECISIONS.md` names the checker that runs** (#162): the template said `scripts/decisions-check.py`,
   a path that exists in the harness repository only; in an adopting project the vendored copy is
   `.harness/scripts/decisions-check.py` (`harness.manifest`; what `docs-security.yml` runs).

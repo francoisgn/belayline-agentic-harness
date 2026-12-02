@@ -240,7 +240,7 @@ Context cost (`type: feature` unless noted):
 1. `harness-sync.sh`: vendor a compliance agent (and `/compliance-review`, `compliance-reviewer`) only when
    `.harness/config.json` › `compliance` enables it; up to ~750 tokens per session.
 2. Shorten the five longest descriptions (`compliance-review`, `readme-update`, `local-check`, `lot-finish`,
-   `doc-steward`), and add a description length limit to `check-framework.py` (`type: chore`); ~200 tokens.
+   `doc-steward`), and add a description length limit to `check-framework.py` (`type: chore`); ~80 tokens (done, #133).
 3. `disable-model-invocation: true` on `harness-update`, `feedback-triage`, `status-report` (operator decision on
    the trade-off above); ~190 tokens.
 4. Verify in a session whether the user-scope plugin duplicates the skill listing in an adopted project; if so,

@@ -1,6 +1,6 @@
 ---
 name: local-check
-description: Writes or updates `scripts/local-check.sh`, the one local command that runs what the project's CI runs (quick mode for what changed, full mode for what CI runs), with a summary and the result OK / FAILED / INCOMPLETE. Use when a project has no local check or only the seeded skeleton, when its CI workflows changed, or when the local check and CI disagree.
+description: Writes or updates `scripts/local-check.sh`, the one local command that runs what CI runs (quick and full modes; result OK / FAILED / INCOMPLETE). Use when a project has no local check or only the seeded skeleton, when its CI workflows changed, or when local check and CI disagree.
 argument-hint: "[workflow file, default: every workflow that runs on pull requests]"
 ---
 
