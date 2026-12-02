@@ -15,3 +15,7 @@
   [inevolin/claude-code-usage-analysis](https://github.com/inevolin/claude-code-usage-analysis) reads usage from the
   local session files, with no secret. The decision stands (the harness does not collect usage; FINOPS §4 points to
   that tool as an option for the operator), because the observed-failure test is still unmet.
+- **Update 2026-12-02** ([#208](https://github.com/francoisgn/belayline-agentic-harness/issues/208)): the opt-in
+  `kpis` block of a PR may carry `tokens` and `cost_usd`, copied by the agent from what its own tool reports
+  ([FINOPS §4](../docs/FINOPS.md), friction KPIs). The decision stands: the harness calls no provider API, holds no
+  secret and collects nothing on its own.

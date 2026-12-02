@@ -98,6 +98,7 @@ Knowledge flows both ways: propose a lesson born in your project through the "Le
 | Vendoring, plugin, label and hygiene workflows | 🟢 in service, tested in CI | `scripts/harness-sync.sh`, `.github/workflows/` |
 | Intent, TDD, FinOps, stewards, agent naming | 🟢 0.2.0 | METHODOLOGY, FINOPS, STEWARDS, ORCHESTRATION §7 |
 | Flow dashboard, ratio of PRs with a problem | 🟢 tested offline; 🟠 first real run to observe | `flow-metrics.py`, `flow-report.yml` |
+| Friction KPIs per PR and their bottlenecks (opt-in) | 🟢 tested offline; 🟠 first real run to observe | `pr-kpis.py`, FINOPS §4 |
 | Pluggable compliance (agent from the harness, from the company, or spec only) | 🟢 resolution tested | COMPLIANCE §2 |
 | Built-in compliance agents | 🟠 foundation: "(to verify)" identifiers to confirm against the official texts | `plugins/harness/agents/compliance-*.md` |
 | Security pipeline, AI review, repository settings "as code" | 🟠 to validate on a first project | `security.yml`, `ai-review.yml`, `repo-settings.yml` |

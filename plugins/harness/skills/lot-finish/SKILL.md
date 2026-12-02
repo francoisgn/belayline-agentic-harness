@@ -50,9 +50,9 @@ References: `.harness/docs/CONVENTIONS.md` (§Pull requests, §Ledger, §GitHub 
    Author model: … (<identifier>) · reviewer: … (<reviewer's identifier>)
    <generation line>
    ````
-   Ledger (`CONVENTIONS.md` §Ledger): the section is the entry, labels are the steward's bookkeeping: entries go in
-   the blocks of `### Ledger`, in the format of the project's script; no entry → `None (<reason>)`; no label to set.
-   Project without a ledger: no section at all.
+   Ledger (`CONVENTIONS.md` §Ledger): the section is the entry; entries go in the blocks of `### Ledger`, in the
+   project's script format; no entry → `None (<reason>)`; no label to set.
+   No ledger: no section. `pr_kpis` on: a `kpis` block (FINOPS §4), `pr-kpis.py --check`.
 6. **Ready for review** when everything is finished and reviewed: this is when the costly CI runs. After that, one
    commit and one push per review round (`/review-round`); never a push "to see" on a ready PR.
 7. **Closing comments** on each issue: done, PR link, what is left, decisions made (simplest option chosen when
