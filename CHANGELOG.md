@@ -5,6 +5,13 @@ moving to this version.
 
 ## Unreleased
 
+- **Code Mode documented as an option for local sessions, `guard-git` tested on its commands** (#142): `docs/FINOPS.md`
+  §3 and `docs/factory/spawn-economics.md` describe Claude Code's experimental Code Mode (fewer tokens on tasks with
+  many related tool calls, per the vendor doc read 2026-12-02): terminal sessions only, never cloud sessions, enabled
+  by the user, how rules and hooks apply; a measurement protocol with an empty results table. No rule, nothing turned
+  on. `test_guard_git.py` gains `test_code_mode_command_forms` (`cd 'app' && git push …` forms, seen failing when the
+  hook stops splitting compound commands). **Action**: none.
+
 - **github-script compile test: extractor hardened** (#159): `scripts/tests/test_github_script.py` took the first
   `script:` of a step (an `env:` key named `script` won), read only the first line of a multi-line inline scalar,
   merged a step opened by a bare `-` into the previous one, and ignored an explicit indentation indicator
