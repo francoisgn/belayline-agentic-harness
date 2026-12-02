@@ -5,6 +5,16 @@ moving to this version.
 
 ## Unreleased
 
+- **Fix: README progress block and its check agree; an epic is no longer 🔴 for one blocked sub-issue** (#178):
+  `readme-progress.py` wrote one row per epic while `readme-check.py` requires every `LOT-…` id of `docs/LOTS.md` in
+  the block, so a project with one epic per milestone failed the check right after regenerating. The block now gets
+  a **Lots** column with the `LOT-…` ids at the start of the sub-issues' titles (absent when none has one, so a
+  project with one epic per lot sees no change). An epic reads 🔴 only when it is itself blocked, or its open
+  sub-issues are blocked and none is `status: ready` or claimed; otherwise "⚪ to do (N waiting)" / "🔵 in progress
+  (N waiting)". `readme-check.py` only warns (⚠, exit 0) about ids of `docs/LOTS.md` missing from a block that has a
+  Lots column (lots without issue yet). **Action**: regenerate the block (`/readme-update`, or `readme-progress.py`) after updating; name
+  each lot issue `LOT-… title` so its id can be read.
+
 - **Success in production** (#167): `/intent`, METHODOLOGY §2 bis and the issue forms (feature: required; bug,
   task: optional) gain a `Success in production` field: the signal that shows the change works for users and the
   expected noise; "Not applicable (<reason>)" is valid. Merge = issue closed stays the default. Opt-in, off by
