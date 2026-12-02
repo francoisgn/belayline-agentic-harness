@@ -224,7 +224,7 @@ are large by nature): the harness sets no maximum number of slices or days. A ba
 N PRs. Signs that it should be cut or closed early, read by the maintainer: it is older than about two weeks without
 a green full CI on its head; merging the base in conflicts again and again; slices of another row keep arriving; the
 intent review no longer fits one sitting. Cut the row into two rows (two batches) rather than letting one grow.
-How a lot states its radius, project thresholds and the heavier path above them: part G (#210).
+How a lot states its radius and when a size needs a justification: §Blast radius below.
 
 **What the checks do** (both off until turned on):
 - `pr-hygiene.yml` with `batch-prefix: "batch/"`, on a ready PR (a draft, the batch PR included until it goes ready,
@@ -238,6 +238,64 @@ How a lot states its radius, project thresholds and the heavier path above them:
 **Who can do what** (lowest role that suffices): a contributor opens slices and writes their lines; a maintainer cuts
 the batch branch, merges slices, freezes, reverts and owns the batch PR (or delegates it to the orchestrator); an
 admin turns the checks on and may add a ruleset on `batch/**` (PR required, no force-push, no deletion before merge).
+
+## Blast radius and module boundaries (opt-in)
+For a project where thousands of PRs touch one tree (#102, #210). **No maximum size**: a format decoder, a data
+migration or a rename across the tree are large by nature, and the harness refuses nothing for its size. It asks
+the lot to say how far it reaches, and the project to read the signs that a lot was too big. Everything here is
+guidance: no new label, check or required line; a project adopts what helps.
+
+**Module boundaries: the project's own tool.** The harness prescribes no architecture and ships no checker. Where
+the project has modules (crates, packages, layers), it declares the allowed dependencies in the form its stack
+already has and runs the check in its local gate and its CI (a layering check such as a
+`cargo xtask layers` command, `import-linter`, `dependency-cruiser`, Gradle or Bazel visibility, a CODEOWNERS entry per
+module). The project names that command in its `CLAUDE.md` or `AGENTS.md` so agents run it before opening a PR. A
+lot that must cross a boundary changes the declaration **in the same lot**, so the exception is reviewed with it.
+A project with no modules skips this.
+
+**Declared radius (optional field).** One short field in the PR body next to the intent (for a batch, in the batch
+PR, §Batches), written by the author, for a lot that goes beyond one module or is hard to undo:
+
+```
+Radius: modules <a, b> · public interfaces <changed or none> · data/formats <migration or none> · irreversible <what, or none>
+Size: <one sentence: why this cannot be cut smaller>   # only above the project's threshold, if it has one
+```
+
+- Not a rule for every PR: a small, local lot leaves it out.
+- **Thresholds are the project's** (files, lines, modules touched; or none): above one, the lot is **not refused**;
+  it adds the `Size:` sentence and takes the heavier path, below. The harness gives no default number.
+- **Heavier path** (the project's choice of which parts): the full CI instead of the cheap checks, an intent review
+  given the whole radius (a human or the adversarial reviewer, [ORCHESTRATION](ORCHESTRATION.md) §3), merged alone
+  (no other lot merged between its last green CI and its merge).
+
+**A large-by-nature change.** Cut it so that each step is green and reversible, in this order: (1) the seam that
+makes the change safe (an interface, a flag, a compatibility shim, a test that pins the old behaviour);
+(2) the change itself, module by module or format part by format part; (3) the removal of the old path. Where the
+steps are many, deliver them as slices of one batch (§Batches): small reviews per slice, one intent review and one
+merge for the whole. A mechanical change (tree-wide rename, formatter, codemod) is **one lot of its own**, containing
+only the mechanical edit and the command that produced it, so a reviewer checks the command and a sample, not
+every line. **One large lot at a time** on a given integration branch, with a full CI between two; small independent
+lots (disjoint modules) may go together. A migration states in `Radius:` what cannot be reverted and how a revert
+is done (down-migration, backup, forward fix).
+
+**When two green lots collide.** Each lot was tested against the base as it was, so two lots that touch the same
+module, interface or file can break each other once both are merged. To lower the chance: say the radius, check
+open PRs on the same modules before opening (§Pull requests), and merge one at a time with the next lot updated
+from the base (a merge, never a rebase of a shared branch). When it happens inside a batch, follow §Batches (freeze,
+the last-merged author fixes, revert past the bound). On the integration branch: the author of the lot merged last
+fixes forward, within the project's bound (default: one working session); past it, a maintainer reverts by a PR
+(`git revert -m 1 <merge>` or the squash commit) and reopens its issue. The other author reviews the fix. A red base is fixed before anything else is merged.
+
+**Signals, not limits.** A lot was too big when: it broke another green lot; its review took more rounds than the
+bound ([REVIEW-ROUNDS](REVIEW-ROUNDS.md#convergence-a-settled-finding-stays-settled)); its revert was not clean; CI runs or re-runs per merged PR grew
+([FINOPS](FINOPS.md#friction-kpis-per-pr-opt-in) §4 reports rounds, relaunches and re-runs per PR where the project
+records them; CI time is read from the CI provider's own metrics). The maintainer reads them and adjusts the project's threshold or the way the next lot is cut;
+nothing is refused for a past signal.
+
+**Who can do what** (lowest role that suffices): a contributor writes `Radius:` and `Size:` and runs the project's
+boundary check; a maintainer decides the heavier path, merges, and reverts; an admin adds the boundary check to the
+CI. Thresholds, if any, are written next to the boundary command in the project's `CLAUDE.md` or `AGENTS.md`.
+There is nothing to turn on: adopting this is reading this section.
 
 ## GitHub comments
 - **Claim**: a comment whose **first line** is `/claim <id>`, with a `Context:` line (branch, worktree, session:
