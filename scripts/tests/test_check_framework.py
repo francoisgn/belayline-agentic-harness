@@ -296,5 +296,15 @@ class CheckFrameworkTests(unittest.TestCase):
         spec.loader.exec_module(cf)
         self.assertEqual(cf.dependency_manifest_gaps(ROOT), [])
 
+    def test_operator_started_skills_are_not_model_invocable(self):
+        """#134: harness-update and status-report carry the flag; feedback-triage stays invocable by the model."""
+        spec = __import__("importlib.util").util.spec_from_file_location("cf5", CHECK)
+        cf = __import__("importlib.util").util.module_from_spec(spec)
+        spec.loader.exec_module(cf)
+        flag = lambda s: cf.frontmatter(ROOT / f"plugins/harness/skills/{s}/SKILL.md")[0].get("disable-model-invocation")
+        self.assertEqual(flag("harness-update"), "true")
+        self.assertEqual(flag("status-report"), "true")
+        self.assertIsNone(flag("feedback-triage"))
+
 if __name__ == "__main__":
     unittest.main()
