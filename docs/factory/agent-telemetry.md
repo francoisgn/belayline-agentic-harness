@@ -87,7 +87,7 @@ Every metric and event carries `session.id` (and `ccr.session.id`), `user.id`, `
 the page recommends it for telling cloud sessions apart; `session.id` is replaced by `/clear`. Events (for example
 `claude_code.api_request`, `claude_code.api_error`, `claude_code.tool_result`) raised by a **subagent** additionally
 carry `agent_id` and `parent_agent_id`. `agent_id` is absent on main-session and in-process teammate events;
-`parent_agent_id` is absent when the parent is the main session They need Claude Code v2.1.310 or later, and are never
+`parent_agent_id` is absent when the parent is the main session. They need Claude Code v2.1.310 or later, and are never
 attached to metrics. These two are the
 vendor's own subagent identifiers, **not** the harness's agent id (§2).
 
