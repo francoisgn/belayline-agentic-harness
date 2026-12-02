@@ -117,6 +117,7 @@ jobs:
         if: ${{ !cancelled() && inputs.ghas }}
         env:
           REPO_VISIBILITY: ${{ github.event.repository.visibility }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ ! -f .harness/scripts/ghas-check.py ]; then echo "::notice::ghas-check.py not vendored: check skipped"; exit 0; fi
           python3 .harness/scripts/ghas-check.py

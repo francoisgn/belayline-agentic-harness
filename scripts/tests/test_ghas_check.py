@@ -90,7 +90,13 @@ class Repo:
 
 
 class GhasCheckTests(unittest.TestCase):
+    def setUp(self):
+        # No test reaches the real GitHub API, whatever GITHUB_REPOSITORY and `gh` the CI runner has.
+        self._which = gc.shutil.which
+        gc.shutil.which = lambda name: None
+
     def tearDown(self):
+        gc.shutil.which = self._which
         while Repo.live:
             Repo.live.pop().cleanup()
 
@@ -142,6 +148,32 @@ class GhasCheckTests(unittest.TestCase):
         text = "jobs:\n  a:\n    uses: someone/github/.github/workflows/codeql-action.yml@abc\n"
         self.assertEqual(Repo({"r.yml": text}).run("--visibility", "private")[0], 0)
 
+    def test_flow_quoted_and_spaced_forms_are_matches(self):
+        for line in ("      - {uses: github/codeql-action/init@abc}",
+                     '      - "uses": github/codeql-action/init@abc',
+                     "      - uses   : actions/dependency-review-action@abc",
+                     "      - {name: x, uses: actions/dependency-review-action@abc}"):
+            text = "jobs:\n  a:\n    steps:\n" + line + "\n"
+            code, out = Repo({"f.yml": text}).run("--visibility", "private")
+            self.assertEqual(code, 1, line + out)
+
+    def test_composite_action_folder_is_scanned(self):
+        repo = Repo({"ci.yml": CLEAN})
+        action = repo.root / ".github" / "actions" / "scan"
+        action.mkdir(parents=True)
+        (action / "action.yml").write_text("runs:\n  using: composite\n  steps:\n"
+                                           "    - uses: github/codeql-action/init@abc\n", encoding="utf-8")
+        code, out = repo.run("--visibility", "private")
+        self.assertEqual(code, 1, out)
+        self.assertIn(".github/actions/scan/action.yml:4", out)
+
+    def test_sequence_item_block_scalar_is_skipped(self):
+        text = ("jobs:\n  a:\n    steps:\n      - uses: actions/checkout@abc\n        with:\n          args:\n"
+                "            - |\n              uses: github/codeql-action/init@abc\n            - >-\n"
+                "              uses: actions/dependency-review-action@abc\n")
+        code, out = Repo({"x.yml": text}).run("--visibility", "private")
+        self.assertEqual(code, 0, out)
+
     def test_visibility_from_environment(self):
         repo = Repo({"codeql.yml": CODEQL})
         self.assertEqual(repo.run(env="private")[0], 1)
@@ -154,6 +186,29 @@ class GhasCheckTests(unittest.TestCase):
         code, out = Repo({"codeql.yml": CODEQL}).run()
         self.assertEqual(code, 2, out)
         self.assertIn("could not check", out)
+
+    def test_visibility_falls_back_to_the_api(self):
+        class Run:
+            returncode, stdout = 0, "private\n"
+        calls = []
+        real_run, real_which, real_env = gc.subprocess.run, self._which, os.environ.get("GITHUB_REPOSITORY")
+        gc.subprocess.run = lambda cmd, **kw: calls.append(cmd) or Run()
+        gc.shutil.which = lambda name: "/usr/bin/gh"
+        os.environ["GITHUB_REPOSITORY"] = "o/r"
+        try:
+            self.assertEqual(Repo({"codeql.yml": CODEQL}).run()[0], 1)
+            self.assertEqual(calls[0][1:3], ["api", "repos/o/r"])
+            calls.clear()
+            self.assertEqual(Repo({"ci.yml": CLEAN}).run()[0], 0)  # nothing affected: no API call
+            self.assertEqual(calls, [])
+            Run.returncode = 1  # API refused: could not check, never OK
+            self.assertEqual(Repo({"codeql.yml": CODEQL}).run()[0], 2)
+        finally:
+            gc.subprocess.run = real_run
+            if real_env is None:
+                os.environ.pop("GITHUB_REPOSITORY", None)
+            else:
+                os.environ["GITHUB_REPOSITORY"] = real_env
 
     def test_invalid_visibility_is_could_not_check(self):
         self.assertEqual(Repo({"codeql.yml": CODEQL}).run("--visibility", "secret")[0], 2)

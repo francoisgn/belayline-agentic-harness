@@ -8,8 +8,9 @@ moving to this version.
 - **Private repository calling GitHub Advanced Security actions without the licence fails** (#129, retires L52): new
   vendored `.harness/scripts/ghas-check.py` and a `docs-security.yml` step (input `ghas`, default on): a workflow that
   calls `github/codeql-action/*` or `actions/dependency-review-action` in a **private or internal** repository fails
-  (those jobs fail on every run without the licence; GitHub's documentation, read 2026-12-02, cited in the script header),
-  naming file, line and action. Visibility comes from `github.event.repository.visibility`; unknown while such an action
+  (they need a licence there; GitHub's documentation, read 2026-12-02, is cited in the script header; that the jobs
+  then fail on every run is field experience, L52),
+  naming file, line and action. Visibility comes from `github.event.repository.visibility`, else `gh api repos/$GITHUB_REPOSITORY` (a `schedule` event has no repository payload); unknown while such an action
   is used is "could not check" (exit 2), never OK; a public repository passes. `.harness/config.json` ›
   `ghas.licensed: true` declares the licence. L52 moves to the archive as enforced (secret scanning, a repository
   setting, is not checked). **Action**: a project that has such an action on a private repository either buys the

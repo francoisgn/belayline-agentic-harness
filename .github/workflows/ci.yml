@@ -91,6 +91,7 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           REPO_VISIBILITY: ${{ github.event.repository.visibility }}
+          GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ghas-check.py && python3 scripts/ghas-check.py --dir templates/.github/workflows
 
       - name: Markdown (tables, anchors)
