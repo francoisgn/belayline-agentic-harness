@@ -28,7 +28,7 @@ end becomes an issue only after the operator's go.
   from the harness: `docs/ESSENTIALS.md` 35 %, agent descriptions 25 %, skill descriptions 23 %, the `CLAUDE.md`
   block 12 %, the SessionStart hook 4 %. The 9 compliance agents' descriptions (~650 tokens, 17 %) loaded in **every**
   session whatever `.harness/config.json` › `compliance` said (vendored only when enabled since #132). Proposals
-  below save up to **~1,125 tokens per session** (~29 %).
+  below save up to **~1,070 tokens per session** (~27 %).
 
 ## 1. Inventory of the `judgment` rows
 
@@ -151,7 +151,9 @@ Count check: yes 7 (L50, L52, L59, L64, L72, L74, L83); partly 41; no 41; total 
 - **Skills: descriptions at start, body on invocation**: "skill descriptions are loaded into context so Claude
   knows what's available, but full skill content only loads when invoked"; the body then "stays there across later
   turns". `disable-model-invocation: true` gives "Description not in context, full skill loads when invoked", and
-  only the operator can then start the skill ([skills](https://code.claude.com/docs/en/skills)).
+  only the operator can then start the skill ([skills](https://code.claude.com/docs/en/skills)). The same flag "also
+  prevents the skill from being preloaded into subagents and from running when a session-scoped scheduled task fires
+  with the skill as its prompt" (frontmatter reference, read 2026-12-02).
 - **Subagents: descriptions in the main session, body only in the subagent**: "Those descriptions take up context,
   so keep them short" (warning above 15,000 tokens of custom descriptions); the body "becomes the system prompt"
   of the subagent and "only loads when that subagent runs"
@@ -215,11 +217,12 @@ removes the plugin's copy. Documented in ADOPTION §Optional: the plugin for loc
 
 Savings, for a project with no compliance entry: compliance gating ~750 (9 agents 647 + the skill 102); shortening
 ~140 (five skills other than `compliance-review`, whose shortening overlaps its gating) + ~45 (`doc-steward`) ≈
-185; operator-only skills 132 (`harness-update`, `status-report`; `feedback-triage` stays invocable, #134). Total **up to ~1,125 tokens per session (~29 %)**; a project with compliance enabled
+185; operator-only skills 132 (`harness-update`, `status-report`; `feedback-triage` stays invocable, #134).
+Total **up to ~1,070 tokens per session (~27 %)**; a project with compliance enabled
 saves less (about 60 to 80 per framework it keeps). `disable-model-invocation` has a cost: Claude
 can no longer start those two skills from a plain-language request ("update the harness"); the operator types the
 command (`/harness-update`, `/status-report`). The same flag also blocks preloading them into subagents and firing
-them as the prompt of a session-scoped scheduled task (skills docs, 2026-12-02). `ESSENTIALS.md` (35 % of the load) is already capped by `check-framework.py` and is out of this issue.
+them as the prompt of a session-scoped scheduled task. `ESSENTIALS.md` (35 % of the load) is already capped by `check-framework.py` and is out of this issue.
 
 ## 3. Proposed follow-ups (for the orchestrator to file after the operator's go)
 
