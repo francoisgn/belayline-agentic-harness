@@ -5,6 +5,18 @@ moving to this version.
 
 ## Unreleased
 
+- **Optional check: Foundation APIs missing on Linux in the Swift code the Linux CI builds** (#130, narrows L64):
+  `swift-linux-apis.py` (vendored as `.harness/scripts/swift-linux-apis.py`, standard library only) searches the
+  `.swift` files under `.harness/config.json` › `swift_linux_apis.paths` for the `apis` the project lists (regex, name,
+  and a **required `source`**: where it read that Linux lacks the API) and prints file and line. Comments, strings
+  and code in `#if os(macOS)` / `canImport(Darwin)` / `!os(Linux)` branches (and the `#else` of `os(Linux)`) are
+  not read; `ignore` lists a file with a reason; `enabled: false` switches it off. **It ships no list of APIs**: the
+  swift-corelibs-foundation status pages could not be read when it was written, and an unsourced list is a guess;
+  with no `paths` or no `apis` it checks nothing, so it is off by default. Runs in the docs job of `docs-security.yml`
+  (input `swift-linux-apis`). L64 stays a judgment row (it names the check; for the APIs a project lists, the
+  self-review skips it); it is archived as enforced once a sourced default list exists.
+  **Action**: none; a Swift project with a Linux CI adds `paths` and `apis` to `.harness/config.json` to turn it on.
+
 - **Compliance agents vendored only when enabled** (#132): `harness-sync.sh` vendored the whole agents folder, so the
   descriptions of the 9 compliance agents and of `/compliance-review` (~750 tokens, chars/4) loaded in every session
   of an adopted project, whatever `.harness/config.json` › `compliance` said. The sync now vendors

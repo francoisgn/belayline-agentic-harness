@@ -92,7 +92,7 @@ The `L..` numbers are stable: a lesson that has become false is struck through, 
 | L61 | linux-cloud | After late changes, check `git status` on **tracked** files, not only untracked ones, before pushing | HFR 23 | judgment |
 | L62 | swift | On Linux, `Date.description` crashes on a non-finite date: no test may print one | HFR 22 | judgment |
 | L63 | swift | swift-corelibs-foundation ignores `timeoutInterval` and per-task redirect delegates, `URLProtocol` cannot redirect: enforce your own timeouts, test redirects against a local server | HFR 24 | judgment |
-| L64 | swift | `URL.cachesDirectory` does not exist on Linux and `FileManager.replaceItemAt` fails there: explicit paths and `rename(2)` for an atomic write | HFR 28 | judgment |
+| L64 | swift | `URL.cachesDirectory` does not exist on Linux and `FileManager.replaceItemAt` fails there: explicit paths and `rename(2)` for an atomic write (a project that lists such APIs in `.harness/config.json` › `swift_linux_apis` has them grepped by `scripts/swift-linux-apis.py`, #130; the check ships no list, each entry names its source) | HFR 28 | judgment |
 | L65 | swift | On Linux, `URLSession` carries the cookies it set over to a followed redirect, whatever the new host: refuse redirects outside the allowed hosts | HFR 30 | judgment |
 | L66 | swift | A test server (socket) is closed in the thread that owns it, otherwise its descriptor may be reused by another | HFR 25 | judgment |
 | L67 | swift | A Swift Testing test that cancels its own task is "cancelled", neither passed nor failed: drive the cancellation through a child `Task` whose value you await | HFR 50 | judgment |

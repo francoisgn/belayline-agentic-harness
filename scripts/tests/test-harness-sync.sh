@@ -53,6 +53,9 @@ python3 "$T/.harness/scripts/job-timeout.py" --root "$T" >"$WORK/timeout" 2>&1 |
 # The vendored toolchain check has nothing to compare in a project without a cloud setup script
 python3 "$T/.harness/scripts/toolchain-parity.py" --root "$T" >"$WORK/parity" 2>&1 && grep -q 'nothing checked' "$WORK/parity" \
   || fail "toolchain-parity.py not vendored or failing without a setup script: $(cat "$WORK/parity")"
+# The vendored Swift check has nothing to check until the project lists paths and APIs
+python3 "$T/.harness/scripts/swift-linux-apis.py" --root "$T" >"$WORK/swiftapis" 2>&1 && grep -q 'nothing checked' "$WORK/swiftapis" \
+  || fail "swift-linux-apis.py not vendored or failing without a list: $(cat "$WORK/swiftapis")"
 PIN="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null) # v$(cat "$ROOT/VERSION")"
 if [ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ] || ! git -C "$ROOT" rev-parse HEAD >/dev/null 2>&1; then PIN="v$(cat "$ROOT/VERSION")"; fi
 [ "$(grep -c "belayline-agentic-harness/.github/workflows/.*@$PIN\$" "$T/.github/workflows/harness.yml")" = 10 ] || fail "refbump ($PIN)"

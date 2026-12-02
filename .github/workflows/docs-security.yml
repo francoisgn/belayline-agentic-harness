@@ -2,8 +2,8 @@ name: Docs and security (reusable)
 
 # Free baseline, no third-party account (CI-BUDGET.md §Security), in ONE job: markdownlint (tables and anchors), README
 # at the harness standard, relative links and cross-file anchors in Markdown, operator decisions file,
-# gitleaks (history), zizmor, actionlint, timeout-minutes on every job (workflows) and the cloud setup script's
-# toolchain versions against the CI's. Each tool runs even if the
+# gitleaks (history), zizmor, actionlint, timeout-minutes on every job (workflows), the cloud setup script's
+# toolchain versions against the CI's and the Foundation APIs a Swift project lists as missing on Linux. Each tool runs even if the
 # previous one fails: a single run gives every finding. Nothing runs on a draft.
 # Disable what the project already covers elsewhere (inputs), so as not to pay twice.
 on:
@@ -39,6 +39,10 @@ on:
         default: true
       toolchain-parity:
         description: The cloud setup script (default scripts/cloud-setup.sh) pins the toolchain versions the workflows pin (toolchain-parity.py, MAC-HANDOFF.md §2); nothing checked without a setup script; skipped if the script is not vendored
+        type: boolean
+        default: true
+      swift-linux-apis:
+        description: The Swift code the Linux CI builds uses none of the Foundation APIs the project lists as missing on Linux (swift-linux-apis.py, LESSONS L64); nothing checked until .harness/config.json › swift_linux_apis lists paths and apis; skipped if the script is not vendored
         type: boolean
         default: true
 
@@ -113,3 +117,9 @@ jobs:
         run: |
           if [ ! -f .harness/scripts/toolchain-parity.py ]; then echo "::notice::toolchain-parity.py not vendored: check skipped"; exit 0; fi
           python3 .harness/scripts/toolchain-parity.py
+
+      - name: Swift · Foundation APIs missing on Linux (.harness/config.json › swift_linux_apis)
+        if: ${{ !cancelled() && inputs.swift-linux-apis }}
+        run: |
+          if [ ! -f .harness/scripts/swift-linux-apis.py ]; then echo "::notice::swift-linux-apis.py not vendored: check skipped"; exit 0; fi
+          python3 .harness/scripts/swift-linux-apis.py
