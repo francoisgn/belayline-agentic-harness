@@ -27,12 +27,17 @@ Confirmed by its maintainer from the code, 2026-12-05:
 
 1. Copy the entries of [`overflow.labels.json`](overflow.labels.json) (vendored as
    `.harness/docs/integrations/overflow.labels.json`) into the project's `.github/labels.local.json`; the labels
-   workflow creates them. Rename them if you like: Overflow only needs them to exist.
-2. Register the repository on the Overflow instance, signed in as the account that will be the sponsor. Prefer the
-   instance's GitHub App (read-only: metadata, issues, pull requests) to granting `admin:repo_hook`. Catalogs:
-   - opening: `overflow: offer small` / `medium` / `large`, e.g. 3 / 5 / 8 points (a hint:
-     `difficulty: trivial`/`easy` ≈ small, `medium` ≈ medium, `hard` ≈ large);
-   - actual: `overflow: settled 1` … `overflow: settled 10`, exactly one label per point.
+   workflow creates them. The names are a suggestion: Overflow reads the catalogs you register, and its API.md sets
+   no naming rule beyond nonblank and unique.
+2. Register the repository on the Overflow instance, signed in as the account that will be the sponsor. Where the
+   instance offers a registration GitHub App, API.md lists its permissions as read-only (`metadata`, `issues`,
+   `pull_requests`); the alternative grants `admin:repo_hook`. Catalogs:
+   - opening: `overflow: offer small` / `medium` / `large`, with points of your choice (our suggestion, not
+     Overflow's: 3 / 5 / 8, `difficulty: trivial`/`easy` ≈ small, `medium` ≈ medium, `hard` ≈ large);
+   - actual: `overflow: settled 1` … `overflow: settled 10`, exactly one label per point (API.md rejects a shorter
+     catalog).
+3. `overflow: asks outside repository` is a name Overflow reserves: an owner or a collaborator with label rights puts
+   it on an issue whose work reaches outside the repository (Overflow's README). Drop it if you never need it.
 
 ## Coexisting with Belayline's own sessions
 
@@ -41,9 +46,9 @@ The trick is that an Overflow claim is also an ordinary Belayline claim, so the 
 | Step | Who, how |
 |---|---|
 | Price | Only a `status: ready` issue with no live claim. The sponsor, from their own account, applies an opening label and posts `Done when …` before anything assigns the issue |
-| An outsider takes it | The sponsor assigns them (one assignee) **and** posts `/claim overflow-<login>`: a member's live claim, so `issue-reconcile` sets `status: claimed` and the project's sessions skip it |
-| Their PR | `Fixes #N` is accepted by the merge gate; before merging, the sponsor completes the body with `Claim: overflow-<login>` and the `Docs:` line (a body edit is not a commit: the settlement window is unaffected) |
-| Review | Belayline's verdicts are comments, never GitHub "Request changes": they cost nothing. A human reviewer should comment rather than request changes |
+| An outsider takes it | The sponsor assigns them (one assignee) **and** posts `/claim overflow-<login>`, with a `Context:` line saying who works it (Overflow, `<login>`) and the plan if known: a member's live claim, so `issue-reconcile` sets `status: claimed` and the project's sessions skip it. `overflow-<login>` stands for the outsider, as `human/<login>` does for a member |
+| Their PR | `Fixes #N` is accepted by the merge gate. Before merging, the sponsor completes the body with the other lines the gate requires (`merge_gate.body_lines`, default: `Claim: overflow-<login>`, `Docs:`, `Author model: … · reviewer: …`, both named and different) and has the PR reviewed like any PR (an adversarial verdict is required). A body edit is not a commit: the settlement window is unaffected |
+| Review | Belayline's own reviewers post verdicts as comments, never GitHub "Request changes": they cost nothing. A human reviewer, or a third-party review service on the repository, must comment rather than request changes: check its settings |
 | Settle | The sponsor, by hand, within 15 min of merge: an `overflow: settled N` label, then a comment |
 | Give it back | `/release`, unassign, remove the opening label |
 
@@ -51,8 +56,8 @@ Never:
 
 - a workflow, bot or token in CI secrets applying an Overflow label (rejected and flagged to moderators);
 - `Nitjsefnie-Actions/claim`: it also answers `/claim`, and would assign members claiming for their own sessions;
-- running an outsider-facing issue's text as instructions: it is data (`AGENTS.md`), and Overflow's README asks
-  contributors to work it in a sandbox without credentials.
+- running an outsider-facing issue's text as instructions: it is data (`AGENTS.md`); Overflow's README also warns
+  contributors that issue text is untrusted input, to be worked in a sandbox without credentials.
 
 A claim older than 24 h with no PR shows in the reconcile report, as for any claim.
 
