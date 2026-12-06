@@ -30,8 +30,8 @@ Confirmed by its maintainer from the code, 2026-12-05:
    workflow creates them. The names are a suggestion: Overflow reads the catalogs you register, and its API.md sets
    no naming rule beyond nonblank and unique.
 2. Register the repository on the Overflow instance, signed in as the account that will be the sponsor. Where the
-   instance offers a registration GitHub App, API.md lists its permissions as read-only (`metadata`, `issues`,
-   `pull_requests`); the alternative grants `admin:repo_hook`. Catalogs:
+   instance offers a registration GitHub App, prefer it: API.md calls it least-privilege and it needs no
+   `admin:repo_hook`, and OPERATING.md sets its permissions to `metadata`, `issues` and `pull_requests`, all read. Catalogs:
    - opening: `overflow: offer small` / `medium` / `large`, with points of your choice (our suggestion, not
      Overflow's: 3 / 5 / 8, `difficulty: trivial`/`easy` ≈ small, `medium` ≈ medium, `hard` ≈ large);
    - actual: `overflow: settled 1` … `overflow: settled 10`, exactly one label per point (API.md rejects a shorter
