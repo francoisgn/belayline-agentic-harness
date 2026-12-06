@@ -146,6 +146,18 @@ steps (a test keeps them in line with `ci.yml`; a missing tool gives INCOMPLETE,
 scripts/local-check.sh            # everything CI runs; --quick: only the steps whose files changed
 ```
 
+## Optional: Overflow
+
+A public project can also have its issues worked through [Overflow](https://github.com/Nitjsefnie/Overflow), a
+mutual-credit exchange of spare LLM capacity. It is optional and changes nothing in the harness: an Overflow claim is
+an ordinary claim, so the project's own sessions skip the issue. Overflow's own docs:
+[README](https://github.com/Nitjsefnie/Overflow#readme),
+[Rules](https://github.com/Nitjsefnie/Overflow/blob/main/src/app/rules/page.tsx),
+[API](https://github.com/Nitjsefnie/Overflow/blob/main/API.md). Setup in a few minutes:
+[docs/integrations/overflow.md](docs/integrations/overflow.md).
+
+![Optional: an issue worked through Overflow: ready issue, the sponsor prices it, assigns the outsider and posts a claim, the outsider's PR, review and merge, the sponsor settles within 15 minutes, credit](docs/diagrams/overflow.svg)
+
 ## Versions
 - Security: report a flaw privately, never in an issue ([SECURITY](SECURITY.md)).
 - Semver, tags `vX.Y.Z` on `master`, [CHANGELOG](CHANGELOG.md) at each version ("Action" section for projects).
