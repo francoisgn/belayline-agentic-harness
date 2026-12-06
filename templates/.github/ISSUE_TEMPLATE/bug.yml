@@ -23,6 +23,13 @@ body:
     validations:
       required: true
   - type: textarea
+    id: tests
+    attributes:
+      label: Test plan (TDD)
+      description: "The regression test written first, red on the current code for the reason above (level, fixture), then green with the fix."
+    validations:
+      required: true
+  - type: textarea
     id: success
     attributes:
       label: Success in production
