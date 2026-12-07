@@ -24,6 +24,13 @@ body:
     validations:
       required: true
   - type: textarea
+    id: tests
+    attributes:
+      label: Test plan (TDD)
+      description: "The tests written BEFORE the code, one per acceptance criterion: level (unit, integration, UI), fixture or simulator, and why each is red today. A test must fail without the change."
+    validations:
+      required: true
+  - type: textarea
     id: errors
     attributes:
       label: Error behaviours
