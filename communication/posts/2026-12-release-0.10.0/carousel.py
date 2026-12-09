@@ -17,7 +17,7 @@ def card(kind,head,text,cls=""):
 #   python3 carousel.py out.html docs/assets/social-preview.svg [font-dir]
 # then print out.html to PDF at 1080 x 1350 with a headless browser. font-dir: Inter woff2 files (render only).
 P=[]
-toc=["What we measured on 15 repositories","Where agents slip: the merge, not the loop","The merge gate, now a required check",
+toc=["What we measured","Where agents slip: the merge, not the loop","The merge gate, as a required check",
      "The operator keeps the last word","No review round wasted","The road to 1.0"]
 P.append(f'''<div class="s n">{comp}<div class="cov"><div class="kick">Belayline 0.10.0 · free · open source · MIT</div>
 <h1>The last stop<br>before 1.0:<br><em>enforced at the merge.</em></h1>
@@ -26,21 +26,21 @@ P.append(f'''<div class="s n">{comp}<div class="cov"><div class="kick">Belayline
 <div class="foot dark"><span>github.com/francoisgn/belayline-agentic-harness</span><span class="pg">1/{N}</span></div></div>''')
 P.append(white(2,"Measured","15 repositories,<br>393 pull requests",
  '<div class="bigs"><div class="big"><span style="color:#1971c2">725</span><small>PRs merged since<br>each repo adopted it</small></div><div class="big"><span style="color:#2f9e44">393</span><small>counted: real<br>code changes</small></div></div>'
- +card("repo","Left out (332)","chores and releases, documentation only, tests only, CI only, ledger folds, dependency bots, small direct fixes")
+ +card("repo","Left out","chores and releases, documentation only, tests only, CI only, ledger folds, dependency bots, small direct fixes")
  +card("checks","Read, never written","merged PRs, their verdict comments, commits and CI runs, through the GitHub API")
- +'<p class="note">One operator&#39;s projects: iOS apps, plugins, a monitor, a website. Most of the pull requests are written by agents.</p>'))
-rows=[("Ready for review before any verdict","2 %"),("No adversarial review, on projects that run one","4 %"),
+ +'<p class="note">One operator&#39;s projects; most of their pull requests are written by agents.</p>'))
+rows=[("Ready for review before any verdict","2 %"),
       ("Merged on a last verdict CHANGES REQUESTED","8 %"),("Merged on a stale approval (base merged in after it)","7 %"),
       ("Code commits after the last verdict","20 %")]
-tab=''.join(f'<div class="bad" style="color:{C["agents"][0] if i<2 else C["risk"][0]}">{a}</div><div class="good"><b>{b}</b></div>' for i,(a,b) in enumerate(rows))
+tab=''.join(f'<div class="bad" style="color:{C["agents"][0] if i<1 else C["risk"][0]}">{a}</div><div class="good"><b>{b}</b></div>' for i,(a,b) in enumerate(rows))
 P.append(white(3,"Where it slips","The loop holds.<br>The merge leaks.",
- f'<div class="tab"><div class="th" style="color:{G}">Of 393 counted PRs</div><div class="th" style="color:{G}">Share</div>{tab}</div>'
- +'<p class="note">Agents follow the steps of the work. The gaps are at the end: a merge made on a negative or stale verdict, often by hand. Most "commits after the verdict" are nits fixed after "APPROVED, with nits".</p>'))
-P.append(white(4,"Fix 1","The merge gate,<br>now a required check",
+ f'<div class="tab"><div class="th" style="color:{G}">Counted PRs</div><div class="th" style="color:{G}">Share</div>{tab}</div>'
+ +'<p class="note">The gaps are at the end: a merge made on a negative or stale verdict. Many of the commits after the verdict are the nits the reviewer asked for.</p>'))
+P.append(white(4,"Fix 1","The merge gate,<br>as a required check",
  card("checks","A status on every head","<code>merge-gate</code>: success, pending while only CI runs, failure with what is missing")
  +card("risk","Read from the integration branch","never from the PR's head: a PR cannot change the gate that judges it")
- +card("repo","What it checks","CI green on the exact head, an adversarial APPROVED naming that head, no open thread, no security label, the PR's traceability lines")
- +'<p class="note">Make it a required check of the branch, source GitHub Actions. Off with one setting.</p>'))
+ +card("repo","What it checks","CI green on the exact head, an APPROVED naming that head, no open thread, no security label")
+ +'<p class="note">Your choice: make it a required check of the branch (source GitHub Actions), or keep it as a signal. Off with one setting.</p>'))
 P.append(white(5,"Fix 2","The operator keeps<br>the last word",
  f'<div class="prompt">/merge-override &lt;sha&gt; &lt;reason&gt;</div>'
  +card("person","Always possible","the operator can merge past the gate, for the head the comment names")
@@ -91,4 +91,4 @@ code{{font-size:27px;background:#f1f3f5;padding:1px 8px;border-radius:6px}}
 .bigs{{display:flex;gap:56px;margin-bottom:26px}}.big span{{display:block;font-size:120px;font-weight:800;line-height:1}}.big small{{font-size:29px;color:{G}}}
 .foot{{position:absolute;left:80px;right:80px;bottom:50px;display:flex;align-items:center;gap:12px;font-size:28px;color:{INK};font-weight:700}}
 .foot .pg{{margin-left:auto;font-weight:400;color:{K}}}.foot.dark{{color:#8aa0c0;font-weight:400}}'''
-open(sys.argv[1],'w').write('<!doctype html><meta charset="utf-8"><style>'+face+css+'</style>'+''.join(P))
+open(sys.argv[1],'w').write('<!doctype html><meta charset="utf-8"><title>Belayline 0.10.0: before 1.0</title><style>'+face+css+'</style>'+''.join(P))
