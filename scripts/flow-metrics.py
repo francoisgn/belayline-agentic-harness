@@ -667,7 +667,7 @@ def render_markdown(r, repo):
                    "review still lists them; check that each was verified or accepted on the PR "
                    "(REVIEW-ROUNDS.md, traceability section).")
     if q.get("overridden"):
-        out.append(f"\n🟠 {q['overridden']} merged PR(s) overridden by the operator (`/merge-override <reason>`): the "
+        out.append(f"\n🟠 {q['overridden']} merged PR(s) overridden by the operator (`/merge-override <sha> <reason>`): the "
                    "reason is on each PR (CONVENTIONS.md, merge procedure).")
     if q.get("merged_without_gate"):
         out.append(f"\n🔴 {q['merged_without_gate']} PR(s) merged without the merge gate and without an override: "

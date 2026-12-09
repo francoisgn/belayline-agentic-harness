@@ -355,7 +355,7 @@ def find_override(http, repo, comments, sha, gate):
         login = (c.get("user") or {}).get("login") or "?"
         named, reason = (m.group(1) or "").lower(), m.group(2).strip()
         if not reason:
-            ignored.append(f"@{login}: no reason (`/merge-override <reason>`)")
+            ignored.append(f"@{login}: no reason (`/merge-override <sha> <reason>`)")
             continue
         if not named:
             ignored.append(f"@{login}: no sha: name the head it covers (`/merge-override {sha[:7]} <reason>`)")
