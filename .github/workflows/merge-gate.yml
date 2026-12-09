@@ -126,7 +126,6 @@ jobs:
           fi
           [ -n "$head" ] || { echo "::warning::the gate printed no head sha: no status set"; exit 0; }
           record_bypass
-          fi
           case "$rc" in
             0) state=success ;;
             1) state=failure ;;
