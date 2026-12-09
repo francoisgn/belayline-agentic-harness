@@ -79,8 +79,32 @@ jobs:
           { echo '```'; cat gate.txt; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
           head=$(sed -n '1s/.*, head \([0-9a-f]\{40\}\).*/\1/p' gate.txt)
           last=$(tail -n 1 gate.txt | python3 -c 'import sys; print(sys.stdin.read().strip()[:138])')
+          # Label `review: bypass` (#234): a bypass is always annotated. The gate prints a line of its own ("bypass")
+          # when it applied the label; the workflow records it on the PR once per head, only on a "may merge" answer.
+          record_bypass() {
+            [ "$rc" = "0" ] && grep -q '^bypass ' gate.txt || return 0
+            marker="<!-- harness:review-bypass $head -->"
+            if gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" --paginate \
+                 --jq ".[].body | select(contains(\"$marker\"))" | grep -q .; then return 0; fi
+            who=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/events?per_page=100" --paginate \
+              --jq '.[] | select(.event == "labeled" and .label.name == "review: bypass") | .actor.login // empty' | tail -n 1)
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --paginate \
+              --jq '.[] | .filename + (if .previous_filename then " (was " + .previous_filename + ")" else "" end)' \
+              | sed 's/~~~/~ ~ ~/g' >files.txt
+            n=$(wc -l <files.txt | tr -d ' ')
+            {
+              echo "$marker"
+              echo "**Review bypassed** (label \`review: bypass\`), set by ${who:-unknown}, head \`$head\`: doc-only diff, checked by the merge gate."
+              echo
+              echo '~~~text'; head -n 30 files.txt; [ "$n" -gt 30 ] && echo "… and $((n - 30)) more"; echo '~~~'
+              echo
+              echo "---"
+              echo "_Recorded by the \"$GITHUB_WORKFLOW\" workflow (Belayline)._"
+            } >bypass.md
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@bypass.md >/dev/null
+          }
           if [ "$MERGED" = "true" ]; then
-            [ "$rc" = "0" ] && exit 0
+            if [ "$rc" = "0" ]; then record_bypass; exit 0; fi
             marker="<!-- harness:merged-without-gate -->"
             if gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" --paginate \
                  --jq ".[].body | select(contains(\"$marker\"))" | grep -q .; then
@@ -101,26 +125,7 @@ jobs:
             exit 0
           fi
           [ -n "$head" ] || { echo "::warning::the gate printed no head sha: no status set"; exit 0; }
-          # Label `review: bypass` (#234): a bypass is always annotated; the workflow writes it, once per head
-          if grep -q "review bypassed (label" gate.txt; then
-            marker="<!-- harness:review-bypass $head -->"
-            if ! gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" --paginate \
-                 --jq ".[].body | select(contains(\"$marker\"))" | grep -q .; then
-              who=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/events?per_page=100" --paginate \
-                --jq '.[] | select(.event == "labeled" and .label.name == "review: bypass") | .actor.login' | tail -n 1)
-              who=${who:-unknown}
-              files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --paginate --jq '.[].filename' | head -n 20 | sed 's/^/- /')
-              {
-                echo "$marker"
-                echo "**Review bypassed** (label \`review: bypass\`), set by ${who}, head \`$head\`: doc-only diff, checked by the merge gate."
-                echo
-                echo '~~~text'; echo "$files"; echo '~~~'
-                echo
-                echo "---"
-                echo "_Recorded by the \"$GITHUB_WORKFLOW\" workflow (Belayline)._"
-              } >bypass.md
-              gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@bypass.md >/dev/null
-            fi
+          record_bypass
           fi
           case "$rc" in
             0) state=success ;;

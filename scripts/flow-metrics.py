@@ -120,8 +120,8 @@ def quality(merged):
             q["overridden"] += 1
         if any(MERGED_WITHOUT_GATE in b for b in bodies):
             q["merged_without_gate"] += 1
-        if BYPASS_LABEL in _labels(p):
-            q["bypassed"] += 1
+        if BYPASS_LABEL in _labels(p) and not any(e["source"] == "adversarial" for e in review_events(p)):
+            q["bypassed"] += 1   # the label decided only when no adversarial verdict exists
         merged_at = parse_time(p["merged_at"])
         # A verdict posted after the merge says nothing about first-pass quality
         events = [e for e in review_events(p) if not e.get("at") or parse_time(e["at"]) <= merged_at]

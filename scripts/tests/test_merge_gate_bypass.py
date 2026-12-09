@@ -18,10 +18,12 @@ APPROVAL = "adversarial review APPROVED on the head"
 BODY = base.BODY.replace("reviewer: opus (app.orc.rev.7)", "reviewer: none (review: bypass)")
 
 
-def state(files, labels=("review: bypass",), comments=(), **over):
+def state(files, labels=("review: bypass",), comments=(), changed=None, **over):
     s = base.state(comments=list(comments), **over)
-    s["pull"] = dict(s["pull"], labels=[{"name": n} for n in labels], body=BODY)
-    s["files"] = [{"filename": f} for f in files]
+    entries = [f if isinstance(f, dict) else {"filename": f} for f in files]
+    s["pull"] = dict(s["pull"], labels=[{"name": n} for n in labels], body=BODY,
+                     changed_files=len(entries) if changed is None else changed)
+    s["files"] = entries
     return s
 
 
@@ -47,9 +49,10 @@ def gate(s, config=None):
 
 class BypassTests(unittest.TestCase):
     def test_a_readme_only_pr_with_the_label_may_merge_without_a_verdict(self):
-        code, out = gate(state(["README.md", "docs/usage/setup.md", "docs/img/flow.png"]))
+        code, out = gate(state(["README.md", "docs/usage/setup.md", "docs/img/flow.png", "app/README.md"]))
         self.assertEqual(code, mg.EXIT_MAY_MERGE, out)
         self.assertIn("review bypassed (label review: bypass)", base.line(out, APPROVAL))
+        self.assertIn("\nbypass    ", out)   # the line the workflow reads to record the bypass
 
     def test_without_the_label_a_doc_only_pr_still_needs_a_verdict(self):
         code, out = gate(state(["README.md"], labels=()))
@@ -62,11 +65,37 @@ class BypassTests(unittest.TestCase):
         self.assertIn("/merge-override", base.line(out, APPROVAL))
 
     def test_agent_instructions_are_always_reviewed(self):
-        for path in ("CLAUDE.md", "AGENTS.md", "app/CLAUDE.md", ".claude/skills/x/SKILL.md", ".harness/docs/ESSENTIALS.md"):
+        for path in ("CLAUDE.md", "AGENTS.md", "app/CLAUDE.md", ".claude/skills/x/SKILL.md", ".harness/docs/ESSENTIALS.md",
+                     "agents.md", "Claude.md", "docs/CLAUDE.local.md", "GEMINI.md", "plugins/harness/skills/x/SKILL.md",
+                     "plugins/harness/agents/reviewer.md", ".github/ISSUE_TEMPLATE/bug.md", ".github/copilot-instructions.md",
+                     ".cursor/rules/a.md", "templates/AGENTS.md.block", "docs/SKILL.md"):
             with self.subTest(path=path):
                 code, out = gate(state(["README.md", path]))
                 self.assertEqual(code, mg.EXIT_NOT_READY, out)
                 self.assertIn(path, base.line(out, APPROVAL))
+
+    def test_only_human_docs_by_default(self):
+        for path in ("docs/run.sh", "docs/x/deploy.py", "docs/logo.svg", "CONTRIBUTING.md", "notes.md"):
+            with self.subTest(path=path):
+                code, out = gate(state(["README.md", path]))
+                self.assertEqual(code, mg.EXIT_NOT_READY, out)
+
+    def test_a_rename_is_judged_on_its_former_name_too(self):
+        for former in ("app.py", "AGENTS.md"):
+            with self.subTest(former=former):
+                code, out = gate(state([{"filename": "docs/notes.md", "previous_filename": former, "status": "renamed"}]))
+                self.assertEqual(code, mg.EXIT_NOT_READY, out)
+                self.assertIn(former, base.line(out, APPROVAL))
+
+    def test_a_truncated_file_list_is_not_judged(self):
+        code, out = gate(state(["README.md"], changed=3500))
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+        self.assertIn("1 of 3500", base.line(out, APPROVAL))
+
+    def test_a_stale_approval_with_the_label_is_still_stale(self):
+        code, out = gate(state(["README.md"], comments=[base.approval(sha=base.OLD)]))
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+        self.assertNotIn("\nbypass    ", out)
 
     def test_a_security_label_still_blocks(self):
         code, out = gate(state(["README.md"], labels=("review: bypass", "type: security")))
@@ -79,7 +108,7 @@ class BypassTests(unittest.TestCase):
         self.assertIn("CHANGES REQUESTED", base.line(out, APPROVAL))
 
     def test_the_paths_come_from_the_config_and_an_empty_list_switches_it_off(self):
-        code, out = gate(state(["notes/plan.txt"]), config={"merge_gate": {"no_review_paths": ["notes/*"]}})
+        code, out = gate(state(["Notes/Plan.txt"]), config={"merge_gate": {"no_review_paths": ["notes/*"]}})
         self.assertEqual(code, mg.EXIT_MAY_MERGE, out)
         code, out = gate(state(["README.md"]), config={"merge_gate": {"no_review_paths": []}})
         self.assertEqual(code, mg.EXIT_NOT_READY, out)

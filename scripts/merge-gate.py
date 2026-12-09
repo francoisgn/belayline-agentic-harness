@@ -18,7 +18,8 @@ merged PR (no open/draft/mergeable lines): the gate's workflow uses it to record
 gate's own commit status (`merge-gate`) and its own job (`--ignore-check`) are never read back as CI.
 Label `review: bypass` (#234): with no adversarial verdict, the approval line is `ok` when every changed file is a doc
 file (`no_review_paths`) and none is an agent instruction (`review_required_paths`); otherwise it says which file the
-label does not cover. A verdict posted anyway still counts (CHANGES REQUESTED blocks); `type: security` still blocks.
+label does not cover. Only when there is no verdict at all: a verdict posted anyway still counts (CHANGES REQUESTED,
+or a stale APPROVED, blocks); `type: security` still blocks.
 A requirement the project does not have is left out, not failed: no required label, no report with an
 `Open questions` section, body lines switched off, no ledger.
 Batches by intent (CONVENTIONS.md §Batches, opt-in, #209): with `batches.enabled`, a slice (a PR whose base is
@@ -40,8 +41,9 @@ Config (`.harness/config.json` › `merge_gate`, every key optional): `required_
 `security_labels` (default ["type: security"]), `body_lines` (subset of issue, claim, docs, models; default all four);
 `accept_base_merges` and `accept_nits` (default true), `nit_max_files` (3), `nit_max_lines` (20),
 `override_permission` (none, read, triage, write, maintain, admin; default admin); `bypass_label` (default
-"review: bypass"), `no_review_paths` (doc files it covers; [] switches it off), `review_required_paths` (always reviewed:
-AGENTS.md, CLAUDE.md, .harness/, .claude/);
+"review: bypass"), `no_review_paths` (human docs it covers: README, docs/*.md, images under docs/; [] switches it off),
+`review_required_paths` (always reviewed: agent instruction files at any depth, SKILL.md, .harness/, .claude/,
+.github/, .cursor/, plugins/, templates/);
 `ledger.enabled` adds the `### Ledger` section; `batches.enabled` and `batches.prefix` (default "batch/") turn on
 the batch rules above.
 Token: GH_TOKEN (or GITHUB_TOKEN), read access to pull requests, checks, commit statuses and issues.
@@ -77,8 +79,14 @@ REPORT_MARKER = "<!-- harness:report -->"
 DEFAULTS = {"required_labels": [], "security_labels": ["type: security"], "body_lines": ["issue", "claim", "docs", "models"],
             "accept_base_merges": True, "accept_nits": True, "nit_max_files": 3, "nit_max_lines": 20,
             "override_permission": "admin", "bypass_label": "review: bypass",
-            "no_review_paths": ["*.md", "docs/*", "*.png", "*.jpg", "*.jpeg", "*.gif", "*.svg", "*.webp", "*.excalidraw"],
-            "review_required_paths": ["AGENTS.md", "*/AGENTS.md", "CLAUDE.md", "*/CLAUDE.md", ".harness/*", ".claude/*"]}
+            # Narrow on purpose: human-only docs. Patterns are fnmatch on the whole path (`*` crosses `/`), case-insensitive
+            "no_review_paths": ["README.md", "*/README.md", "docs/*.md", "docs/*.png", "docs/*.jpg", "docs/*.jpeg",
+                                "docs/*.gif", "docs/*.webp", "docs/*.excalidraw"],
+            # Wide on purpose: anything an agent or CI may load as instructions is always reviewed
+            "review_required_paths": ["agents.md", "*/agents.md", "claude.md", "*/claude.md", "claude.local.md",
+                                      "*/claude.local.md", "gemini.md", "*/gemini.md", "*/skill.md", "skill.md",
+                                      ".cursorrules", "*/.cursorrules", ".harness/*", ".claude/*", ".github/*",
+                                      ".cursor/*", ".windsurf/*", "plugins/*", "templates/*"]}
 STATUS_CONTEXT = "merge-gate"   # the commit status the gate's own workflow sets: never read back as CI
 # `/merge-override <sha> <reason>` on its own first line, by someone with `override_permission` (#233)
 # A sha is a hex word with at least one digit, so a reason starting with "defaced…" is not read as one
@@ -384,19 +392,29 @@ def find_override(http, repo, comments, sha, gate):
     return accepted, ignored
 
 
-def check_bypass(http, repo, number, gate):
-    """(state, detail) of the `review: bypass` label (#234): no adversarial verdict is needed when every changed file
-    matches `no_review_paths` and none matches `review_required_paths` (files agents load as instructions, always
-    reviewed). Paths are fnmatch patterns on the whole path (`*` crosses `/`). Anything else: a review or an override."""
-    files = [f.get("filename") or "" for f in paged(http, f"/repos/{repo}/pulls/{number}/files?per_page={PER_PAGE}")]
-    allowed, required = gate.get("no_review_paths") or [], gate.get("review_required_paths") or []
-    match = lambda path, pats: any(fnmatch.fnmatchcase(path, p) for p in pats)   # noqa: E731
-    outside = [f for f in files if match(f, required) or not match(f, allowed)]
-    if not files or outside:
+def check_bypass(http, repo, pull, gate):
+    """(state, detail) of the `review: bypass` label (#234): no adversarial verdict is needed when every changed file,
+    and the former name of a renamed one, matches `no_review_paths` and none matches `review_required_paths` (files
+    agents or CI load as instructions, always reviewed). Patterns: fnmatch on the whole path, `*` crosses `/`, case
+    ignored. A file list shorter than the PR's `changed_files` (API cap) is not judged."""
+    number = pull.get("number")
+    entries = paged(http, f"/repos/{repo}/pulls/{number}/files?per_page={PER_PAGE}")
+    expected = pull.get("changed_files")
+    if isinstance(expected, int) and len(entries) != expected:
+        return MISSING, (f"label {gate['bypass_label']}: {len(entries)} of {expected} changed files listed, the rest "
+                         "cannot be checked: a review, or `/merge-override <sha> <reason>`")
+    paths = []
+    for e in entries:
+        paths += [p for p in (e.get("filename"), e.get("previous_filename")) if p]
+    allowed = [p.casefold() for p in gate.get("no_review_paths") or []]
+    required = [p.casefold() for p in gate.get("review_required_paths") or []]
+    match = lambda path, pats: any(fnmatch.fnmatchcase(path.casefold(), p) for p in pats)   # noqa: E731
+    outside = [f for f in paths if match(f, required) or not match(f, allowed)]
+    if not paths or outside:
         what = ", ".join(outside[:3]) + (f" and {len(outside) - 3} more" if len(outside) > 3 else "") if outside else "no file"
-        return MISSING, (f"label {gate['bypass_label']}, but {what} is not covered by it (docs only; agent instructions "
-                         "are always reviewed): a review, or `/merge-override <sha> <reason>`")
-    return OK, f"review bypassed (label {gate['bypass_label']}): {len(files)} doc file(s)"
+        return MISSING, (f"label {gate['bypass_label']}, but {what} is not covered by it (human docs only; agent "
+                         "instructions are always reviewed): a review, or `/merge-override <sha> <reason>`")
+    return OK, f"review bypassed (label {gate['bypass_label']}): {len(entries)} doc file(s)"
 
 
 def open_questions(text):
@@ -563,7 +581,7 @@ def evaluate(http, repo, number, gate, ledger, merged=False, ignore=()):
         bypass = gate.get("bypass_label")
         if bypass and bypass in _labels(pull) and approval[0] == MISSING and approval[1] == NO_VERDICT:
             try:
-                approval = check_bypass(http, repo, number, gate)
+                approval = check_bypass(http, repo, dict(pull, number=number), gate)
             except FetchError as e:
                 approval = (UNCHECKED, f"label {bypass}: changed files unreadable ({e})")
         slice_of = batch_key((pull.get("base") or {}).get("ref"), gate.get("batch_prefix"))
@@ -647,6 +665,9 @@ def run(argv=None, http=None, env=None, out=sys.stdout):
         say(f"{state:<9} {label}" + (f": {detail}" if detail else ""))
     for why in ignored:
         say(f"note      override ignored: {why}")
+    if any(r[0] == OK and r[2].startswith("review bypassed (label") for r in rows):
+        # One line of its own, read by the gate's workflow to record the bypass on the PR (#234)
+        say("bypass    review bypassed by label: the gate's workflow records it on the PR; without that job, say so on the PR")
     missing = sum(1 for r in rows if r[0] == MISSING)
     unchecked = sum(1 for r in rows if r[0] == UNCHECKED)
     if override and (missing or unchecked):

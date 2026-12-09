@@ -69,10 +69,14 @@ Detail and promotions: [BRANCHING-RELEASE](BRANCHING-RELEASE.md).
   required check of the integration branch: pin its source to GitHub Actions, since anyone with write access can post a
   status. A merge made without the gate and without an override gets a comment asking the operator for the reason, and
   the dashboard counts both. A resolved review thread fires no event: run the gate before merging anyway.
-  **Doc-only PR** (#234): the label `review: bypass` replaces the adversarial verdict when every changed file is a doc
-  file (`merge_gate.no_review_paths`: `*.md`, `docs/*`, images) and none an agent instruction (`AGENTS.md`,
-  `CLAUDE.md`, `.harness/`, `.claude/`, always reviewed); the models line reads `reviewer: none (review: bypass)`; the
-  gate's workflow records the bypass on the PR (who set the label, the files); a verdict posted anyway still counts.
+  **Human-docs-only PR** (#234): the label `review: bypass` replaces the adversarial verdict when there is no verdict
+  and every changed file, and the former name of a renamed one, is a human doc (`merge_gate.no_review_paths`:
+  `README.md`, `docs/*.md`, images under `docs/`) and none an agent or CI instruction (`review_required_paths`:
+  `AGENTS.md`, `CLAUDE.md`, `SKILL.md`, `.claude/`, `.github/`, `plugins/`, `templates/`…, any case, always
+  reviewed); the models line reads `reviewer: none (review: bypass)`; the gate's workflow records the bypass on the PR
+  (who set the label, the files); without that job, say so on the PR. A verdict posted anyway still counts (CHANGES
+  REQUESTED or a stale APPROVED blocks). In the harness repository, `docs/` holds agent rules: its
+  `.harness/config.json` narrows the label to `README.md` and `communication/`.
   Then run the label reconcile, once the project has it (#62). A report (a PR comment carrying
   `<!-- harness:report -->`, otherwise the PR body) keeps its `Open questions` section empty or `none`.
 - No new PR while one of your own has a review comment without a reply.
