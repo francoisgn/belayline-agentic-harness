@@ -795,5 +795,12 @@ class OverrideCountTests(unittest.TestCase):
         self.assertIn("overridden by the operator", md)
         self.assertIn("merged without the merge gate", md)
 
+    def test_review_bypass_label_is_counted_apart(self):
+        p = pull(1, state="closed", created="2026-11-05T00:00:00Z", merged="2026-11-06T00:00:00Z")
+        p["labels"] = [{"name": "review: bypass"}]
+        self.assertEqual(fm.quality([p])["bypassed"], 1)
+        md = fm.render_markdown(fm.analyse({"issues": [], "pulls": [p], "runs": []}, now=fm.parse_time(NOW)), "o/r")
+        self.assertIn("review: bypass", md)
+
 if __name__ == "__main__":
     unittest.main()

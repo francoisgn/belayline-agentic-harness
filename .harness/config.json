@@ -1,0 +1,5 @@
+{
+  "merge_gate": {
+    "no_review_paths": ["README.md", "communication/*.md", "communication/*.png", "communication/*.pdf"]
+  }
+}
