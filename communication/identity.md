@@ -15,7 +15,7 @@ but when it does, everything listed under [When the identity changes](#when-the-
 | Says | The name, the promise, the link. Never a diagram or a figure | One idea per page; at most four numbers; body text at most two lines per item |
 | Colour | Navy gradient, cyan `#42d5e3` and amber `#e8a94e`, decorative, without meaning | The colour code below, one colour = one meaning; brand cyan and amber are never used; no free emphasis colour |
 | Type | Inter 800 titles, Inter body, off-white `#f5f0e6` | Inter 800 titles in navy ink `#10182c`, Inter body `#1e1e1e`; Excalifont only inside diagrams |
-| Mark | The compass, large, from `docs/assets/social-preview.svg`; no halo or grid behind text | The compass chip (two rings and a needle, navy ink, strokes of 3 px) and "Belayline" bottom left, page number bottom right |
+| Mark | The compass, large, from `docs/assets/social-preview.svg`, under a glass lens (clear disc, chart grid bent at the rim, cyan glow under the main ring, needle gradient, hub highlight); its drawing is never changed; no halo or grid behind text | The compass chip (two rings and a needle, navy ink, strokes of 3 px) and "Belayline" bottom left, page number bottom right |
 
 Carousel checklist: the subject in the first 30 characters of the LinkedIn document title; the top left of page 1
 left free (LinkedIn lays its title strip there); no useful text under ~28 px on a 1080 px page; never a landscape
@@ -32,7 +32,7 @@ diagram shrunk into a portrait page (crop it into zoomed pages, or make a portra
 | Background | Navy gradient `#10182c` → `#202c48` | White |
 | Type | Inter (system sans-serif fallback) | Excalifont, the hand-drawn font of Excalidraw (OFL); not committed, the renderer takes it from the Excalidraw package |
 | Accents | Cyan `#42d5e3` (also `#3aa3b6`, `#2b6f8c`), amber `#e8a94e`, off-white text `#f5f0e6`, muted `#8aa0c0` | One colour per meaning (table below), pastel hachure fills |
-| Motif | A compass with a dashed amber trajectory between waypoints | Hand-drawn boxes, arrows and scenes (the layers, the motorway) |
+| Motif | A compass with a dashed amber trajectory between waypoints, seen through a glass lens over the chart grid (grid around the compass only) | Hand-drawn boxes, arrows and scenes (the layers, the motorway) |
 | Sources | `docs/assets/banner.svg`, `docs/assets/social-preview.svg` | `docs/diagrams/*.excalidraw` with their stamped `.svg` |
 
 Direction A resolves the contradictions found on 2026-11-17: each background has its role, Inter is shared, and the brand
@@ -98,3 +98,4 @@ published), the carousel and the images. One row in [the index](README.md).
 | 2026-11-11 | Launch carousel in the brand register |
 | 2026-11-17 | Diagram register written down; both registers recorded; identity review |
 | 2026-11-17 | Direction A decided; Inter shared; banner and social preview: small capitals enlarged (15 and 17 px), halo lightened |
+| 2026-12-07 | Liquid Glass lens on the compass (variant V2 of the exploration, #227): glass layers added, compass paths unchanged; the social preview gains the grid around the compass; a cyan glow under the main ring, deliberately kept (partly reverses "halo lightened") |
