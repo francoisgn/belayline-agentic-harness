@@ -240,31 +240,16 @@ class OverrideTests(unittest.TestCase):
         code, out = gate(self.blocked(override(f"/merge-override {HEAD[:7]} ship it")))
         self.assertEqual(code, mg.EXIT_MAY_MERGE, out)
 
-    def test_an_override_older_than_the_head_push_does_not_carry_over(self):
-        s = self.blocked(override("/merge-override ship it", at="2026-11-10T10:30:00Z"))
-        s["head_statuses"] = [{"context": "merge-gate", "created_at": "2026-11-10T11:05:00Z"}]
-        code, out = gate(s)
-        self.assertEqual(code, mg.EXIT_NOT_READY, out)
-        self.assertIn("older than the head", out)
-
-    def test_a_backdated_head_commit_does_not_make_an_old_override_apply(self):
-        # the author controls the commit date, not the time GitHub first saw the head (its first status)
-        s = self.blocked(override("/merge-override ship it", at="2026-11-10T12:00:00Z"))
-        s["commits"][1] = commit(HEAD, [OLD], "fix", date="2026-11-01T00:00:00Z")
-        s["head_statuses"] = [{"context": "tests", "created_at": "2026-11-10T13:00:00Z"}]
-        code, out = gate(s)
-        self.assertEqual(code, mg.EXIT_NOT_READY, out)
-
-    def test_an_override_without_sha_on_a_head_with_no_status_must_name_the_sha(self):
+    def test_an_override_without_a_sha_is_ignored_and_says_to_name_it(self):
+        # no time-based guess: a status can be posted on a sha before it is pushed, a branch can go back to an old head
         code, out = gate(self.blocked(override("/merge-override ship it")))
         self.assertEqual(code, mg.EXIT_NOT_READY, out)
-        self.assertIn("name the sha", out)
+        self.assertIn(f"/merge-override {HEAD[:7]} <reason>", out)
 
-    def test_an_override_without_sha_after_the_head_was_first_seen_is_accepted(self):
-        s = self.blocked(override("/merge-override ship it", at="2026-11-10T12:00:00Z"))
-        s["head_statuses"] = [{"context": "merge-gate", "created_at": "2026-11-10T11:05:00Z"}]
-        code, out = gate(s)
-        self.assertEqual(code, mg.EXIT_MAY_MERGE, out)
+    def test_a_sha_alone_is_not_a_reason(self):
+        code, out = gate(self.blocked(override(f"/merge-override {HEAD[:7]}")))
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+        self.assertIn("no reason", out)
 
     def test_maintain_is_read_from_role_name(self):
         s = self.blocked(override(f"/merge-override {HEAD[:7]} ship it", login="lead"))
@@ -272,12 +257,10 @@ class OverrideTests(unittest.TestCase):
         code, out = gate(s, config={"merge_gate": {"override_permission": "maintain"}})
         self.assertEqual(code, mg.EXIT_MAY_MERGE, out)
 
-    def test_a_reason_starting_with_a_hex_looking_word_is_not_a_sha(self):
-        s = self.blocked(override("/merge-override defaced banner is fixed in the next PR", at="2026-11-10T12:00:00Z"))
-        s["head_statuses"] = [{"context": "merge-gate", "created_at": "2026-11-10T11:05:00Z"}]
-        code, out = gate(s)
-        self.assertEqual(code, mg.EXIT_MAY_MERGE, out)
-        self.assertIn("defaced banner", out)
+    def test_a_hex_looking_word_without_a_digit_is_not_a_sha(self):
+        code, out = gate(self.blocked(override("/merge-override defaced banner is fixed in the next PR")))
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+        self.assertIn("no sha", out)
 
     def test_no_override_no_line(self):
         code, out = gate(self.blocked())
@@ -300,8 +283,14 @@ class OwnStatusAndMergedTests(unittest.TestCase):
     def test_the_gate_own_check_run_is_ignored(self):
         s = state(comments=[verdict(sha=HEAD)])
         s["check_runs"] = s["check_runs"] + [{"name": "gate / Merge gate", "status": "in_progress", "conclusion": None}]
-        code, out = gate(s, args=["--ignore-check", "Merge gate"])
+        code, out = gate(s, args=["--ignore-check", "gate / Merge gate"])
         self.assertEqual(code, mg.EXIT_MAY_MERGE, out)
+
+    def test_only_the_exact_name_is_ignored(self):
+        s = state(comments=[verdict(sha=HEAD)])
+        s["check_runs"] = s["check_runs"] + [{"name": "Merge gate lookalike", "status": "completed", "conclusion": "failure"}]
+        code, out = gate(s, args=["--ignore-check", "gate / Merge gate"])
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
 
     def test_the_gate_own_status_is_not_read_as_ci(self):
         s = state(comments=[verdict(sha=HEAD)])

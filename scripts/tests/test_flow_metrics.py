@@ -785,8 +785,8 @@ class OverrideCountTests(unittest.TestCase):
             p = pull(n, state="closed", created="2026-11-05T00:00:00Z", merged="2026-11-06T00:00:00Z")
             p["comments"] = [comment("c", b, f"2026-11-05T0{i}:00:00Z") for i, b in enumerate(bodies, 1)]
             return p
-        pulls = [merged(1, ADV_KO, "/merge-override false positive, see the thread"),
-                 merged(2, ADV_OK, "/merge-override"),                                # no reason: not an override
+        pulls = [merged(1, ADV_KO, "/merge-override abc1234 false positive, see the thread"),
+                 merged(2, ADV_OK, "/merge-override abc1234"),                        # no reason: not an override
                  merged(3, ADV_OK, "<!-- harness:merged-without-gate -->\nMerged without the gate"),
                  merged(4, ADV_OK)]
         q = fm.quality(pulls)

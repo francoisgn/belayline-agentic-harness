@@ -56,9 +56,9 @@ UNVERIFIED_RE = re.compile(r"·\s*unverified:\s*(\d+)\W*$", re.I)
 HEAD_RE = re.compile(r"\bhead\s+`?([0-9a-f]{7,40})\b", re.I)
 ACTIONABLE_RE = re.compile(r"Actionable comments posted:\s*(\d+)")
 # Merge gate (#233): an operator override (first line, with a reason) and the record of a merge made without the gate
-# Same grammar as merge-gate.py (a sha has a digit; a reason is required). The permission of the author is not checked
+# Same grammar as merge-gate.py (the head's sha, with a digit, then a reason). The permission of the author is not checked
 # here: the dashboard counts what was written, the gate decides what counted.
-OVERRIDE_RE = re.compile(r"^/merge-override\b[ \t]*(?:(?=[0-9a-f]*[0-9])[0-9a-f]{7,40}\b)?[ \t]*\S", re.I)
+OVERRIDE_RE = re.compile(r"^/merge-override[ \t]+(?=[0-9a-f]*[0-9])[0-9a-f]{7,40}[ \t]+\S", re.I)
 MERGED_WITHOUT_GATE = "<!-- harness:merged-without-gate -->"
 MIN_QUALITY_SAMPLE = 3
 

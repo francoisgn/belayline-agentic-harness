@@ -7,7 +7,7 @@ name: Merge gate (reusable)
 # follows CI without waiting for a comment (template harness.yml). A resolved review thread has no event: the gate run
 # before the merge (CONVENTIONS.md) still reads them. Add the
 # context `merge-gate` to the required checks of the integration branch (repo-settings.json rulesets, or by hand) to
-# make every merge go through it; the operator keeps an override, always annotated: `/merge-override <reason>`.
+# make every merge go through it; the operator keeps an override, always annotated: `/merge-override <sha> <reason>`.
 # After a merge (`pull_request: closed`, merged): the gate runs on what was merged (`--merged`); if it was not
 # "may merge" and no override covers it (an admin merge through a ruleset bypass, a merge before the check was
 # required), one comment records it on the PR and asks the operator for the reason. Nothing is blocked after the fact.
@@ -69,7 +69,7 @@ jobs:
           if [ -f "$CONFIG" ] && [ "$(jq -r '.merge_gate.status_check // true' "$CONFIG")" = "false" ]; then
             echo "::notice::merge_gate.status_check is false: gate skipped"; exit 0
           fi
-          args=("$PR" --repo "$GITHUB_REPOSITORY" --config "$CONFIG" --ignore-check "Merge gate")
+          args=("$PR" --repo "$GITHUB_REPOSITORY" --config "$CONFIG" --ignore-check "gate / Merge gate" --ignore-check "Merge gate")
           [ "$MERGED" = "true" ] && args+=(--merged)
           rc=0
           python3 "$SCRIPT" "${args[@]}" >gate.txt || rc=$?
@@ -86,7 +86,7 @@ jobs:
             fi
             {
               echo "$marker"
-              echo "**Merged without the merge gate** (head \`${head:-unknown}\`): the gate did not say \"may merge\" and no \`/merge-override <reason>\` covers this head."
+              echo "**Merged without the merge gate** (head \`${head:-unknown}\`): the gate did not say \"may merge\" and no \`/merge-override <sha> <reason>\` covers this head."
               echo
               echo '~~~text'; cat gate.txt; echo '~~~'
               echo

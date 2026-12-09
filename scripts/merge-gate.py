@@ -10,9 +10,9 @@ After an APPROVED head (#233), the approval is kept across a merge of a commit o
 base's version of every file it touches, and across commits whose message starts with `nits:` when the verdict asks for
 nits (at most `nit_max_files` files and `nit_max_lines` lines in all, only files of the approved diff); anything else,
 or a diff GitHub cannot list whole, is a stale approval.
-Operator override (#233): a comment whose first line is `/merge-override [<sha>] <reason>`, by someone with
-`override_permission` (default admin), turns "not ready" into "may merge" for the head it names (or, with no sha, the
-head that existed when it was written, judged by the head's first commit status, a server time the author cannot set);
+Operator override (#233): a comment whose first line is `/merge-override <sha> <reason>`, by someone with
+`override_permission` (default admin), turns "not ready" into "may merge" for the head it names (the sha is required:
+no guess from times);
 the missing lines stay printed, a reason is mandatory, ignored overrides are printed with why. `--merged` checks a
 merged PR (no open/draft/mergeable lines): the gate's workflow uses it to record a merge made without the gate. The
 gate's own commit status (`merge-gate`) and its own job (`--ignore-check`) are never read back as CI.
@@ -72,7 +72,7 @@ DEFAULTS = {"required_labels": [], "security_labels": ["type: security"], "body_
             "accept_base_merges": True, "accept_nits": True, "nit_max_files": 3, "nit_max_lines": 20,
             "override_permission": "admin"}
 STATUS_CONTEXT = "merge-gate"   # the commit status the gate's own workflow sets: never read back as CI
-# `/merge-override [<sha>] <reason>` on its own first line, by someone with `override_permission` (#233)
+# `/merge-override <sha> <reason>` on its own first line, by someone with `override_permission` (#233)
 # A sha is a hex word with at least one digit, so a reason starting with "defaced…" is not read as one
 OVERRIDE_RE = re.compile(r"^/merge-override\b[ \t]*(?:((?=[0-9a-f]*[0-9])[0-9a-f]{7,40})\b)?[ \t]*(.*)$", re.I)
 PERMISSIONS = ("none", "read", "triage", "write", "maintain", "admin")
@@ -195,7 +195,7 @@ def check_ci(http, repo, sha, ignore=()):
     red, pending, errors, seen = [], [], [], 0
     try:
         runs = paged(http, f"/repos/{repo}/commits/{sha}/check-runs?per_page={PER_PAGE}", key="check_runs")
-        runs = [r for r in runs if not any(name in (r.get("name") or "") for name in ignore)]
+        runs = [r for r in runs if (r.get("name") or "") not in ignore]
         seen += len(runs)
         for r in runs:
             if r.get("status") != "completed":
@@ -339,18 +339,11 @@ def _walk(http, repo, pull, commits, idx, approved_full, verdict_body, gate, bas
     return True, " and ".join(parts) + " (#233)"
 
 
-def head_first_seen(http, repo, sha):
-    """When GitHub first saw `sha` on the PR: the oldest commit status on it (server time, which the author cannot
-    set, unlike a commit date). The gate's workflow sets one on every push. None if the head has no status."""
-    statuses = paged(http, f"/repos/{repo}/commits/{sha}/statuses?per_page={PER_PAGE}")
-    dates = [s.get("created_at") for s in statuses if s.get("created_at")]
-    return min(dates) if dates else None
-
-
-def find_override(http, repo, comments, sha, head_date, gate):
+def find_override(http, repo, comments, sha, gate):
     """(accepted (login, reason) or None, [why each other `/merge-override` was ignored]). An override is the
-    operator's, annotated: a reason is mandatory, the author needs `override_permission`, and it applies to the head
-    it names, or (no sha) to the head that existed when it was written; the latest valid one wins."""
+    operator's, annotated: it names the head it covers (no time-based guess: a status can be posted early and a branch
+    can go back to an older head), a reason is mandatory, the author needs `override_permission`; the latest valid one
+    wins."""
     need = gate.get("override_permission", "admin")
     rank = PERMISSIONS.index(need) if need in PERMISSIONS else PERMISSIONS.index("admin")
     accepted, ignored = None, []
@@ -364,14 +357,11 @@ def find_override(http, repo, comments, sha, head_date, gate):
         if not reason:
             ignored.append(f"@{login}: no reason (`/merge-override <reason>`)")
             continue
-        if named and not sha.lower().startswith(named):
+        if not named:
+            ignored.append(f"@{login}: no sha: name the head it covers (`/merge-override {sha[:7]} <reason>`)")
+            continue
+        if not sha.lower().startswith(named):
             ignored.append(f"@{login}: names {named[:7]}, the head is {sha[:7]}")
-            continue
-        if not named and not head_date:
-            ignored.append(f"@{login}: no sha, and the time the head {sha[:7]} was pushed is unknown: name the sha")
-            continue
-        if not named and (c.get("created_at") or "") < head_date:
-            ignored.append(f"@{login}: older than the head {sha[:7]} (name the sha to override this head)")
             continue
         try:
             answer = http(f"/repos/{repo}/collaborators/{urllib.parse.quote(login)}/permission") or {}
@@ -586,11 +576,7 @@ def evaluate(http, repo, number, gate, ledger, merged=False, ignore=()):
     override, ignored = None, []
     comments_ = comments
     if any(OVERRIDE_RE.match(((c.get("body") or "").strip().splitlines() or [""])[0].strip()) for c in comments_):
-        try:
-            head_date = head_first_seen(http, repo, sha)
-        except FetchError:
-            head_date = None
-        override, ignored = find_override(http, repo, comments_, sha, head_date, gate)
+        override, ignored = find_override(http, repo, comments_, sha, gate)
     return sha, rows, override, ignored
 
 
@@ -601,7 +587,7 @@ def run(argv=None, http=None, env=None, out=sys.stdout):
     ap.add_argument("--repo", default=env.get("GITHUB_REPOSITORY"))
     ap.add_argument("--config", default=".harness/config.json")
     ap.add_argument("--ignore-check", action="append", default=[], metavar="NAME",
-                    help="leave out the check runs whose name contains NAME (the gate's own job); repeatable")
+                    help="leave out the check run named exactly NAME (the gate's own job); repeatable")
     ap.add_argument("--merged", action="store_true",
                     help="the PR was merged: check what was merged (the gate's workflow records a merge without it)")
     a = ap.parse_args(argv)

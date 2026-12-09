@@ -21,7 +21,9 @@ on:
     types: [opened, edited, reopened, synchronize, ready_for_review, labeled, unlabeled, closed]   # labels: ledger check; closed: doc steward
   issue_comment:   # merge gate: a verdict or a `/merge-override` on a PR re-runs the gate (default-branch copy only)
     types: [created, edited, deleted]
-  # workflow_run:   # merge gate: re-run when the project's CI finishes (names of its CI workflows; default-branch copy only)
+  # Merge gate: uncomment and list the project's CI workflows, otherwise the `merge-gate` status stays "pending" after
+  # a push until the next PR comment (default-branch copy only; a fork's PR has no run to follow).
+  # workflow_run:
   #   workflows: ["CI"]
   #   types: [completed]
   workflow_dispatch:
@@ -73,7 +75,7 @@ jobs:
 
   # Merge gate as a commit status `merge-gate` on the PR head (#233; CONVENTIONS.md › Pull requests): add `merge-gate`
   # to the required checks of the integration branch to make every merge go through it. The operator overrides with a
-  # comment `/merge-override <reason>` (reason mandatory, recorded); a merge made without the gate gets a comment asking
+  # comment `/merge-override <sha> <reason>` (reason mandatory, recorded); a merge made without the gate gets a comment asking
   # for the reason. Off: `.harness/config.json` › merge_gate.status_check: false. Integration branch that is not the
   # default branch: `ref: <integration branch>` (the gate is read from there, never from the PR's head).
   gate:
