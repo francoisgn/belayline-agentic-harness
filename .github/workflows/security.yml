@@ -3,7 +3,8 @@ name: Code security (reusable)
 # SAST + SCA + secrets pipeline, free and with no third-party account (CI-BUDGET.md §3), in ONE job: each tool runs even
 # if the previous one fails, one run gives every finding. Nothing on a draft (it runs on the switch to "Ready").
 #   - SAST: Semgrep CE (registry rules, `semgrep-configs`);
-#   - SCA: Trivy `fs` (declared dependencies, HIGH/CRITICAL, fixable only by default);
+#   - SCA: Trivy `fs` (declared dependencies, HIGH/CRITICAL, fixable only by default; `trivy-ignorefile`: the dated
+#     list of accepted advisories, CI-BUDGET.md §3);
 #   - hard-coded secrets: gitleaks (PR history, or the whole history outside a PR) + Semgrep `p/secrets` rules.
 # Public repository: CodeQL + Dependency Review + secret scanning are free and better; a private one needs a licence
 # for them (`ghas-check.py` in docs-security.yml fails a workflow that calls them without it); keep this workflow for
@@ -28,6 +29,12 @@ on:
       trivy-ignore-unfixed:
         type: boolean
         default: true
+      trivy-ignorefile:
+        description: >-
+          Path, from the repository root, of the Trivy ignore file: the accepted advisories, one id per line, each
+          with a dated comment and an expiry (CI-BUDGET.md §3). Empty: no ignore file
+        type: string
+        default: ""
       gitleaks:
         description: Set to false if docs-security.yml already runs on the same event (do not pay twice)
         type: boolean
@@ -67,9 +74,24 @@ jobs:
         env:
           SEVERITY: ${{ inputs.trivy-severity }}
           UNFIXED: ${{ inputs.trivy-ignore-unfixed }}
+          IGNOREFILE: ${{ inputs.trivy-ignorefile }}
         run: |
           EXTRA=()
           [ "$UNFIXED" = "true" ] && EXTRA+=(--ignore-unfixed)
+          # The repository is mounted at /src and Trivy looks for `.trivyignore` in its own working directory: the
+          # file is only read when named. Trivy skips a missing ignore file without a word, so check it here.
+          if [ -n "$IGNOREFILE" ]; then
+            case "$IGNOREFILE" in
+              /*|..|../*|*/..|*/../*)
+                echo "::error::trivy-ignorefile must be a path inside the repository, from its root: $IGNOREFILE"
+                exit 1 ;;
+            esac
+            if [ ! -f "$IGNOREFILE" ]; then
+              echo "::error::trivy-ignorefile: no such file in the repository: $IGNOREFILE"
+              exit 1
+            fi
+            EXTRA+=(--ignorefile "/src/$IGNOREFILE")
+          fi
           docker run --rm -v "$PWD":/src aquasec/trivy:0.62.1 fs /src \
             --scanners vuln --severity "$SEVERITY" --exit-code 1 --no-progress "${EXTRA[@]}"
 
