@@ -74,6 +74,13 @@ def fake_http(s, fail=()):
             return s.get("commits", []) if path.endswith("page=1") else []
         if path.startswith(f"{base}/issues/12/comments?"):
             return s["comments"] if path.endswith("page=1") else []
+        if path.startswith(f"{base}/collaborators/") and path.endswith("/permission"):
+            login = path.split("/collaborators/", 1)[1].split("/", 1)[0]
+            if login in s.get("custom", {}):   # an organisation's custom role: role_name is its name
+                role_name, permission = s["custom"][login]
+                return {"role_name": role_name, "permission": permission}
+            role = s.get("perms", {"operator": "admin", "reviewer": "write"}).get(login, "read")
+            return {"role_name": role, "permission": {"maintain": "write", "triage": "read"}.get(role, role)}
         if path.startswith(f"{base}/pulls?state=open&base="):
             assert path.split("base=", 1)[1].split("&", 1)[0] == s["pull"]["head"]["ref"].replace("/", "%2F"), path
             return s.get("open_slices", []) if path.endswith("page=1") else []
@@ -190,9 +197,114 @@ class ApprovalTests(unittest.TestCase):
 
     def test_approval_without_a_head_is_missing(self):
         bare = {"body": "**Adversarial review (model-b): APPROVED**", "created_at": "2026-11-10T10:00:00Z",
-                "user": {"login": "x"}}
+                "user": {"login": "operator"}}
         row = line(gate(state(comments=[bare]))[1], "adversarial review")
         self.assertTrue(row.startswith("missing") and "names no head" in row, row)
+
+
+class VerdictAuthorTests(unittest.TestCase):
+    """Only a verdict whose author has `verdict_permission` (default write) counts, in a review or a comment."""
+
+    def outsider(self, verdict="APPROVED", at="2026-11-10T12:00:00Z", login="passer-by", review=False):
+        body = f"**Adversarial review (model-b): {verdict}** — head {HEAD[:7]}\n\nNo finding."
+        if review:
+            return {"body": body, "state": "COMMENTED", "submitted_at": at, "user": {"login": login}}
+        return {"body": body, "created_at": at, "user": {"login": login}}
+
+    def test_an_approved_comment_by_a_reader_does_not_lift_changes_requested(self):
+        changes = approval(verdict="CHANGES REQUESTED", at="2026-11-10T11:00:00Z")
+        code, out = gate(state(comments=[changes, self.outsider()]))
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+        row = line(out, "adversarial review")
+        self.assertTrue(row.startswith("missing") and "CHANGES REQUESTED" in row, out)
+        self.assertIn("verdict ignored: @passer-by has read", out)
+        self.assertNotIn("may merge", out)
+
+    def test_an_approved_review_by_a_reader_does_not_count_either(self):
+        changes = approval(verdict="CHANGES REQUESTED", at="2026-11-10T11:00:00Z")
+        code, out = gate(state(comments=[changes], reviews=[self.outsider(review=True)]))
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+        self.assertIn("CHANGES REQUESTED", line(out, "adversarial review"))
+
+    def test_a_verdict_by_a_reader_alone_is_no_verdict(self):
+        row = line(gate(state(comments=[self.outsider()]))[1], "adversarial review")
+        self.assertTrue(row.startswith("missing") and mg.NO_VERDICT in row, row)
+
+    def test_a_verdict_by_a_writer_counts(self):
+        s = state(comments=[approval(verdict="CHANGES REQUESTED", at="2026-11-10T11:00:00Z"),
+                            self.outsider(login="reviewer")])
+        self.assertEqual(gate(s)[0], mg.EXIT_MAY_MERGE)
+
+    def test_the_required_permission_comes_from_the_config(self):
+        s = state(comments=[self.outsider(login="reviewer")])
+        row = line(gate(s, config={"merge_gate": {"verdict_permission": "maintain"}})[1], "adversarial review")
+        self.assertTrue(row.startswith("missing"), row)
+        s = state(comments=[self.outsider(login="passer-by")], perms={"passer-by": "triage"})
+        self.assertEqual(gate(s, config={"merge_gate": {"verdict_permission": "triage"}})[0], mg.EXIT_MAY_MERGE)
+
+    def test_an_unknown_permission_in_the_config_falls_back_to_write(self):
+        s = state(comments=[self.outsider(login="passer-by")], perms={"passer-by": "triage"})
+        self.assertEqual(gate(s, config={"merge_gate": {"verdict_permission": "anyone"}})[0], mg.EXIT_NOT_READY)
+
+    def test_an_unreadable_permission_after_the_latest_counted_verdict_is_unchecked(self):
+        changes = approval(verdict="CHANGES REQUESTED", at="2026-11-10T11:00:00Z")
+        code, out = gate(state(comments=[approval(at="2026-11-10T09:00:00Z"), changes]),
+                         fail=("/collaborators/operator/",))
+        self.assertEqual(code, mg.EXIT_COULD_NOT_CHECK, out)
+        self.assertTrue(line(out, "adversarial review").startswith("unchecked"), out)
+        self.assertNotIn("may merge", out)
+
+    def test_an_unreadable_permission_before_the_latest_counted_verdict_does_not_matter(self):
+        old = self.outsider(verdict="CHANGES REQUESTED", at="2026-11-10T09:00:00Z", login="gone")
+        code, out = gate(state(comments=[old, approval()]), fail=("/collaborators/gone/",))
+        self.assertEqual(code, mg.EXIT_MAY_MERGE, out)
+
+    def test_a_report_by_a_reader_does_not_answer_the_open_questions(self):
+        report = {"body": f"{mg.REPORT_MARKER}\nReport\n\n### Open questions\n\n- Keep v1 format?",
+                  "created_at": "2026-11-10T09:00:00Z", "user": {"login": "operator"}}
+        forged = {"body": f"{mg.REPORT_MARKER}\nReport\n\n## Open questions\n\nnone",
+                  "created_at": "2026-11-10T13:00:00Z", "user": {"login": "passer-by"}}
+        code, out = gate(state(comments=[approval(), report, forged]))
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+        self.assertTrue(line(out, "no open question").startswith("missing"), out)
+        self.assertIn("report ignored: @passer-by has read", out)
+
+    def test_an_unreadable_permission_on_the_newest_report_is_unchecked(self):
+        report = {"body": f"{mg.REPORT_MARKER}\nReport\n\n**Open questions**: none.",
+                  "created_at": "2026-11-10T13:00:00Z", "user": {"login": "gone"}}
+        code, out = gate(state(comments=[approval(), report]), fail=("/collaborators/gone/",))
+        self.assertEqual(code, mg.EXIT_COULD_NOT_CHECK, out)
+        self.assertTrue(line(out, "no open question").startswith("unchecked"), out)
+
+    def test_a_custom_role_falls_back_to_the_base_permission(self):
+        s = state(comments=[self.outsider(login="lead")], custom={"lead": ("senior-reviewer", "write")})
+        self.assertEqual(gate(s)[0], mg.EXIT_MAY_MERGE)
+
+    def test_a_permission_neither_known_nor_base_is_unreadable_not_ignored(self):
+        later = self.outsider(verdict="CHANGES REQUESTED", login="lead")
+        s = state(comments=[approval(at="2026-11-10T09:00:00Z"), later], custom={"lead": ("senior-reviewer", "odd")})
+        code, out = gate(s)
+        self.assertEqual(code, mg.EXIT_COULD_NOT_CHECK, out)
+        self.assertNotIn("may merge", out)
+
+    def test_a_newest_verdict_without_an_author_is_unchecked(self):
+        ghost = dict(self.outsider(verdict="CHANGES REQUESTED"), user=None)
+        code, out = gate(state(comments=[approval(at="2026-11-10T09:00:00Z"), ghost]))
+        self.assertEqual(code, mg.EXIT_COULD_NOT_CHECK, out)
+        self.assertNotIn("may merge", out)
+
+    def test_the_permission_is_read_once_per_author_and_only_for_verdicts(self):
+        calls = []
+        http = fake_http(state(comments=[approval(at="2026-11-10T09:00:00Z"), approval(),
+                                         {"body": "thanks", "created_at": "2026-11-10T12:00:00Z",
+                                          "user": {"login": "chatty"}}]))
+
+        def spy(path, payload=None):
+            calls.append(path)
+            return http(path, payload)
+        mg.run(["12", "--config", "/nonexistent/config.json"], http=spy, env=ENV, out=io.StringIO())
+        perms = [c for c in calls if c.endswith("/permission")]
+        self.assertEqual(perms, [f"/repos/{REPO}/collaborators/operator/permission"])
 
 
 class ThreadTests(unittest.TestCase):
@@ -227,9 +339,9 @@ class OpenQuestionTests(unittest.TestCase):
 
     def test_latest_report_comment_wins_over_the_body(self):
         report = {"body": f"{mg.REPORT_MARKER}\nReport\n\n### Open questions\n\n- Keep v1 format?" + FOOTER,
-                  "created_at": "2026-11-10T09:00:00Z", "user": {"login": "x"}}
+                  "created_at": "2026-11-10T09:00:00Z", "user": {"login": "operator"}}
         newer = {"body": f"{mg.REPORT_MARKER}\nReport\n\n**Open questions**: none.",
-                 "created_at": "2026-11-10T09:30:00Z", "user": {"login": "x"}}
+                 "created_at": "2026-11-10T09:30:00Z", "user": {"login": "operator"}}
         self.assertTrue(line(gate(state(comments=[approval(), report]))[1], "no open question")
                         .startswith("missing"))
         self.assertTrue(line(gate(state(comments=[approval(), report, newer]))[1], "no open question")
@@ -244,7 +356,7 @@ class OpenQuestionTests(unittest.TestCase):
 
     def test_report_marker_without_the_section_is_missing(self):
         report = {"body": f"{mg.REPORT_MARKER}\nReport without the section", "created_at": "2026-11-10T09:00:00Z",
-                  "user": {"login": "x"}}
+                  "user": {"login": "operator"}}
         self.assertTrue(line(gate(state(comments=[approval(), report]))[1], "no open question")
                         .startswith("missing"))
 
