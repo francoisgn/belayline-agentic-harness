@@ -16,6 +16,9 @@ no guess from times);
 the missing lines stay printed, a reason is mandatory, ignored overrides are printed with why. `--merged` checks a
 merged PR (no open/draft/mergeable lines): the gate's workflow uses it to record a merge made without the gate. The
 gate's own commit status (`merge-gate`) and its own job (`--ignore-check`) are never read back as CI.
+Label `review: bypass` (#234): with no adversarial verdict, the approval line is `ok` when every changed file is a doc
+file (`no_review_paths`) and none is an agent instruction (`review_required_paths`); otherwise it says which file the
+label does not cover. A verdict posted anyway still counts (CHANGES REQUESTED blocks); `type: security` still blocks.
 A requirement the project does not have is left out, not failed: no required label, no report with an
 `Open questions` section, body lines switched off, no ledger.
 Batches by intent (CONVENTIONS.md §Batches, opt-in, #209): with `batches.enabled`, a slice (a PR whose base is
@@ -36,7 +39,9 @@ Exit codes: 0 may merge (the expected head sha is printed: pass it to the merge,
 Config (`.harness/config.json` › `merge_gate`, every key optional): `required_labels` (default none),
 `security_labels` (default ["type: security"]), `body_lines` (subset of issue, claim, docs, models; default all four);
 `accept_base_merges` and `accept_nits` (default true), `nit_max_files` (3), `nit_max_lines` (20),
-`override_permission` (none, read, triage, write, maintain, admin; default admin);
+`override_permission` (none, read, triage, write, maintain, admin; default admin); `bypass_label` (default
+"review: bypass"), `no_review_paths` (doc files it covers; [] switches it off), `review_required_paths` (always reviewed:
+AGENTS.md, CLAUDE.md, .harness/, .claude/);
 `ledger.enabled` adds the `### Ledger` section; `batches.enabled` and `batches.prefix` (default "batch/") turn on
 the batch rules above.
 Token: GH_TOKEN (or GITHUB_TOKEN), read access to pull requests, checks, commit statuses and issues.
@@ -51,6 +56,7 @@ carry no resolution state, so they are read through GraphQL, POST /graphql, `Pul
 (docs.github.com/en/graphql/reference/pulls); if that query fails, the line is `unchecked`. Standard library only.
 """
 import argparse
+import fnmatch
 import importlib.util
 import json
 import os
@@ -70,7 +76,9 @@ OK, MISSING, UNCHECKED = "ok", "missing", "unchecked"
 REPORT_MARKER = "<!-- harness:report -->"
 DEFAULTS = {"required_labels": [], "security_labels": ["type: security"], "body_lines": ["issue", "claim", "docs", "models"],
             "accept_base_merges": True, "accept_nits": True, "nit_max_files": 3, "nit_max_lines": 20,
-            "override_permission": "admin"}
+            "override_permission": "admin", "bypass_label": "review: bypass",
+            "no_review_paths": ["*.md", "docs/*", "*.png", "*.jpg", "*.jpeg", "*.gif", "*.svg", "*.webp", "*.excalidraw"],
+            "review_required_paths": ["AGENTS.md", "*/AGENTS.md", "CLAUDE.md", "*/CLAUDE.md", ".harness/*", ".claude/*"]}
 STATUS_CONTEXT = "merge-gate"   # the commit status the gate's own workflow sets: never read back as CI
 # `/merge-override <sha> <reason>` on its own first line, by someone with `override_permission` (#233)
 # A sha is a hex word with at least one digit, so a reason starting with "defaced…" is not read as one
@@ -376,6 +384,21 @@ def find_override(http, repo, comments, sha, gate):
     return accepted, ignored
 
 
+def check_bypass(http, repo, number, gate):
+    """(state, detail) of the `review: bypass` label (#234): no adversarial verdict is needed when every changed file
+    matches `no_review_paths` and none matches `review_required_paths` (files agents load as instructions, always
+    reviewed). Paths are fnmatch patterns on the whole path (`*` crosses `/`). Anything else: a review or an override."""
+    files = [f.get("filename") or "" for f in paged(http, f"/repos/{repo}/pulls/{number}/files?per_page={PER_PAGE}")]
+    allowed, required = gate.get("no_review_paths") or [], gate.get("review_required_paths") or []
+    match = lambda path, pats: any(fnmatch.fnmatchcase(path, p) for p in pats)   # noqa: E731
+    outside = [f for f in files if match(f, required) or not match(f, allowed)]
+    if not files or outside:
+        what = ", ".join(outside[:3]) + (f" and {len(outside) - 3} more" if len(outside) > 3 else "") if outside else "no file"
+        return MISSING, (f"label {gate['bypass_label']}, but {what} is not covered by it (docs only; agent instructions "
+                         "are always reviewed): a review, or `/merge-override <sha> <reason>`")
+    return OK, f"review bypassed (label {gate['bypass_label']}): {len(files)} doc file(s)"
+
+
 def open_questions(text):
     """Content of the `Open questions` section, or None if the text has none."""
     lines = COMMENT_RE.sub("", text).splitlines()
@@ -537,6 +560,12 @@ def evaluate(http, repo, number, gate, ledger, merged=False, ignore=()):
             except FetchError as e:
                 return False, f"commits after it unreadable ({e})"
         approval = check_approval(items, sha, after)
+        bypass = gate.get("bypass_label")
+        if bypass and bypass in _labels(pull) and approval[0] == MISSING and approval[1] == NO_VERDICT:
+            try:
+                approval = check_bypass(http, repo, number, gate)
+            except FetchError as e:
+                approval = (UNCHECKED, f"label {bypass}: changed files unreadable ({e})")
         slice_of = batch_key((pull.get("base") or {}).get("ref"), gate.get("batch_prefix"))
         if slice_of and approval[0] == MISSING and approval[1] == NO_VERDICT:
             approval = (OK, f"slice of batch {slice_of}: the intent review is given once, on the batch PR")

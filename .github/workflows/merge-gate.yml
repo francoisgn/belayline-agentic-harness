@@ -8,6 +8,8 @@ name: Merge gate (reusable)
 # before the merge (CONVENTIONS.md) still reads them. Add the
 # context `merge-gate` to the required checks of the integration branch (repo-settings.json rulesets, or by hand) to
 # make every merge go through it; the operator keeps an override, always annotated: `/merge-override <sha> <reason>`.
+# Label `review: bypass` on a doc-only PR (#234): the gate accepts it without a verdict and this job records the bypass
+# on the PR once per head (who set the label, the files).
 # After a merge (`pull_request: closed`, merged): the gate runs on what was merged (`--merged`); if it was not
 # "may merge" and no override covers it (an admin merge through a ruleset bypass, a merge before the check was
 # required), one comment records it on the PR and asks the operator for the reason. Nothing is blocked after the fact.
@@ -99,6 +101,27 @@ jobs:
             exit 0
           fi
           [ -n "$head" ] || { echo "::warning::the gate printed no head sha: no status set"; exit 0; }
+          # Label `review: bypass` (#234): a bypass is always annotated; the workflow writes it, once per head
+          if grep -q "review bypassed (label" gate.txt; then
+            marker="<!-- harness:review-bypass $head -->"
+            if ! gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" --paginate \
+                 --jq ".[].body | select(contains(\"$marker\"))" | grep -q .; then
+              who=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/events?per_page=100" --paginate \
+                --jq '.[] | select(.event == "labeled" and .label.name == "review: bypass") | .actor.login' | tail -n 1)
+              who=${who:-unknown}
+              files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --paginate --jq '.[].filename' | head -n 20 | sed 's/^/- /')
+              {
+                echo "$marker"
+                echo "**Review bypassed** (label \`review: bypass\`), set by ${who}, head \`$head\`: doc-only diff, checked by the merge gate."
+                echo
+                echo '~~~text'; echo "$files"; echo '~~~'
+                echo
+                echo "---"
+                echo "_Recorded by the \"$GITHUB_WORKFLOW\" workflow (Belayline)._"
+              } >bypass.md
+              gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@bypass.md >/dev/null
+            fi
+          fi
           case "$rc" in
             0) state=success ;;
             1) state=failure ;;

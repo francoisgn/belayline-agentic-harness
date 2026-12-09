@@ -7,6 +7,7 @@ name: AI review (reusable)
 #   - nothing on a draft; the caller triggers it on `ready_for_review` and `synchronize` of a ready PR;
 #   - a new push cancels the review in progress (concurrency); bounded turns (`max-turns`);
 #   - label `review: skip` on the PR → skipped (trivial PR, Dependabot). Project-local label (.github/labels.local.json).
+#   - label `review: bypass` (doc-only PR, harness label, #234) → skipped as well.
 # Output limited to a comment (`gh pr comment`, never `gh pr review`): the reviewer cannot issue a GitHub approval,
 # even if some text in the PR tries to push it to (prompt injection); the verdict stays text.
 # Security: `pull_request` (never `pull_request_target`): a fork PR does not have the secret, the job is skipped. So
@@ -41,6 +42,7 @@ jobs:
       github.event_name == 'pull_request'
       && github.event.pull_request.draft != true
       && !contains(github.event.pull_request.labels.*.name, 'review: skip')
+      && !contains(github.event.pull_request.labels.*.name, 'review: bypass')
       && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 20
