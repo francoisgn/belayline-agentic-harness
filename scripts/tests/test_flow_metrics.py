@@ -777,10 +777,6 @@ class CiHealthCollectTests(unittest.TestCase):
                          ("o/r", 7, "dev", "repos/o/r/actions/runs?q"))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class OverrideCountTests(unittest.TestCase):
     """#233: the dashboard counts merged PRs overridden by the operator, and merges recorded as made without the gate."""
 
@@ -798,3 +794,6 @@ class OverrideCountTests(unittest.TestCase):
         md = fm.render_markdown(fm.analyse({"issues": [], "pulls": pulls, "runs": []}, now=fm.parse_time(NOW)), "o/r")
         self.assertIn("overridden by the operator", md)
         self.assertIn("merged without the merge gate", md)
+
+if __name__ == "__main__":
+    unittest.main()

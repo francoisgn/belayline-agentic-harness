@@ -6,14 +6,16 @@ Read-only: it never merges. One line per check, `ok`, `missing` or `unchecked` (
   adversarial review APPROVED naming the head sha (an APPROVED on another sha is a "stale approval")
   no open review thread (a security thread: the operator decides) · no open question in the report
   required labels present · no security label (blocks until the operator decides) · PR body lines
-After an APPROVED head (#233), the approval is kept across a merge of the base whose result is the base's version of
-every file it touches, and across commits whose message starts with `nits:` when the verdict mentions nits (at most
-`nit_max_files` files and `nit_max_lines` lines, only files of the approved diff); anything else is a stale approval.
+After an APPROVED head (#233), the approval is kept across a merge of a commit on the base branch whose result is the
+base's version of every file it touches, and across commits whose message starts with `nits:` when the verdict asks for
+nits (at most `nit_max_files` files and `nit_max_lines` lines in all, only files of the approved diff); anything else,
+or a diff GitHub cannot list whole, is a stale approval.
 Operator override (#233): a comment whose first line is `/merge-override [<sha>] <reason>`, by someone with
 `override_permission` (default admin), turns "not ready" into "may merge" for the head it names (or, with no sha, the
-head that existed when it was written); the missing lines stay printed, a reason is mandatory, ignored overrides are
-printed with why. `--merged` checks a merged PR (no open/draft/mergeable lines): the gate's workflow uses it to record a
-merge made without the gate. The gate's own commit status (`merge-gate`) is never read back as CI.
+head that existed when it was written, judged by the head's first commit status, a server time the author cannot set);
+the missing lines stay printed, a reason is mandatory, ignored overrides are printed with why. `--merged` checks a
+merged PR (no open/draft/mergeable lines): the gate's workflow uses it to record a merge made without the gate. The
+gate's own commit status (`merge-gate`) and its own job (`--ignore-check`) are never read back as CI.
 A requirement the project does not have is left out, not failed: no required label, no report with an
 `Open questions` section, body lines switched off, no ledger.
 Batches by intent (CONVENTIONS.md §Batches, opt-in, #209): with `batches.enabled`, a slice (a PR whose base is
@@ -29,7 +31,8 @@ The report is the latest PR comment that carries REPORT_MARKER, otherwise the PR
 Usage: merge-gate.py <pr> [--repo owner/name] [--config .harness/config.json] [--merged]
 Exit codes: 0 may merge (the expected head sha is printed: pass it to the merge, e.g.
 `gh pr merge <pr> --match-head-commit <sha>` or `sha` in the REST merge call); 1 not ready (a line is missing);
-2 could not check (no token, no network, API error, unreadable config, or a line unchecked): never "may merge".
+2 could not check (no token, no network, API error, unreadable config, or a line unchecked): never "may merge";
+3 waiting: the only missing line is CI still running on the head (the workflow sets a pending status).
 Config (`.harness/config.json` › `merge_gate`, every key optional): `required_labels` (default none),
 `security_labels` (default ["type: security"]), `body_lines` (subset of issue, claim, docs, models; default all four);
 `accept_base_merges` and `accept_nits` (default true), `nit_max_files` (3), `nit_max_lines` (20),
@@ -61,7 +64,7 @@ import urllib.request
 API = "https://api.github.com"
 PER_PAGE = 100
 MAX_PAGES = 50   # a bound, so a misbehaving API cannot loop forever
-EXIT_MAY_MERGE, EXIT_NOT_READY, EXIT_COULD_NOT_CHECK = 0, 1, 2
+EXIT_MAY_MERGE, EXIT_NOT_READY, EXIT_COULD_NOT_CHECK, EXIT_WAITING = 0, 1, 2, 3
 OK, MISSING, UNCHECKED = "ok", "missing", "unchecked"
 # A comment that carries this marker is a report: its `Open questions` section is read (latest one wins)
 REPORT_MARKER = "<!-- harness:report -->"
@@ -70,9 +73,12 @@ DEFAULTS = {"required_labels": [], "security_labels": ["type: security"], "body_
             "override_permission": "admin"}
 STATUS_CONTEXT = "merge-gate"   # the commit status the gate's own workflow sets: never read back as CI
 # `/merge-override [<sha>] <reason>` on its own first line, by someone with `override_permission` (#233)
-OVERRIDE_RE = re.compile(r"^/merge-override\b[ \t]*(?:([0-9a-f]{7,40})\b)?[ \t]*(.*)$", re.I)
+# A sha is a hex word with at least one digit, so a reason starting with "defaced…" is not read as one
+OVERRIDE_RE = re.compile(r"^/merge-override\b[ \t]*(?:((?=[0-9a-f]*[0-9])[0-9a-f]{7,40})\b)?[ \t]*(.*)$", re.I)
 PERMISSIONS = ("none", "read", "triage", "write", "maintain", "admin")
-NITS_RE = re.compile(r"\bnits?\b", re.I)
+# The verdict asks for nits explicitly ("APPROVED, with nits", "Nits: …"); "no nits" is not an invitation
+NITS_RE = re.compile(r"\bwith nits?\b|(?<!no )\bnits?[ \t]*:", re.I)
+COMPARE_MAX_FILES = 300   # GET /compare lists at most 300 files: a diff that reaches it cannot be judged whole
 CI_OK = ("success", "neutral", "skipped")
 NO_VERDICT = "no adversarial verdict on the PR (REVIEW-ROUNDS.md §Traceability)"
 
@@ -184,11 +190,12 @@ def _labels(pull):
     return [lb["name"] if isinstance(lb, dict) else lb for lb in pull.get("labels", [])]
 
 
-def check_ci(http, repo, sha):
-    """(state, detail) of CI on `sha`: check runs and commit statuses."""
+def check_ci(http, repo, sha, ignore=()):
+    """(state, detail) of CI on `sha`: check runs (but the gate's own job, `ignore`) and commit statuses."""
     red, pending, errors, seen = [], [], [], 0
     try:
         runs = paged(http, f"/repos/{repo}/commits/{sha}/check-runs?per_page={PER_PAGE}", key="check_runs")
+        runs = [r for r in runs if not any(name in (r.get("name") or "") for name in ignore)]
         seen += len(runs)
         for r in runs:
             if r.get("status") != "completed":
@@ -263,23 +270,47 @@ def _files(http, repo, a, b):
     answer = http(f"/repos/{repo}/compare/{a}...{b}")
     if not isinstance(answer, dict):
         raise FetchError(f"/repos/{repo}/compare/{a}...{b}: an object was expected")
-    return answer.get("files") or []
+    files = answer.get("files") or []
+    if len(files) >= COMPARE_MAX_FILES:
+        raise TooLarge(f"{a[:7]}...{b[:7]} lists {len(files)} files, the most GitHub returns: not judged")
+    return files
+
+
+class TooLarge(Exception):
+    """A compare reached GitHub's file cap: part of the diff is not listed."""
 
 
 def after_approval(http, repo, pull, commits, approved, verdict_body, gate):
     """(kept, detail): do the commits after the approved one keep the approval? Accepted, each checked on its own
-    diff: a merge of the base whose result is the base's version of every file it touches (nothing added outside the
-    base), and a commit whose message starts with `nits:` when the verdict mentions nits, within `nit_max_files` and
-    `nit_max_lines`, touching only files of the approved diff. Anything else: a new verdict on the head."""
+    diff: a merge of a commit that is on the base branch, whose result is the base's version of every file it touches
+    (nothing added outside the base), and commits whose message starts with `nits:` when the verdict asks for nits
+    ("with nits", "Nits:"), within `nit_max_files` and `nit_max_lines` counted over all of them, touching only files
+    of the approved diff. Anything else, a commit list that does not end at the head (GitHub lists at most 250) or a
+    compare that reaches GitHub's 300-file cap: a new verdict on the head."""
     shas = [c.get("sha", "") for c in commits]
     idx = next((i for i, s in enumerate(shas) if s.lower().startswith(approved)), None)
     if idx is None:
         return False, ""
-    approved_full, merges, nits, approved_files = shas[idx], 0, 0, None
+    head = (pull.get("head") or {}).get("sha", "")
+    if not shas or shas[-1] != head:
+        return False, "the PR's commit list does not end at the head (GitHub lists at most 250): not judged"
+    base_ref = (pull.get("base") or {}).get("ref")
+    try:
+        return _walk(http, repo, pull, commits, idx, shas[idx], verdict_body, gate, base_ref)
+    except TooLarge as e:
+        return False, str(e)
+
+
+def _walk(http, repo, pull, commits, idx, approved_full, verdict_body, gate, base_ref):
+    """The walk of `after_approval` over the commits after the approved one (raises TooLarge)."""
+    merges, nits, approved_files, nit_files, nit_lines = 0, 0, None, set(), 0
     for prev, c in zip(commits[idx:], commits[idx + 1:]):
         sha, parents = c.get("sha", ""), [p.get("sha") for p in c.get("parents") or []]
         message = ((c.get("commit") or {}).get("message") or "").strip()
         if len(parents) >= 2 and parents[0] == prev.get("sha") and gate.get("accept_base_merges", True):
+            on_base = (http(f"/repos/{repo}/compare/{base_ref}...{parents[1]}") or {}).get("status") if base_ref else None
+            if on_base not in ("identical", "behind"):
+                return False, f"merge {sha[:7]} brings {parents[1][:7]}, which is not on {base_ref}"
             theirs = {f.get("filename"): (f.get("sha"), f.get("status")) for f in _files(http, repo, prev["sha"], parents[1])}
             unlike = [f.get("filename") for f in _files(http, repo, prev["sha"], sha)
                       if theirs.get(f.get("filename")) != (f.get("sha"), f.get("status"))]
@@ -290,9 +321,10 @@ def after_approval(http, repo, pull, commits, approved, verdict_body, gate):
             if not NITS_RE.search(verdict_body or ""):
                 return False, f"nit commit {sha[:7]}, but the APPROVED verdict mentions no nit"
             files = _files(http, repo, prev["sha"], sha)
-            lines = sum((f.get("additions") or 0) + (f.get("deletions") or 0) for f in files)
-            if len(files) > gate.get("nit_max_files", 3) or lines > gate.get("nit_max_lines", 20):
-                return False, (f"nit commit {sha[:7]} is {len(files)} file(s), {lines} lines (bounds: "
+            nit_files |= {f.get("filename") for f in files}
+            nit_lines += sum((f.get("additions") or 0) + (f.get("deletions") or 0) for f in files)
+            if len(nit_files) > gate.get("nit_max_files", 3) or nit_lines > gate.get("nit_max_lines", 20):
+                return False, (f"nit commits up to {sha[:7]}: {len(nit_files)} file(s), {nit_lines} lines in all (bounds: "
                                f"{gate.get('nit_max_files', 3)} files, {gate.get('nit_max_lines', 20)} lines)")
             if approved_files is None:
                 base_sha = (pull.get("base") or {}).get("sha")
@@ -305,6 +337,14 @@ def after_approval(http, repo, pull, commits, approved, verdict_body, gate):
             return False, ""
     parts = ([f"{merges} base merge(s)"] if merges else []) + ([f"{nits} nit commit(s)"] if nits else [])
     return True, " and ".join(parts) + " (#233)"
+
+
+def head_first_seen(http, repo, sha):
+    """When GitHub first saw `sha` on the PR: the oldest commit status on it (server time, which the author cannot
+    set, unlike a commit date). The gate's workflow sets one on every push. None if the head has no status."""
+    statuses = paged(http, f"/repos/{repo}/commits/{sha}/statuses?per_page={PER_PAGE}")
+    dates = [s.get("created_at") for s in statuses if s.get("created_at")]
+    return min(dates) if dates else None
 
 
 def find_override(http, repo, comments, sha, head_date, gate):
@@ -327,11 +367,15 @@ def find_override(http, repo, comments, sha, head_date, gate):
         if named and not sha.lower().startswith(named):
             ignored.append(f"@{login}: names {named[:7]}, the head is {sha[:7]}")
             continue
-        if not named and head_date and (c.get("created_at") or "") < head_date:
+        if not named and not head_date:
+            ignored.append(f"@{login}: no sha, and the time the head {sha[:7]} was pushed is unknown: name the sha")
+            continue
+        if not named and (c.get("created_at") or "") < head_date:
             ignored.append(f"@{login}: older than the head {sha[:7]} (name the sha to override this head)")
             continue
         try:
-            perm = (http(f"/repos/{repo}/collaborators/{urllib.parse.quote(login)}/permission") or {}).get("permission")
+            answer = http(f"/repos/{repo}/collaborators/{urllib.parse.quote(login)}/permission") or {}
+            perm = answer.get("role_name") or answer.get("permission")   # `permission` folds maintain/triage
         except FetchError as e:
             ignored.append(f"@{login}: permission unreadable ({e})")
             continue
@@ -456,7 +500,7 @@ def load_config(path):
     return gate, bool((data.get("ledger") or {}).get("enabled"))
 
 
-def evaluate(http, repo, number, gate, ledger, merged=False):
+def evaluate(http, repo, number, gate, ledger, merged=False, ignore=()):
     """(head sha, [(state, label, detail)], override (login, reason) or None, [ignored overrides]); raises FetchError
     when the PR itself cannot be read. `merged`: the PR was merged; the lines about an open PR are left out."""
     pull = http(f"/repos/{repo}/pulls/{number}")
@@ -485,7 +529,7 @@ def evaluate(http, repo, number, gate, ledger, merged=False):
         if not commits_cache:
             commits_cache.append(paged(http, f"/repos/{repo}/pulls/{number}/commits?per_page={PER_PAGE}"))
         return commits_cache[0]
-    add(f"CI green on head {sha[:7]}", check_ci(http, repo, sha))
+    add(f"CI green on head {sha[:7]}", check_ci(http, repo, sha, ignore))
 
     comments = []   # stays empty when they cannot be read: no override is then taken into account
     try:
@@ -543,8 +587,7 @@ def evaluate(http, repo, number, gate, ledger, merged=False):
     comments_ = comments
     if any(OVERRIDE_RE.match(((c.get("body") or "").strip().splitlines() or [""])[0].strip()) for c in comments_):
         try:
-            last = (pr_commits() or [{}])[-1]
-            head_date = ((last.get("commit") or {}).get("committer") or {}).get("date") if last.get("sha") == sha else None
+            head_date = head_first_seen(http, repo, sha)
         except FetchError:
             head_date = None
         override, ignored = find_override(http, repo, comments_, sha, head_date, gate)
@@ -557,6 +600,8 @@ def run(argv=None, http=None, env=None, out=sys.stdout):
     ap.add_argument("pr", type=int)
     ap.add_argument("--repo", default=env.get("GITHUB_REPOSITORY"))
     ap.add_argument("--config", default=".harness/config.json")
+    ap.add_argument("--ignore-check", action="append", default=[], metavar="NAME",
+                    help="leave out the check runs whose name contains NAME (the gate's own job); repeatable")
     ap.add_argument("--merged", action="store_true",
                     help="the PR was merged: check what was merged (the gate's workflow records a merge without it)")
     a = ap.parse_args(argv)
@@ -578,7 +623,8 @@ def run(argv=None, http=None, env=None, out=sys.stdout):
     if not a.repo or "/" not in a.repo:
         return cannot("no repository (--repo owner/name or GITHUB_REPOSITORY)")
     try:
-        sha, rows, override, ignored = evaluate(http or github(token), a.repo, a.pr, gate, ledger, merged=a.merged)
+        sha, rows, override, ignored = evaluate(http or github(token), a.repo, a.pr, gate, ledger, merged=a.merged,
+                                                 ignore=a.ignore_check)
     except FetchError as e:
         return cannot(str(e))
     say(f"Merge gate of {a.repo}#{a.pr}, head {sha}")
@@ -592,6 +638,10 @@ def run(argv=None, http=None, env=None, out=sys.stdout):
         say(f"✔ may merge, overridden by @{override[0]}: {override[1]} (head {sha[:7]}; the lines above stay on "
             f"record). Expected head {sha} (gh pr merge {a.pr} --match-head-commit {sha})")
         return EXIT_MAY_MERGE
+    waiting = [r for r in rows if r[0] == MISSING and r[1].startswith("CI green") and r[2].startswith("not finished")]
+    if missing == 1 and waiting and not unchecked:
+        say("… waiting: only CI is still running on this head; run the gate again when it is done")
+        return EXIT_WAITING
     if missing:
         say(f"✘ not ready: {missing} missing" + (f", {unchecked} unchecked" if unchecked else ""))
         return EXIT_NOT_READY

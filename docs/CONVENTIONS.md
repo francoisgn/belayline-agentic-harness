@@ -62,9 +62,12 @@ Detail and promotions: [BRANCHING-RELEASE](BRANCHING-RELEASE.md).
   re-check after an approval). **Operator override** (#233): the operator may always merge past the gate, and the
   override is always annotated: a PR comment whose first line is `/merge-override [<sha>] <reason>` (reason
   mandatory; `merge_gate.override_permission`, default admin) turns the gate's answer into "may merge" for that head,
-  the missing lines staying on record. With the `gate` job of `harness.yml` (`merge-gate.yml`), the gate's answer is
-  the commit status `merge-gate`, which can be a required check of the integration branch; a merge made without the
-  gate and without an override gets a comment asking the operator for the reason, and the dashboard counts both.
+  the missing lines staying on record; without a sha it covers the head that was pushed before the comment (read from
+  the head's first commit status), so name the sha when in doubt. With the `gate` job of `harness.yml`
+  (`merge-gate.yml`), the gate's answer is the commit status `merge-gate` (pending while only CI runs), which can be a
+  required check of the integration branch: pin its source to GitHub Actions, since anyone with write access can post a
+  status. A merge made without the gate and without an override gets a comment asking the operator for the reason, and
+  the dashboard counts both. A resolved review thread fires no event: run the gate before merging anyway.
   Then run the label reconcile, once the project has it (#62). A report (a PR comment carrying
   `<!-- harness:report -->`, otherwise the PR body) keeps its `Open questions` section empty or `none`.
 - No new PR while one of your own has a review comment without a reply.

@@ -20,7 +20,10 @@ on:
   pull_request:
     types: [opened, edited, reopened, synchronize, ready_for_review, labeled, unlabeled, closed]   # labels: ledger check; closed: doc steward
   issue_comment:   # merge gate: a verdict or a `/merge-override` on a PR re-runs the gate (default-branch copy only)
-    types: [created, edited]
+    types: [created, edited, deleted]
+  # workflow_run:   # merge gate: re-run when the project's CI finishes (names of its CI workflows; default-branch copy only)
+  #   workflows: ["CI"]
+  #   types: [completed]
   workflow_dispatch:
 
 permissions: {}
@@ -74,7 +77,7 @@ jobs:
   # for the reason. Off: `.harness/config.json` › merge_gate.status_check: false. Integration branch that is not the
   # default branch: `ref: <integration branch>` (the gate is read from there, never from the PR's head).
   gate:
-    if: (github.event_name == 'pull_request' && (github.event.action != 'closed' || github.event.pull_request.merged)) || (github.event_name == 'issue_comment' && github.event.issue.pull_request)
+    if: (github.event_name == 'pull_request' && (github.event.action != 'closed' || github.event.pull_request.merged)) || (github.event_name == 'issue_comment' && github.event.issue.pull_request) || github.event_name == 'workflow_run'
     permissions:
       contents: read
       statuses: write

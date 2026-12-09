@@ -59,12 +59,17 @@ def fake_http(s, fail=()):
             return s["commits"] if path.endswith("page=1") else []
         if path.startswith(f"{prefix}/compare/"):
             key = path[len(f"{prefix}/compare/"):]
+            if key.startswith("main..."):   # is the merged parent on the base branch?
+                return {"status": s.get("on_base", {}).get(key.split("...", 1)[1], "behind"), "files": []}
             if key not in s["compare"]:
                 raise AssertionError(f"unexpected compare {key}")
-            return {"files": s["compare"][key]}
+            return {"status": "ahead", "files": s["compare"][key]}
         if path.startswith(f"{prefix}/collaborators/") and path.endswith("/permission"):
             login = path.split("/collaborators/", 1)[1].split("/", 1)[0]
-            return {"permission": s["perms"].get(login, "read")}
+            role = s["perms"].get(login, "read")
+            return {"role_name": role, "permission": {"maintain": "write", "triage": "read"}.get(role, role)}
+        if path.startswith(f"{prefix}/commits/{HEAD}/statuses?"):
+            return s.get("head_statuses", []) if path.endswith("page=1") else []
         return inner(path, payload)
     return http
 
@@ -107,7 +112,7 @@ class AfterApprovalTests(unittest.TestCase):
         self.assertIn("app/a.py", base.line(out, APPROVAL))
 
     def test_a_declared_nit_commit_within_bounds_keeps_an_approval_with_nits(self):
-        s = state(comments=[verdict(text="APPROVED", extra="Two nits: wording, a name.")])
+        s = state(comments=[verdict(text="APPROVED, with nits", extra="Nits: wording, a name.")])
         s["commits"][1] = commit(HEAD, [OLD], "nits: wording from the review")
         s["compare"][f"{OLD}...{HEAD}"] = [pr_file("app/a.py", adds=2, dels=1)]
         code, out = gate(s)
@@ -123,7 +128,7 @@ class AfterApprovalTests(unittest.TestCase):
         self.assertIn("stale approval", base.line(out, APPROVAL))
 
     def test_a_nit_commit_beyond_the_line_bound_needs_a_new_verdict(self):
-        s = state(comments=[verdict(extra="Nits only.")])
+        s = state(comments=[verdict(text="APPROVED, with nits")])
         s["commits"][1] = commit(HEAD, [OLD], "nits: rewrite")
         s["compare"][f"{OLD}...{HEAD}"] = [pr_file("app/a.py", adds=30, dels=5)]
         code, out = gate(s)
@@ -131,14 +136,14 @@ class AfterApprovalTests(unittest.TestCase):
         self.assertIn("35 lines", base.line(out, APPROVAL))
 
     def test_the_bounds_come_from_the_config(self):
-        s = state(comments=[verdict(extra="Nits only.")])
+        s = state(comments=[verdict(text="APPROVED, with nits")])
         s["commits"][1] = commit(HEAD, [OLD], "nits: rewrite")
         s["compare"][f"{OLD}...{HEAD}"] = [pr_file("app/a.py", adds=30, dels=5)]
         code, out = gate(s, config={"merge_gate": {"nit_max_lines": 40}})
         self.assertEqual(code, mg.EXIT_MAY_MERGE, out)
 
     def test_a_nit_commit_outside_the_files_of_the_approved_diff_needs_a_new_verdict(self):
-        s = state(comments=[verdict(extra="Nits only.")])
+        s = state(comments=[verdict(text="APPROVED, with nits")])
         s["commits"][1] = commit(HEAD, [OLD], "nits: also this")
         s["compare"][f"{OLD}...{HEAD}"] = [pr_file("app/other.py", adds=1)]
         code, out = gate(s)
@@ -146,13 +151,52 @@ class AfterApprovalTests(unittest.TestCase):
         self.assertIn("app/other.py", base.line(out, APPROVAL))
 
     def test_a_merge_then_a_nit_commit_both_accepted(self):
-        s = state(comments=[verdict(extra="Nits only.")],
+        s = state(comments=[verdict(text="APPROVED, with nits")],
                   commits=[commit(OLD, [BASE_SHA], "feat"), commit(MID, [OLD, MAIN], "Merge main"),
                            commit(HEAD, [MID], "nits: wording")])
         s["compare"].update({f"{OLD}...{MID}": [pr_file("README.md", "r2")], f"{OLD}...{MAIN}": [pr_file("README.md", "r2")],
                              f"{MID}...{HEAD}": [pr_file("docs/x.md", adds=1)]})
         code, out = gate(s)
         self.assertEqual(code, mg.EXIT_MAY_MERGE, out)
+
+    def test_a_merge_of_a_branch_that_is_not_on_the_base_needs_a_new_verdict(self):
+        other = "4444444444444444444444444444444444444444"
+        s = state(commits=[commit(OLD, [BASE_SHA], "feat"), commit(HEAD, [OLD, other], "Merge feature-x")],
+                  on_base={other: "ahead"})
+        s["compare"].update({f"{OLD}...{HEAD}": [pr_file("app/z.py", "z1")], f"{OLD}...{other}": [pr_file("app/z.py", "z1")]})
+        code, out = gate(s)
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+        self.assertIn("not on main", base.line(out, APPROVAL))
+
+    def test_a_compare_too_large_to_be_read_whole_is_not_trusted(self):
+        s = state(commits=[commit(OLD, [BASE_SHA], "feat"), commit(HEAD, [OLD, MAIN], "Merge main")])
+        many = [pr_file(f"f{i}.txt", "x") for i in range(300)]
+        s["compare"].update({f"{OLD}...{HEAD}": many, f"{OLD}...{MAIN}": many})
+        code, out = gate(s)
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+        self.assertIn("300 files", base.line(out, APPROVAL))
+
+    def test_a_truncated_commit_list_is_not_trusted(self):
+        s = state(commits=[commit(OLD, [BASE_SHA], "feat"), commit(MID, [OLD, MAIN], "Merge main")])  # HEAD missing
+        s["compare"].update({f"{OLD}...{MID}": [pr_file("README.md", "r2")], f"{OLD}...{MAIN}": [pr_file("README.md", "r2")]})
+        code, out = gate(s)
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+        self.assertIn("does not end at the head", base.line(out, APPROVAL))
+
+    def test_nit_bounds_are_cumulative(self):
+        s = state(comments=[verdict(text="APPROVED, with nits")],
+                  commits=[commit(OLD, [BASE_SHA], "feat"), commit(MID, [OLD], "nits: one"), commit(HEAD, [MID], "nits: two")])
+        s["compare"].update({f"{OLD}...{MID}": [pr_file("app/a.py", adds=12)], f"{MID}...{HEAD}": [pr_file("app/a.py", adds=12)]})
+        code, out = gate(s)
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+        self.assertIn("24 lines", base.line(out, APPROVAL))
+
+    def test_no_nits_in_the_verdict_is_not_a_permission_for_nit_commits(self):
+        s = state(comments=[verdict(extra="No nits, no finding.")])
+        s["commits"][1] = commit(HEAD, [OLD], "nits: sneaky")
+        s["compare"][f"{OLD}...{HEAD}"] = [pr_file("app/a.py", adds=1)]
+        code, out = gate(s)
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
 
     def test_switched_off_in_the_config_the_approval_stays_exact(self):
         s = state(commits=[commit(OLD, [BASE_SHA], "feat"), commit(HEAD, [OLD, MAIN], "Merge main into feat")])
@@ -166,7 +210,7 @@ class OverrideTests(unittest.TestCase):
         return state(comments=[verdict(sha=HEAD, text="CHANGES REQUESTED"), *comments])
 
     def test_an_annotated_override_by_the_operator_lets_the_pr_merge_and_says_so(self):
-        code, out = gate(self.blocked(override("/merge-override the finding is a false positive, see thread")))
+        code, out = gate(self.blocked(override(f"/merge-override {HEAD[:7]} the finding is a false positive, see thread")))
         self.assertEqual(code, mg.EXIT_MAY_MERGE, out)
         self.assertIn("missing", out)   # the gaps stay listed
         self.assertIn("overridden by @operator: the finding is a false positive, see thread", out)
@@ -178,12 +222,12 @@ class OverrideTests(unittest.TestCase):
         self.assertIn("no reason", out)
 
     def test_an_override_by_someone_below_the_required_permission_is_ignored(self):
-        code, out = gate(self.blocked(override("/merge-override ship it", login="dev")))
+        code, out = gate(self.blocked(override(f"/merge-override {HEAD[:7]} ship it", login="dev")))
         self.assertEqual(code, mg.EXIT_NOT_READY, out)
         self.assertIn("@dev has write", out)
 
     def test_the_required_permission_comes_from_the_config(self):
-        code, out = gate(self.blocked(override("/merge-override ship it", login="dev")),
+        code, out = gate(self.blocked(override(f"/merge-override {HEAD[:7]} ship it", login="dev")),
                          config={"merge_gate": {"override_permission": "write"}})
         self.assertEqual(code, mg.EXIT_MAY_MERGE, out)
 
@@ -196,10 +240,44 @@ class OverrideTests(unittest.TestCase):
         code, out = gate(self.blocked(override(f"/merge-override {HEAD[:7]} ship it")))
         self.assertEqual(code, mg.EXIT_MAY_MERGE, out)
 
-    def test_an_override_older_than_the_head_commit_does_not_carry_over(self):
-        code, out = gate(self.blocked(override("/merge-override ship it", at="2026-11-10T10:30:00Z")))
+    def test_an_override_older_than_the_head_push_does_not_carry_over(self):
+        s = self.blocked(override("/merge-override ship it", at="2026-11-10T10:30:00Z"))
+        s["head_statuses"] = [{"context": "merge-gate", "created_at": "2026-11-10T11:05:00Z"}]
+        code, out = gate(s)
         self.assertEqual(code, mg.EXIT_NOT_READY, out)
         self.assertIn("older than the head", out)
+
+    def test_a_backdated_head_commit_does_not_make_an_old_override_apply(self):
+        # the author controls the commit date, not the time GitHub first saw the head (its first status)
+        s = self.blocked(override("/merge-override ship it", at="2026-11-10T12:00:00Z"))
+        s["commits"][1] = commit(HEAD, [OLD], "fix", date="2026-11-01T00:00:00Z")
+        s["head_statuses"] = [{"context": "tests", "created_at": "2026-11-10T13:00:00Z"}]
+        code, out = gate(s)
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+
+    def test_an_override_without_sha_on_a_head_with_no_status_must_name_the_sha(self):
+        code, out = gate(self.blocked(override("/merge-override ship it")))
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+        self.assertIn("name the sha", out)
+
+    def test_an_override_without_sha_after_the_head_was_first_seen_is_accepted(self):
+        s = self.blocked(override("/merge-override ship it", at="2026-11-10T12:00:00Z"))
+        s["head_statuses"] = [{"context": "merge-gate", "created_at": "2026-11-10T11:05:00Z"}]
+        code, out = gate(s)
+        self.assertEqual(code, mg.EXIT_MAY_MERGE, out)
+
+    def test_maintain_is_read_from_role_name(self):
+        s = self.blocked(override(f"/merge-override {HEAD[:7]} ship it", login="lead"))
+        s["perms"]["lead"] = "maintain"
+        code, out = gate(s, config={"merge_gate": {"override_permission": "maintain"}})
+        self.assertEqual(code, mg.EXIT_MAY_MERGE, out)
+
+    def test_a_reason_starting_with_a_hex_looking_word_is_not_a_sha(self):
+        s = self.blocked(override("/merge-override defaced banner is fixed in the next PR", at="2026-11-10T12:00:00Z"))
+        s["head_statuses"] = [{"context": "merge-gate", "created_at": "2026-11-10T11:05:00Z"}]
+        code, out = gate(s)
+        self.assertEqual(code, mg.EXIT_MAY_MERGE, out)
+        self.assertIn("defaced banner", out)
 
     def test_no_override_no_line(self):
         code, out = gate(self.blocked())
@@ -207,6 +285,24 @@ class OverrideTests(unittest.TestCase):
 
 
 class OwnStatusAndMergedTests(unittest.TestCase):
+    def test_only_ci_still_running_is_waiting_not_failing(self):
+        s = state(comments=[verdict(sha=HEAD)])
+        s["check_runs"] = [{"name": "tests", "status": "in_progress", "conclusion": None, "head_sha": HEAD}]
+        code, out = gate(s)
+        self.assertEqual(code, mg.EXIT_WAITING, out)
+
+    def test_waiting_only_when_nothing_else_is_missing(self):
+        s = state(comments=[verdict(sha=HEAD, text="CHANGES REQUESTED")])
+        s["check_runs"] = [{"name": "tests", "status": "in_progress", "conclusion": None, "head_sha": HEAD}]
+        code, out = gate(s)
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+
+    def test_the_gate_own_check_run_is_ignored(self):
+        s = state(comments=[verdict(sha=HEAD)])
+        s["check_runs"] = s["check_runs"] + [{"name": "gate / Merge gate", "status": "in_progress", "conclusion": None}]
+        code, out = gate(s, args=["--ignore-check", "Merge gate"])
+        self.assertEqual(code, mg.EXIT_MAY_MERGE, out)
+
     def test_the_gate_own_status_is_not_read_as_ci(self):
         s = state(comments=[verdict(sha=HEAD)])
         s["status"] = {"statuses": [{"context": "merge-gate", "state": "failure"}]}
