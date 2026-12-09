@@ -19,6 +19,13 @@ on:
     - cron: "47 5 * * 1"   # weekly: settings drift, security (CVE without a commit), doc audit, if those jobs are enabled
   pull_request:
     types: [opened, edited, reopened, synchronize, ready_for_review, labeled, unlabeled, closed]   # labels: ledger check; closed: doc steward
+  issue_comment:   # merge gate: a verdict or a `/merge-override` on a PR re-runs the gate (default-branch copy only)
+    types: [created, edited, deleted]
+  # Merge gate: uncomment and list the project's CI workflows, otherwise the `merge-gate` status stays "pending" after
+  # a push until the next PR comment (default-branch copy only; a fork's PR has no run to follow).
+  # workflow_run:
+  #   workflows: ["CI"]
+  #   types: [completed]
   workflow_dispatch:
 
 permissions: {}
@@ -65,6 +72,23 @@ jobs:
       # Batches by intent (CONVENTIONS.md §Batches, opt-in; needs a harness version that has this input; with
       # `.harness/config.json` › batches.enabled for the merge gate): PRs into `batch/<key>` are slices of one intent.
       # batch-prefix: "batch/"
+
+  # Merge gate as a commit status `merge-gate` on the PR head (#233; CONVENTIONS.md › Pull requests): add `merge-gate`
+  # to the required checks of the integration branch to make every merge go through it. The operator overrides with a
+  # comment `/merge-override <sha> <reason>` (reason mandatory, recorded); a merge made without the gate gets a comment asking
+  # for the reason. Off: `.harness/config.json` › merge_gate.status_check: false. Integration branch that is not the
+  # default branch: `ref: <integration branch>` (the gate is read from there, never from the PR's head).
+  gate:
+    if: (github.event_name == 'pull_request' && (github.event.action != 'closed' || github.event.pull_request.merged)) || (github.event_name == 'issue_comment' && github.event.issue.pull_request) || github.event_name == 'workflow_run'
+    permissions:
+      contents: read
+      statuses: write
+      pull-requests: read
+      issues: write
+      checks: read
+    uses: francoisgn/belayline-agentic-harness/.github/workflows/merge-gate.yml@v0.9.0
+    # with:
+    #   ref: develop   # the integration branch, when it is not the default branch
 
   # Repository settings "as code" (.github/repo-settings.json): applied on push, drift checked on Monday.
   # Secret REPO_ADMIN_TOKEN (fine-grained, this repository only, "Administration: write"); missing → the job fails (the

@@ -70,6 +70,8 @@ def fake_http(s, fail=()):
             return s["status"]
         if path.startswith(f"{base}/pulls/12/reviews?"):
             return s["reviews"] if path.endswith("page=1") else []
+        if path.startswith(f"{base}/pulls/12/commits?"):   # #233: read only after a stale approval or an override
+            return s.get("commits", []) if path.endswith("page=1") else []
         if path.startswith(f"{base}/issues/12/comments?"):
             return s["comments"] if path.endswith("page=1") else []
         if path.startswith(f"{base}/pulls?state=open&base="):

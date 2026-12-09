@@ -777,5 +777,23 @@ class CiHealthCollectTests(unittest.TestCase):
                          ("o/r", 7, "dev", "repos/o/r/actions/runs?q"))
 
 
+class OverrideCountTests(unittest.TestCase):
+    """#233: the dashboard counts merged PRs overridden by the operator, and merges recorded as made without the gate."""
+
+    def test_overrides_and_merges_without_the_gate_are_counted(self):
+        def merged(n, *bodies):
+            p = pull(n, state="closed", created="2026-11-05T00:00:00Z", merged="2026-11-06T00:00:00Z")
+            p["comments"] = [comment("c", b, f"2026-11-05T0{i}:00:00Z") for i, b in enumerate(bodies, 1)]
+            return p
+        pulls = [merged(1, ADV_KO, "/merge-override abc1234 false positive, see the thread"),
+                 merged(2, ADV_OK, "/merge-override abc1234"),                        # no reason: not an override
+                 merged(3, ADV_OK, "<!-- harness:merged-without-gate -->\nMerged without the gate"),
+                 merged(4, ADV_OK)]
+        q = fm.quality(pulls)
+        self.assertEqual((q["overridden"], q["merged_without_gate"]), (1, 1))
+        md = fm.render_markdown(fm.analyse({"issues": [], "pulls": pulls, "runs": []}, now=fm.parse_time(NOW)), "o/r")
+        self.assertIn("overridden by the operator", md)
+        self.assertIn("merged without the merge gate", md)
+
 if __name__ == "__main__":
     unittest.main()
