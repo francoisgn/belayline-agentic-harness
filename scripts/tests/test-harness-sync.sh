@@ -67,6 +67,43 @@ ok "first sync: block, docs, skills, hooks, JSON merge, refbump"
 [ "$(run --check)" = 0 ] || fail "--check after sync"
 ok "idempotence and --check"
 
+# Executable bit (#223): a vendored file that starts with a shebang is executable, whatever the mode of its source
+# (pre-commit's check-shebang-scripts-are-executable fails otherwise). The lock holds content digests only.
+shebang() { [ "$(LC_ALL=C head -c 2 "$1" 2>/dev/null | LC_ALL=C tr -d '\000')" = '#!' ]; }
+not_exec() {   # $1 = target: vendored files (lock) with a shebang and without the bit, on one line
+  awk -F'\t' '$1 == "file" { print $3 }' "$1/.harness/lock" | while IFS= read -r f; do
+    if shebang "$1/$f" && [ ! -x "$1/$f" ]; then printf '%s ' "$f"; fi
+  done
+}
+[ "$(awk -F'\t' '$1 == "file" { print $3 }' "$T/.harness/lock" | grep -c '^\.harness/scripts/.*\.py$')" -ge 10 ] \
+  || fail "exec bit: the lock lists no vendored script"
+[ -z "$(not_exec "$T")" ] || fail "exec bit: vendored with a shebang but not executable: $(not_exec "$T")"
+[ -x "$T/.harness/scripts/repo-settings.py" ] && [ -x "$T/.harness/scripts/diagrams-render.py" ] \
+  || fail "exec bit: repo-settings.py or diagrams-render.py"
+[ ! -x "$T/.harness/docs/ESSENTIALS.md" ] && [ ! -x "$T/.harness/lock" ] && [ ! -x "$T/CLAUDE.md" ] \
+  || fail "exec bit: set on a file without a shebang"
+# A source that lost its modes (archive, core.fileMode false): the shebang decides.
+XS="$WORK/exec-src"
+mkdir -p "$XS" && (cd "$ROOT" && git ls-files -z | xargs -0 tar -cf -) | tar -xf - -C "$XS"
+find "$XS" -type f -exec chmod a-x {} +
+XT="$WORK/exec-target"
+mkdir -p "$XT" && git -C "$XT" init -q -b develop
+bash "$XS/scripts/harness-sync.sh" --source "$XS" --target "$XT" >"$WORK/exec.out" 2>&1 \
+  || fail "exec bit: sync from a source without modes: $(cat "$WORK/exec.out")"
+[ -z "$(not_exec "$XT")" ] && [ -x "$XT/.harness/hooks/guard-git.py" ] && [ -x "$XT/scripts/local-check.sh" ] \
+  || fail "exec bit: source without modes: $(not_exec "$XT")"
+# Same content, bit lost in the project (vendored by an older harness): --check reports it and writes nothing, the
+# sync repairs it and leaves the lock as it is.
+cp "$T/.harness/lock" "$WORK/exec.lock"
+chmod a-x "$T/.harness/scripts/flow-metrics.py"
+[ "$(run --check)" = 1 ] && grep -qF '.harness/scripts/flow-metrics.py (executable bit)' "$WORK/out" \
+  && [ ! -x "$T/.harness/scripts/flow-metrics.py" ] || fail "exec bit: --check must report a missing bit and write nothing: $(cat "$WORK/out")"
+[ "$(run --dry-run)" = 0 ] && [ ! -x "$T/.harness/scripts/flow-metrics.py" ] || fail "exec bit: --dry-run must write nothing"
+[ "$(run)" = 0 ] && [ -x "$T/.harness/scripts/flow-metrics.py" ] && cmp -s "$T/.harness/lock" "$WORK/exec.lock" \
+  || fail "exec bit: the sync must restore the bit and keep the lock: $(cat "$WORK/out")"
+[ "$(run --check)" = 0 ] && grep -q 'Up to date' "$WORK/out" || fail "exec bit: --check after the repair: $(cat "$WORK/out")"
+ok "executable bit from the shebang: vendored scripts, source without modes, --check and repair"
+
 # CodeRabbit template (REVIEW-SERVICE.md §3): seeded once with one review per ready head, never rewritten after.
 grep -qE '^ +auto_incremental_review: false' "$T/.coderabbit.yaml" 2>/dev/null \
   && grep -qE '^ +drafts: false' "$T/.coderabbit.yaml" || fail ".coderabbit.yaml not seeded with drafts and incremental review off"

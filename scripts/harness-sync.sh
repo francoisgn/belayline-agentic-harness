@@ -144,11 +144,22 @@ is_gated() {
 legacy_id() { case "$1" in harness) printf cadre ;; esac; }
 is_workflow() { case "$1" in .github/workflows/*) return 0 ;; *) return 1 ;; esac; }
 
-# Writes $2 (temporary file) to $1 (relative to the target) if it differs; $3 = 1 to make it executable.
+# A file is vendored executable when its source is (file mode) or starts with a shebang (#223): the mode is lost in a
+# source that is not a git clone (archive, core.fileMode false), the shebang is not. LC_ALL=C: bytes, not text.
+wants_exec() {
+  [ -x "$1" ] || [ "$(LC_ALL=C head -c 2 "$1" 2>/dev/null | LC_ALL=C tr -d '\000')" = '#!' ]
+}
+
+# Writes $2 (source or temporary file) to $1 (relative to the target) if it differs, executable when $2 asks for it
+# (wants_exec). Same content but the bit missing: a change too, so --check reports it and the sync repairs it.
 put() {
-  local rel="$1" content="$2" exec_bit="${3:-0}" dest="$TARGET/$1"
+  local rel="$1" content="$2" dest="$TARGET/$1" exec_bit=0
+  if wants_exec "$content"; then exec_bit=1; fi
   if [ -f "$dest" ] && cmp -s "$content" "$dest"; then
-    if [ "$exec_bit" = 1 ] && [ ! -x "$dest" ] && [ "$MODE" = apply ]; then chmod +x "$dest"; fi
+    if [ "$exec_bit" = 0 ] || [ -x "$dest" ]; then return 0; fi
+    CHANGES=$((CHANGES + 1))
+    say "~" "$rel (executable bit)"
+    if [ "$MODE" = apply ]; then chmod +x "$dest"; fi
     return 0
   fi
   CHANGES=$((CHANGES + 1))
@@ -163,12 +174,11 @@ conflict() { CONFLICTS=$((CONFLICTS + 1)); say "!" "$1: $2"; }
 
 # File owned by the harness (copy and tree modes).
 copy_one() {
-  local src="$1" rel="$2" dest="$TARGET/$2" new recorded current exec_bit=0
+  local src="$1" rel="$2" dest="$TARGET/$2" new recorded current
   if [ "$SKIP_WF" = 1 ] && is_workflow "$rel"; then SKIPPED=$((SKIPPED + 1)); return 0; fi
   if is_excluded "$rel" || is_gated "$rel"; then return 0; fi
   new="$(sha "$src")"
   recorded="$(old_sha "$rel")"
-  [ -x "$src" ] && exec_bit=1
   if [ -f "$dest" ] && ! cmp -s "$src" "$dest" && [ "$FORCE" = 0 ]; then
     current="$(sha "$dest")"
     if [ -z "$recorded" ]; then
@@ -180,7 +190,7 @@ copy_one() {
       return 0
     fi
   fi
-  put "$rel" "$src" "$exec_bit"
+  put "$rel" "$src"
   printf 'file\t%s\t%s\n' "$new" "$rel" >>"$NEW"
 }
 
@@ -226,7 +236,7 @@ do_seed() {
   local src="$1" rel="$2"
   if [ "$SKIP_SEED" = 1 ] || [ -e "$TARGET/$rel" ]; then return 0; fi
   src="$SRC/$src"
-  put "$rel" "$src" "$([ -x "$src" ] && echo 1 || echo 0)"
+  put "$rel" "$src"
 }
 
 do_jsonmerge() {
