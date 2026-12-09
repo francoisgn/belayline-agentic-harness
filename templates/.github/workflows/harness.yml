@@ -130,6 +130,7 @@ jobs:
   #   uses: francoisgn/belayline-agentic-harness/.github/workflows/security.yml@v0.10.0
   #   with:
   #     semgrep-configs: "p/default p/secrets p/github-actions"   # + p/swift, p/python…
+  #     # trivy-ignorefile: .trivyignore   # dated list of accepted advisories (CI-BUDGET.md §3; needs a harness version that has this input)
 
   # Rules check (ADOPTION.md §Plugging a step; needs a harness version that has rules-check.yml): the project's
   # mechanical rules in stele.md, checked by stele on the PR's changed files; without stele.md, a notice and green.
