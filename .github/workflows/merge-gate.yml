@@ -16,7 +16,8 @@ name: Merge gate (reusable)
 # Security: the gate script and its config are read from the integration branch (input `ref`, default: the
 # repository's default branch), never from the PR's head. Limits: anyone with write access can post a `merge-gate`
 # status through the API, and a `pull_request` run uses the PR's own `harness.yml`: when the check is required, pin
-# its source to GitHub Actions (ruleset `integration_id` 15368), and the post-merge run below records what went past.
+# its source to GitHub Actions (ruleset `integration_id` 15368; repo-settings.py does it for a `merge-gate` entry of
+# repo-settings.json, ADOPTION.md › Repository settings "as code"), and the post-merge run below records what went past.
 # Switch off: `.harness/config.json` › merge_gate.status_check: false (the job then only prints a notice).
 # Cost: one Linux job of a few seconds per PR event or PR comment.
 on:

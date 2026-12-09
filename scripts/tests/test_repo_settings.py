@@ -123,6 +123,91 @@ class PlanTests(unittest.TestCase):
             rs.plan({"repository": {"visibility": "public"}}, {"repository": {}, "topics": [], "rulesets": []})
 
 
+def _checks_ruleset(*checks, **extra):
+    """A ruleset whose rules require the given status checks."""
+    return dict({"name": "p", "target": "branch", "enforcement": "active",
+                 "rules": [{"type": "deletion"},
+                           {"type": "required_status_checks", "parameters": {
+                               "strict_required_status_checks_policy": False,
+                               "required_status_checks": list(checks)}}]}, **extra)
+
+
+def _sent_checks(action):
+    return [r for r in action["ruleset"]["rules"] if r["type"] == "required_status_checks"][0][
+        "parameters"]["required_status_checks"]
+
+
+class MergeGateRequiredCheckTests(unittest.TestCase):
+    """#236: a project opts in by listing `merge-gate` in the required checks of a ruleset; the script pins its
+    source to GitHub Actions, since anyone with write access can post a commit status."""
+    EMPTY = {"repository": {}, "topics": [], "rulesets": []}
+
+    def _plan(self, desired_ruleset, *current):
+        return rs.plan({"rulesets": [desired_ruleset]}, dict(self.EMPTY, rulesets=list(current)))
+
+    def test_github_actions_app_id(self):
+        self.assertEqual(rs.GITHUB_ACTIONS_APP_ID, 15368)
+
+    def test_created_ruleset_pins_merge_gate_to_github_actions(self):
+        actions = self._plan(_checks_ruleset({"context": "CI"}, {"context": "merge-gate"}))
+        self.assertEqual([a["op"] for a in actions], ["create-ruleset"])
+        self.assertEqual(_sent_checks(actions[0]),
+                         [{"context": "CI"}, {"context": "merge-gate", "integration_id": 15368}])
+
+    def test_unpinned_merge_gate_on_github_is_drift_and_the_update_pins_it(self):
+        for by_hand in ({"context": "merge-gate"}, {"context": "merge-gate", "integration_id": None},
+                        {"context": "merge-gate", "integration_id": 999}):
+            actions = self._plan(_checks_ruleset({"context": "merge-gate"}), _checks_ruleset(by_hand, id=9))
+            self.assertEqual([(a["op"], a.get("id")) for a in actions], [("update-ruleset", 9)], by_hand)
+            self.assertEqual(_sent_checks(actions[0]), [{"context": "merge-gate", "integration_id": 15368}])
+
+    def test_pinned_merge_gate_on_github_is_aligned(self):
+        current = _checks_ruleset({"context": "merge-gate", "integration_id": 15368}, id=9)
+        self.assertEqual(self._plan(_checks_ruleset({"context": "merge-gate"}), current), [])
+
+    def test_missing_merge_gate_on_github_is_added(self):
+        actions = self._plan(_checks_ruleset({"context": "CI"}, {"context": "merge-gate"}),
+                             _checks_ruleset({"context": "CI", "integration_id": 15368}, id=9))
+        self.assertEqual([a["op"] for a in actions], ["update-ruleset"])
+        self.assertIn({"context": "merge-gate", "integration_id": 15368}, _sent_checks(actions[0]))
+
+    def test_explicit_source_in_the_file_is_kept(self):
+        actions = self._plan(_checks_ruleset({"context": "merge-gate", "integration_id": 42}))
+        self.assertEqual(_sent_checks(actions[0]), [{"context": "merge-gate", "integration_id": 42}])
+
+    def test_other_checks_are_sent_as_written(self):
+        actions = self._plan(_checks_ruleset({"context": "CI"}, {"context": "merge-gate / gate"}))
+        self.assertEqual(_sent_checks(actions[0]), [{"context": "CI"}, {"context": "merge-gate / gate"}])
+        any_source = _checks_ruleset({"context": "CI"}, id=9)  # no source pinned on GitHub: still aligned
+        self.assertEqual(self._plan(_checks_ruleset({"context": "CI"}), any_source), [])
+
+    def test_the_file_content_is_not_modified(self):
+        ruleset = _checks_ruleset({"context": "merge-gate"})
+        before = json.dumps(ruleset, sort_keys=True)
+        self._plan(ruleset)
+        self.assertEqual(json.dumps(ruleset, sort_keys=True), before)
+
+    def test_without_the_entry_rulesets_are_sent_as_written(self):
+        for p in (ROOT / ".github/repo-settings.json", ROOT / "templates/.github/repo-settings.json"):
+            desired = json.loads(p.read_text(encoding="utf-8"))
+            self.assertNotIn("merge-gate", json.dumps(desired["rulesets"]), p)  # opt-in: not shipped
+            sent = [a["ruleset"] for a in rs.plan(desired, self.EMPTY) if a["op"] == "create-ruleset"]
+            self.assertEqual(sent, [{k: r[k] for k in rs.RULESET_KEYS if k in r} for r in desired["rulesets"]], p)
+
+    def test_malformed_rules_do_not_crash_the_pinning(self):
+        odd = {"name": "p", "rules": [{"type": "required_status_checks"}, "deletion",
+                                      {"type": "required_status_checks",
+                                       "parameters": {"required_status_checks": ["merge-gate"]}}]}
+        actions = self._plan(odd)
+        self.assertEqual([a["op"] for a in actions], ["create-ruleset"])
+        self.assertEqual(actions[0]["ruleset"]["rules"], odd["rules"])  # sent as written: GitHub answers the error
+
+    def test_adoption_doc_shows_the_entry(self):
+        doc = (ROOT / "docs/ADOPTION.md").read_text(encoding="utf-8")
+        self.assertIn('{ "context": "merge-gate" }', doc)
+        self.assertIn("15368", doc)
+
+
 class ApplyTests(unittest.TestCase):
     def test_apply_sends_expected_requests(self):
         sent = []
