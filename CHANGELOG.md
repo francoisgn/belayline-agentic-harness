@@ -7,6 +7,45 @@ Pending changes are fragments in [`changelog.d/`](changelog.d/README.md), moved 
 
 ## Unreleased
 
+## 0.10.0 — 2026-12-09
+
+The merge becomes the place where the method is enforced: the merge gate runs as a commit status, keeps an approval across base merges and declared nits, and leaves the operator a bypass that is always recorded (`/merge-override <sha> <reason>`, `review: bypass` for human docs). Measured on the projects that use the harness (#230). Projects behind should move to this version before 1.0.
+
+- **Label `review: bypass` for human-docs-only PRs** (#234): the merge gate accepts a PR without an adversarial verdict
+  when every changed file (and a renamed file's former name) is a human doc (`merge_gate.no_review_paths`: README,
+  `docs/*.md`, images under `docs/`) and none an agent or CI instruction (`review_required_paths`, any case); the
+  `merge-gate.yml` workflow records the bypass on the PR, once per head; the dashboard counts these PRs apart.
+  **Action**: none (the label arrives with the labels sync). Off: `.harness/config.json` › merge_gate.no_review_paths: [].
+
+- **Merge gate as a required check, with an annotated operator override** (#233): the reusable workflow
+  `merge-gate.yml` sets the commit status `merge-gate` on each PR head (re-run on each PR comment) and records a merge
+  made without the gate with a comment asking for the reason. `merge-gate.py` keeps an approval across a merge of the
+  base and across `nits:` commits the verdict asked for (bounded), and accepts `/merge-override <sha> <reason>` from
+  the operator (reason mandatory). The dashboard counts overrides and merges without the gate.
+  **Action**: in `.github/workflows/harness.yml`, add the `issue_comment` trigger (and `workflow_run` on your CI
+  workflows) and the `gate` job from `templates/.github/workflows/harness.yml` (`ref:` your integration branch if it is
+  not the default branch); then add `merge-gate` to the required checks of the integration branch, source GitHub
+  Actions, if every merge must go through it. Commit nits as `nits: …`. An override names the head's sha. Off: `.harness/config.json` › merge_gate.status_check: false.
+
+- **CI-BUDGET: the move to "Ready" can no longer lose its run** (#231): the §2 snippet puts the draft state in the
+  concurrency group (`ci-<PR>-<draft>`). Before, a last push then "Ready" within seconds could start the draft run
+  second, which cancelled the "Ready" run and left the macOS job skipped on a green head. Pushes still cancel each
+  other within a state.
+  **Action**: if the project's `ci.yml` follows the §2 snippet (one `concurrency` group per PR with
+  `cancel-in-progress` and `ready_for_review` in the types), add `-${{ github.event.pull_request.draft || false }}`
+  to its group key.
+
+- **Optional Overflow integration** (#221): a public project can have its issues worked through Overflow (mutual-credit
+  exchange of spare LLM capacity) with nothing changed in the harness. `docs/integrations/overflow.md` explains how an
+  Overflow claim stays an ordinary claim, and `docs/integrations/overflow.labels.json` holds the label catalogs.
+  **Action**: none.
+
+- **Issue forms: an explicit Test plan (TDD) section** (#220): the `feature`, `bug` and `task` forms and `/intent`
+  carry a `Test plan (TDD)` section between the acceptance criteria and the definition of done: the tests written
+  before the code, their level and fixture, and why each is red today (`Not applicable (<reason>)` for a docs or
+  settings task). METHODOLOGY.md lists it in the intent table.
+  **Action**: none (`harness-sync.sh` brings the forms; issues already open keep their text).
+
 ## 0.9.0 — 2026-12-02
 
 Large projects (epic #102), every part opt-in and off by default: lanes, drift brief and milestone gates (#206),
