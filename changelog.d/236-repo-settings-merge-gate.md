@@ -5,5 +5,5 @@
   `integration_id` written in the file is kept, other checks are sent as written, and a file without the entry gives
   the same plan as before.
   **Action**: none. To opt in, once the `gate` job sets the status on your PRs, add the entry shown in
-  [ADOPTION](docs/ADOPTION.md) §Repository settings "as code" (after updating the harness, so the vendored
+  `docs/ADOPTION.md` §Repository settings "as code" (after updating the harness, so the vendored
   `repo-settings.py` pins it). Off: leave the entry out.
