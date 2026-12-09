@@ -68,8 +68,11 @@ jobs:
   runs: `synchronize` with a draft payload, `ready_for_review` with a ready one. In a single group, the one that
   starts second cancels the other; when that is the draft run, the "Ready" run is cancelled and the macOS job is
   skipped on a green head, with nothing red (#231). With the draft state in the key they are in two groups: the ready
-  run always completes. Pushes still cancel each other within a state (invariant 3); the only extra cost is the Linux
-  run of the last draft push, in parallel. A project with its own group key checks it against this case.
+  run always completes. Pushes still cancel each other within a state (invariant 3). The cost: the run of the last
+  draft push finishes in parallel (Linux only, unless the draft carries the full-CI label); after a move back to
+  draft, a draft push no longer cancels a ready run still in progress. Both runs report on the head: read the ready
+  run's macOS job before merging, a skipped one counts as passed. A project with its own group key checks it
+  against this case.
 - Labels are handled in a **separate workflow**, with no workflow-level `concurrency`: another label (`ledger`,
   `status: claimed`…) only produces a skipped job under another name there, which does not cancel the CI in progress
   and does not publish a "skipped" required check on the head (a skipped job counts as passed for a required check,

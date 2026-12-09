@@ -11,8 +11,8 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
-concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+concurrency:   # the draft state in the key: the last draft push never cancels the "Ready" run (#231)
+  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.draft || false }}
   cancel-in-progress: true
 
 permissions:
