@@ -67,7 +67,8 @@ Detail and promotions: [BRANCHING-RELEASE](BRANCHING-RELEASE.md).
   (`merge-gate.yml`), the gate's answer is the commit status `merge-gate` (pending while only CI runs: add the `workflow_run` trigger on your CI workflows so it updates
   when CI finishes), which can be a
   required check of the integration branch: pin its source to GitHub Actions, since anyone with write access can post a
-  status. A merge made without the gate and without an override gets a comment asking the operator for the reason, and
+  status (`repo-settings.py` pins it when `.github/repo-settings.json` lists the check, [ADOPTION](ADOPTION.md)
+  §Repository settings "as code"). A merge made without the gate and without an override gets a comment asking the operator for the reason, and
   the dashboard counts both. A resolved review thread fires no event: run the gate before merging anyway.
   **Human-docs-only PR** (#234): the label `review: bypass` replaces the adversarial verdict when there is no verdict
   and every changed file, and the former name of a renamed one, is a human doc (`merge_gate.no_review_paths`:

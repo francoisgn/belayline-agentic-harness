@@ -74,7 +74,8 @@ jobs:
       # batch-prefix: "batch/"
 
   # Merge gate as a commit status `merge-gate` on the PR head (#233; CONVENTIONS.md › Pull requests): add `merge-gate`
-  # to the required checks of the integration branch to make every merge go through it. The operator overrides with a
+  # to the required checks of the integration branch to make every merge go through it (entry in
+  # .github/repo-settings.json, source pinned to GitHub Actions: ADOPTION.md › Repository settings "as code"). The operator overrides with a
   # comment `/merge-override <sha> <reason>` (reason mandatory, recorded); a merge made without the gate gets a comment asking
   # for the reason. Off: `.harness/config.json` › merge_gate.status_check: false. Integration branch that is not the
   # default branch: `ref: <integration branch>` (the gate is read from there, never from the PR's head).
