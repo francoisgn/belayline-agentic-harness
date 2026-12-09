@@ -1,0 +1,102 @@
+name: Merge gate (reusable)
+
+# The merge gate as a commit status (#233, CONVENTIONS.md › Pull requests): `merge-gate.py` runs on each PR event and
+# on each comment of a PR (a verdict, a `/merge-override`), and sets the status `merge-gate` on the head: success on
+# "may merge" (overridden or not), failure when a line is missing, error when the gate could not check. Add the
+# context `merge-gate` to the required checks of the integration branch (repo-settings.json rulesets, or by hand) to
+# make every merge go through it; the operator keeps an override, always annotated: `/merge-override <reason>`.
+# After a merge (`pull_request: closed`, merged): the gate runs on what was merged (`--merged`); if it was not
+# "may merge" and no override covers it (an admin merge through a ruleset bypass, a merge before the check was
+# required), one comment records it on the PR and asks the operator for the reason. Nothing is blocked after the fact.
+# Security: the gate script and its config are read from the integration branch (input `ref`, default: the
+# repository's default branch), never from the PR's head: a PR cannot change the gate that judges it.
+# Switch off: `.harness/config.json` › merge_gate.status_check: false (the job then only prints a notice).
+# Cost: one Linux job of a few seconds per PR event or PR comment.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Branch the gate script and config are read from (empty = the repository's default branch); the integration branch when it is not the default
+        type: string
+        default: ""
+      script:
+        type: string
+        default: ".harness/scripts/merge-gate.py"
+      config:
+        type: string
+        default: ".harness/config.json"
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: Merge gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: merge-gate-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      statuses: write
+      pull-requests: read
+      issues: write
+      checks: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Run the gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCRIPT: ${{ inputs.script }}
+          CONFIG: ${{ inputs.config }}
+          PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+          MERGED: ${{ github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ ! -f "$SCRIPT" ]; then echo "::notice::$SCRIPT not vendored on this branch: gate skipped"; exit 0; fi
+          if [ -f "$CONFIG" ] && [ "$(jq -r '.merge_gate.status_check // true' "$CONFIG")" = "false" ]; then
+            echo "::notice::merge_gate.status_check is false: gate skipped"; exit 0
+          fi
+          args=("$PR" --repo "$GITHUB_REPOSITORY" --config "$CONFIG")
+          [ "$MERGED" = "true" ] && args+=(--merged)
+          rc=0
+          python3 "$SCRIPT" "${args[@]}" >gate.txt || rc=$?
+          cat gate.txt
+          { echo '```'; cat gate.txt; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+          head=$(sed -n '1s/.*, head \([0-9a-f]\{40\}\).*/\1/p' gate.txt)
+          last=$(tail -n 1 gate.txt | cut -c1-138)
+          if [ "$MERGED" = "true" ]; then
+            [ "$rc" = "0" ] && exit 0
+            marker="<!-- harness:merged-without-gate -->"
+            if gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" --paginate \
+                 --jq ".[].body | select(contains(\"$marker\"))" | grep -q .; then
+              echo "Already recorded on the PR"; exit 0
+            fi
+            {
+              echo "$marker"
+              echo "**Merged without the merge gate** (head \`${head:-unknown}\`): the gate did not say \"may merge\" and no \`/merge-override <reason>\` covers this head."
+              echo
+              echo '```'; cat gate.txt; echo '```'
+              echo
+              echo "Operator: write the reason in a comment here, so the merge stays explained (CONVENTIONS.md › Pull requests, merge procedure)."
+              echo
+              echo "---"
+              echo "_Recorded by the \"$GITHUB_WORKFLOW\" workflow (Belayline)._"
+            } >comment.md
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@comment.md >/dev/null
+            exit 0
+          fi
+          [ -n "$head" ] || { echo "::warning::the gate printed no head sha: no status set"; exit 0; }
+          case "$rc" in
+            0) state=success ;;
+            1) state=failure ;;
+            *) state=error ;;
+          esac
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$head" -f state="$state" -f context=merge-gate \
+            -f description="$last" -f target_url="$RUN_URL" >/dev/null
+          echo "merge-gate: $state on $head"
