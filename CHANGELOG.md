@@ -9,6 +9,13 @@ Pending changes are fragments in [`changelog.d/`](changelog.d/README.md), moved 
 
 ## 0.10.1 — 2026-12-10
 
+- **`ai-review.yml` and `doc-steward.yml` pin Claude Code's permission mode** (#246): `claude_args` now passes
+  `--permission-mode default`. `anthropics/claude-code-action` runs Claude in auto mode by default, where
+  `--allowedTools` is no longer a strict list (the action's `docs/usage.md`: "Opt out if your workflow relies on
+  `--allowedTools` as a strict list"); the doc steward, which has `contents: write`, is the one that matters
+  most. A test (`scripts/tests/test_claude_permission_mode.py`) fails when a `claude-code-action` step has no
+  explicit `--permission-mode`. **Action**: none (the workflows are reused by tag).
+
 - **Repo settings: `merge-gate` as a required check, source pinned to GitHub Actions** (#236): when a ruleset of
   `.github/repo-settings.json` lists `{ "context": "merge-gate" }` in its `required_status_checks`,
   `repo-settings.py` sends it with `integration_id` 15368 (GitHub Actions), so a status of that name posted by
