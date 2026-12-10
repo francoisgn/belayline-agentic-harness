@@ -54,7 +54,8 @@ Detail and promotions: [BRANCHING-RELEASE](BRANCHING-RELEASE.md).
 - Do not merge yourself unless the project's policy says otherwise (depending on the project: the maintainer merges,
   or the author merges a ready and approved PR, except for risky flows).
 - **Merge procedure** (whoever merges): run the gate, `python3 .harness/scripts/merge-gate.py <pr>` (read-only; `ok`
-  / `missing` per line: draft, mergeable, CI green on the head, adversarial APPROVED naming the head, open threads,
+  / `missing` per line: draft, mergeable, CI green on the head, adversarial APPROVED naming the head (only a verdict
+  or a report whose author has `merge_gate.verdict_permission`, default write, counts), open threads,
   `Open questions` of the report, `merge_gate` labels, body lines; with batches on, a slice needs no adversarial
   verdict and a batch PR no open slice, §Batches). Merge only on "may merge", **with the head sha it
   prints** as the expected head (`gh pr merge <pr> --match-head-commit <sha>`); "could not check" (exit 2) is never a
@@ -76,7 +77,7 @@ Detail and promotions: [BRANCHING-RELEASE](BRANCHING-RELEASE.md).
   `AGENTS.md`, `CLAUDE.md`, `SKILL.md`, `.claude/`, `.github/`, `plugins/`, `templates/`…, any case, always
   reviewed); the models line reads `reviewer: none (review: bypass)`; the gate's workflow records the bypass on the PR
   (who set the label, the files); without that job, say so on the PR. A verdict posted anyway still counts (CHANGES
-  REQUESTED or a stale APPROVED blocks). In the harness repository, `docs/` holds agent rules: its
+  REQUESTED or a stale APPROVED blocks) when its author has `verdict_permission`. In the harness repository, `docs/` holds agent rules: its
   `.harness/config.json` narrows the label to `README.md` and `communication/`.
   Then run the label reconcile, once the project has it (#62). A report (a PR comment carrying
   `<!-- harness:report -->`, otherwise the PR body) keeps its `Open questions` section empty or `none`.
@@ -206,7 +207,7 @@ before it gets a batch. Without lanes, any stable key (`batch/i102` for epic #10
 |---|---|---|
 | Size | one issue, small enough for a diff review in one sitting | the row's whole change |
 | Body | the usual lines (`Closes #n`, `Claim:`, `Docs:`, models: the reviewer is the code reviewer); with lanes, no `Lane:` line needed (it inherits `roadmap <key>`), another lane or id fails | `Lane: roadmap <key>` (with lanes), one `Closes #n` per slice issue (a merge into a non-default branch closes nothing), the list of slices, the radius |
-| Intent review | none of its own: the merge gate accepts a slice **with no verdict**; a verdict posted anyway still counts (CHANGES REQUESTED or stale blocks) | once, by the adversarial reviewer, given the roadmap row or epic and the whole diff `<integration>...batch/<key>` ([ORCHESTRATION](ORCHESTRATION.md) §3) |
+| Intent review | none of its own: the merge gate accepts a slice **with no verdict**; a verdict posted anyway still counts (CHANGES REQUESTED or stale blocks) when its author has `merge_gate.verdict_permission` | once, by the adversarial reviewer, given the roadmap row or epic and the whole diff `<integration>...batch/<key>` ([ORCHESTRATION](ORCHESTRATION.md) §3) |
 | Code review | yes, on each slice (diff only, [REVIEW-ROUNDS](REVIEW-ROUNDS.md) §The two reviews) | done per slice; a review service that runs on the batch PR anyway sends its findings to a fix slice |
 | CI | the cheap checks; a workflow filtered on `pull_request: branches: [<integration>]` already skips slices | the full CI, on the batch PR's head |
 | Merge | by a maintainer, merge gate as usual | once, merge gate: also **no open slice** into the branch (deleting the branch would retarget an open slice to the base, unreviewed) |

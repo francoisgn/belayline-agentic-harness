@@ -10,7 +10,7 @@
   "ledger": { "enabled": false, "label": "ledger", "fold_command": "" },
   "coderabbit": { "agent_requests_review": false },
   "merge_gate": { "required_labels": [], "security_labels": ["type: security"], "body_lines": ["issue", "claim", "docs", "models"],
-                  "status_check": true, "override_permission": "admin", "accept_base_merges": true, "accept_nits": true,
+                  "status_check": true, "override_permission": "admin", "verdict_permission": "write", "accept_base_merges": true, "accept_nits": true,
                   "nit_max_files": 3, "nit_max_lines": 20 },
   "compliance": [],
   "artifacts": { "storage_root": "", "production_check": "", "items": {} },
