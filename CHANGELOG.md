@@ -7,6 +7,43 @@ Pending changes are fragments in [`changelog.d/`](changelog.d/README.md), moved 
 
 ## Unreleased
 
+## 0.10.1 — 2026-12-10
+
+- **Repo settings: `merge-gate` as a required check, source pinned to GitHub Actions** (#236): when a ruleset of
+  `.github/repo-settings.json` lists `{ "context": "merge-gate" }` in its `required_status_checks`,
+  `repo-settings.py` sends it with `integration_id` 15368 (GitHub Actions), so a status of that name posted by
+  someone with write access does not satisfy the check; a pin removed by hand is reported as drift. An
+  `integration_id` written in the file is kept, other checks are sent as written, and a file without the entry gives
+  the same plan as before.
+  **Action**: none. To opt in, once the `gate` job sets the status on your PRs, add the entry shown in
+  `docs/ADOPTION.md` §Repository settings "as code" (after updating the harness, so the vendored
+  `repo-settings.py` pins it). Off: leave the entry out.
+
+- **`security.yml`: Trivy reads a dated list of accepted advisories** (#229): new input `trivy-ignorefile` (path of
+  a file of the repository, from its root; default empty: behaviour unchanged). When set, the SCA step runs Trivy
+  with `--ignorefile /src/<path>`: Trivy runs in a container with the repository mounted at `/src`, so a
+  `.trivyignore` at the root was never read. The step fails on a path outside the repository or a file that does
+  not exist (Trivy skips a missing ignore file without a word). The file holds one advisory id per line, with a
+  dated comment, the removal condition and an expiry `exp:YYYY-MM-DD`, and lists the same advisories as the
+  project's audit exception (`docs/CI-BUDGET.md` §3). **Action**: none (a project whose security job is
+  red on an accepted advisory may add the file and set `trivy-ignorefile`).
+
+- **The intent lists the Test plan (TDD) everywhere** (#226): the issue steward, STEWARDS.md, ESSENTIALS.md and
+  METHODOLOGY.md name the test plan among the parts of the intent, and the steward comments on an issue that lacks one
+  (an issue created with `gh` or the API skips the form). The `task` form requires the field too, as `feature` and
+  `bug` do (`Not applicable (<reason>)` stays allowed there). The test of #220 now reads the forms as YAML (unique
+  ids, field position) with a narrow standard-library reader instead of a regex.
+  **Action**: none.
+
+- **Security: the merge gate trusts only verdicts and reports by a repository collaborator** (GHSA-4gq6-qgjg-rjxg):
+  an adversarial verdict (review or comment) or a report comment now counts only when its author has at least
+  `merge_gate.verdict_permission` on the repository (default `write`, read as the `/merge-override` permission is;
+  a custom organisation role falls back to its base role); others are printed as ignored, and an author whose
+  permission cannot be read, on the newest verdict or report, leaves that line `unchecked`. Affects 0.4.0 to 0.10.0.
+  **Action**: update the harness (`/harness-update`). Optional: `.harness/config.json` ›
+  merge_gate.verdict_permission (none, read, triage, write, maintain, admin; below `write`, on a public repository,
+  anyone's verdict counts again).
+
 ## 0.10.0 — 2026-12-09
 
 The merge becomes the place where the method is enforced: the merge gate runs as a commit status, keeps an approval across base merges and declared nits, and leaves the operator a bypass that is always recorded (`/merge-override <sha> <reason>`, `review: bypass` for human docs). Why: on 393 PRs of the projects that use
