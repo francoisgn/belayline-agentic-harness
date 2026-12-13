@@ -45,7 +45,7 @@ def state(**over):
     s["commits"] = [commit(OLD, [BASE_SHA], "feat: the change"),
                     commit(HEAD, [OLD], "fix: more code", date="2026-11-10T11:00:00Z")]
     s["compare"] = {f"{BASE_SHA}...{OLD}": [pr_file("app/a.py"), pr_file("docs/x.md")]}
-    s["perms"] = {"operator": "admin", "dev": "write"}
+    s["perms"] = {"operator": "admin", "dev": "write", "reviewer": "write"}
     s.update(over)
     return s
 
