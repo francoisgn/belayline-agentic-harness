@@ -29,7 +29,7 @@ memory and `/tmp` do not count.
    `human/<login>`), followed by the plan in 3 to 5 bullets ([CONVENTIONS](CONVENTIONS.md) §GitHub comments).
    Comments are replayed in order: the first claim wins, only those of repository members count (label
    `status: claimed` set by hand or by a workflow). If you stop before the end, say where you are on the PR and the
-   issue, then comment `/release`. A claim that looks abandoned for 24 h: ask the maintainer, never take it over on
+   issue, then comment `/release` (or `/unclaim`: some agent proxies rewrite a line-start `/release`). A claim that looks abandoned for 24 h: ask the maintainer, never take it over on
    your own.
 4. **Spec**: the issue is enough for a bug, a task, a doc; a lot has its spec `docs/lots/LOT-XXX-*.md`.
 5. **Implementation in TDD** (§2 ter): branch `<type>/<short-name>` from the up-to-date integration branch
