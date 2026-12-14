@@ -1,0 +1,22 @@
+# Throwaway test for #251: does CodeRabbit answer a review request posted by github-actions[bot]?
+# Not to be merged: the PR that carries it is closed once the result is recorded in #251.
+name: CodeRabbit bot request test
+on:
+  pull_request:
+    types: [opened, reopened]
+permissions: {}
+jobs:
+  request:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Post the review request as github-actions[bot]
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          printf '@coderabbitai review\n\nHead: %s\n' "$HEAD" > body.md
+          gh api -X POST "repos/$REPO/issues/$PR/comments" -F body=@body.md --jq .html_url
