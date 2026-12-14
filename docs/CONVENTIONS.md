@@ -333,8 +333,8 @@ There is nothing to turn on: adopting this is reading this section.
 - Blocker: a comment that starts with `BLOCKED:` with the exact question or the list of what is missing.
 - Decision needed from the operator, in an autonomous session: a line ending with "Decision needed (operator)",
   then move on to the next item.
-- Never `@mention` a person or a bot without a reason (it sends emails); from the cloud, mentions are
-  altered (LESSONS L46).
+- Never `@mention` a person or a bot without a reason (it sends emails); some posting paths alter a
+  mention: read the stored body back (LESSONS L46).
 - **Every comment written by an agent ends with an attribution footer that names the agent.** Claude Code:
   ```
   ---
