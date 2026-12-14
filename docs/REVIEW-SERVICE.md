@@ -74,10 +74,11 @@ whether or not automatic reviews are enabled for the repository"
 decision, 2026-11-15). On, `/review-round` posts `@coderabbitai review` followed by `Head: <sha>` itself, and only
 when all hold: the PR is ready (never a draft); CodeRabbit has no review of that head; no comment already asks for
 that head. At most one request per head SHA: if the bot stays silent after it, the round falls back as
-[REVIEW-ROUNDS](REVIEW-ROUNDS.md) §The two reviews says, and never posts again for that head (no loop). Post it with `gh api`
-and read the stored body back: a request whose mention came out altered (LESSONS L46) does not count, the operator
-posts it. A request posted with `GITHUB_TOKEN` (`github-actions[bot]`) is ignored by CodeRabbit (tested 2026-12-14, #251). Off, the agent
-asks the operator to post it, as before.
+[REVIEW-ROUNDS](REVIEW-ROUNDS.md) §The two reviews says, and never posts again for that head (no loop). Post it
+with `gh api`, then read the stored body back (`gh api repos/<o>/<r>/issues/comments/<id> --jq .body`): a request
+whose mention came out altered (LESSONS L46) does not count; delete it and the operator posts it. CodeRabbit ignored
+a request posted with `GITHUB_TOKEN` (`github-actions[bot]`) in one test (2026-12-14, #251). Off, the agent asks the
+operator to post it, as before.
 
 **Free-tier limits** (CodeRabbit docs, read 2026-12-02):
 - Reviews: the Free plan allows "1 (Summary only)" PR review per hour per developer, and "150" files per review
