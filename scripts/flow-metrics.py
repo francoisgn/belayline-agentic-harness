@@ -37,7 +37,7 @@ AGENT_PREFIXES = ("claude/",)
 AGENT_BODY_RE = re.compile(r"^Claim:[ \t]*(?!human/)\S+|Generated with \[Claude Code\]", re.M)
 LABEL_CLAIMED = "status: claimed"
 CLAIM_RE = re.compile(r"^/claim[ \t]+(\S+)")
-RELEASE_RE = re.compile(r"^/release(?:[ \t]+(\S+))?[ \t]*$")
+RELEASE_RE = re.compile(r"^/(?:release|unclaim)(?:[ \t]+(\S+))?[ \t]*$")
 MEMBERS = ("OWNER", "MEMBER", "COLLABORATOR")   # only their claims count (CONVENTIONS.md §GitHub comments)
 BOTTLENECK_LABELS = ("status: blocked", "status: needs-decision")
 HIGH_PRIORITY_LABELS = ("priority: critical", "priority: high")
@@ -434,7 +434,7 @@ def tested_pushes(runs):
 
 def claim_holder(comments):
     """Id of the active `/claim` after replaying the issue comments in order (members only, first claim wins,
-    `/release` hands it back), or None. Same rule as orch-state.py."""
+    `/release` or `/unclaim` hands it back), or None. Same rule as orch-state.py."""
     holder = None
     for c in comments if isinstance(comments, list) else []:
         if c.get("author_association") not in MEMBERS:

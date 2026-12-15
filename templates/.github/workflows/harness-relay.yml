@@ -116,7 +116,7 @@ jobs:
     with:
       ref: ${{ needs.config.outputs.branch }}
 
-  # Label reconcile from claims (`/claim`, `/release`) and PRs: DISABLED, the harness does not ship it yet (issue #62).
+  # Label reconcile from claims (`/claim`, `/release`, `/unclaim`) and PRs: DISABLED, the harness does not ship it yet (issue #62).
   # When a harness version has it: uncomment, pin it like the jobs above, extend the `if` of `config`. It must take the
   # comment through the API, never check out a PR.
   # reconcile:

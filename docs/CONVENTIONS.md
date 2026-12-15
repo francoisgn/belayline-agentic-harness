@@ -323,7 +323,7 @@ There is nothing to turn on: adopting this is reading this section.
   [ORCHESTRATION](ORCHESTRATION.md) §7) and the plan in 3 to 5 bullets. `<id>` is the
   agent's id ([ORCHESTRATION](ORCHESTRATION.md) §7), or `human/<login>` for a human; it does not change until the
   end of the work. The issue's comments are **replayed in order**: the first claim wins, another `/claim` is
-  refused while the first holds; `/release` (or `/release <id>`) hands it back. Only the comments of repository
+  refused while the first holds; `/release` (or `/release <id>`) hands it back; `/unclaim` is a synonym (some agent proxies rewrite a line-start `/release`). Only the comments of repository
   members (owner, members, collaborators) count: a contributor without rights asks a member to claim for them. A
   project can automate the replay (a workflow that sets and removes the status label, and replies to a refused
   claim); without automation, the orchestrator or the maintainer sets the label.
