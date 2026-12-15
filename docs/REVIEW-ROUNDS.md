@@ -88,8 +88,8 @@ checks the change against the **intent**, the second checks the **code** on its 
 A review bot can skip a review ("Review skipped") or pause on a branch: after the push,
 check that it reviewed the **new head**; otherwise ask for `@coderabbitai review`: the agent posts it once per
 ready head when `.harness/config.json` › `coderabbit.agent_requests_review` is true
-([REVIEW-SERVICE](REVIEW-SERVICE.md#5-coderabbit-in-a-harness-project) §5), else the operator does (from a cloud
-session, `@mentions` are altered). The round is complete only when the bot, or its fallback
+([REVIEW-SERVICE](REVIEW-SERVICE.md#5-coderabbit-in-a-harness-project) §5), else the operator does (or if
+the stored comment shows the mention altered, LESSONS L46). The round is complete only when the bot, or its fallback
 (§The two reviews), has reviewed the pushed head.
 
 **CI noise or real failure**: a check that fails in a few seconds with no log (missing token, service
