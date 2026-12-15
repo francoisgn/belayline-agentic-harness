@@ -14,7 +14,7 @@ Reported, never changed ("check" lines):
   a live claim older than 24 h with no open PR; an open issue with zero or several `status:` labels, or without
   exactly one `type:` label; a `status: blocked` issue that names no blocker.
 Never moved: `status: needs-decision` (a human's) and `status: on-hold` (held by a decision).
-A claim: a comment whose first line is `/claim <id>`; `/release` or `/release <id>` hands it back; comments replay in
+A claim: a comment whose first line is `/claim <id>`; `/release` or `/release <id>` (or `/unclaim`, same rule) hands it back; comments replay in
 order, the first claim wins, only repository members' comments count (CONVENTIONS.md §GitHub comments). A PR is
 linked by pr-issue-line.py, through readme-progress.py (Closes/Fixes/Resolves/Refs #n in its body).
 
@@ -57,7 +57,7 @@ EXEMPT = ("dependencies",)                        # as issue-hygiene.yml (`exemp
 MEMBERS = ("OWNER", "MEMBER", "COLLABORATOR")
 STALE = datetime.timedelta(hours=24)
 CLAIM_RE = re.compile(r"/claim[ \t]+(\S+)")
-RELEASE_RE = re.compile(r"/release(?:[ \t]+(\S+))?[ \t]*")
+RELEASE_RE = re.compile(r"/(?:release|unclaim)(?:[ \t]+(\S+))?[ \t]*")
 REF_RE = re.compile(r"(?<![\w/])#(\d+)\b")       # `#n` of this repository, not `owner/repo#n`
 
 # Same parser as issue-hygiene.yml, between `// begin blocker` and `// end blocker` (a test feeds both the same bodies)
@@ -206,7 +206,7 @@ def plan(items, comments, now):
             checks.append((n, "no `status:` label"))
         if target == CLAIMED and not prs and claim is None and _old(issue.get("updated_at"), now):
             checks.append((n, f"{_q(CLAIMED)} with no open PR, no live claim and no activity for more than 24 h: "
-                              "stale (ask the claimant, then `/release`)"))
+                              "stale (ask the claimant, then `/release` or `/unclaim`)"))
         if claim and not prs and _old(claim[1], now) and len(statuses) <= 1 and target not in (DECISION, ON_HOLD):
             checks.append((n, f"claim by {claim[0]} older than 24 h, no open PR"))
         if not any(x in EXEMPT for x in names):

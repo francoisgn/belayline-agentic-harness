@@ -228,5 +228,32 @@ class ReusableWorkflowTests(unittest.TestCase):
         self.assertIn('[ "$APPLY" = true ] && ARGS+=(--apply)', run_block)
 
 
+class UnclaimSynonymTests(unittest.TestCase):
+    """`/unclaim` is a synonym of `/release` (some agent proxies rewrite a line-start `/release`, #255)."""
+
+    def holder(self, *comments):
+        h = ir.live_claim(list(comments))
+        return h and h[0]
+
+    def c(self, body, assoc="OWNER"):
+        return {"body": body, "author_association": assoc, "created_at": "2026-12-01T00:00:00Z"}
+
+    def test_bare_unclaim_frees_the_claim(self):
+        self.assertIsNone(self.holder(self.c("/claim a.b.c.d"), self.c("/unclaim")))
+
+    def test_unclaim_with_the_holders_id_frees_the_claim(self):
+        self.assertIsNone(self.holder(self.c("/claim a.b.c.d"), self.c("/unclaim a.b.c.d")))
+
+    def test_unclaim_of_another_id_is_ignored(self):
+        self.assertEqual(self.holder(self.c("/claim a.b.c.d"), self.c("/unclaim x.y.z.w")), "a.b.c.d")
+
+    def test_unclaim_by_a_non_member_is_ignored(self):
+        self.assertEqual(self.holder(self.c("/claim a.b.c.d"), self.c("/unclaim", "NONE")), "a.b.c.d")
+
+    def test_first_claim_wins_and_a_claim_after_unclaim_holds(self):
+        self.assertEqual(self.holder(self.c("/claim a.b.c.d"), self.c("/claim e.f.g.h")), "a.b.c.d")
+        self.assertEqual(self.holder(self.c("/claim a.b.c.d"), self.c("/unclaim"), self.c("/claim e.f.g.h")), "e.f.g.h")
+
+
 if __name__ == "__main__":
     unittest.main()

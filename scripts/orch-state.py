@@ -11,7 +11,7 @@ one whose first line is MARKER; the script creates it on the first run, then rew
                    merge-gate.py and the dashboard do);
                    link to the report (a PR comment carrying `<!-- harness:report -->`). The merge gate decides.
   Children         who holds what. Source, and the only one: `/claim <id>` comments on open issues labelled
-                   `status: claimed` (replayed: members only, first claim wins, `/release` hands it back) and the
+                   `status: claimed` (replayed: members only, first claim wins, `/release` or `/unclaim` hands it back) and the
                    `Claim: <id>` lines of open PRs. Not known here: whether a session is alive, its link, its last
                    activity (the orchestrator's session tools know).
   Decisions waiting  open issues labelled `status: needs-decision`, age since that label was set
@@ -64,7 +64,7 @@ MEMBERS = {"OWNER", "MEMBER", "COLLABORATOR"}   # only their claims count (CONVE
 CI_OK = ("success", "neutral", "skipped")
 STAGES = ("waiting for merge", "waiting for review", "waiting for CI", "CI red", "draft")
 CLAIM_RE = re.compile(r"^/claim[ \t]+(\S+)")
-RELEASE_RE = re.compile(r"^/release(?:[ \t]+(\S+))?[ \t]*$")
+RELEASE_RE = re.compile(r"^/(?:release|unclaim)(?:[ \t]+(\S+))?[ \t]*$")
 CLAIM_LINE_RE = re.compile(r"^Claim:[ \t]*(\S+)", re.M)
 
 

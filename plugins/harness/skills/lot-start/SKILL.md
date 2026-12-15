@@ -15,8 +15,8 @@ the same files under `${CLAUDE_PLUGIN_ROOT}/docs/`) and the project's rules (`AG
 1. **Real state first**: `git fetch origin`, read the integration branch (`.harness/config.json` →
    `integration_branch`, otherwise `CLAUDE.md`). Read each issue **and all its comments** (GitHub tool).
 2. **Active claim**: replay the issue's comments in order, counting only those from repository members (association
-   `OWNER`, `MEMBER`, `COLLABORATOR`) whose first line is `/claim <id>` or `/release [<id>]`. The first `/claim` holds
-   until a `/release`; later `/claim`s are refused. Held by another identifier (or label `status: claimed` without a
+   `OWNER`, `MEMBER`, `COLLABORATOR`) whose first line is `/claim <id>` or `/release [<id>]` (`/unclaim` is a synonym). The first `/claim` holds
+   until a `/release` or `/unclaim`; later `/claim`s are refused. Held by another identifier (or label `status: claimed` without a
    `/claim` from our identifier) → stop and say so. Held by our identifier (the orchestrator claimed for us) →
    continue without claiming again.
 3. **Ready?** For each issue, stop and say so if:

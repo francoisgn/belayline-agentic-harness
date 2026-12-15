@@ -81,7 +81,7 @@ of that check; **Overlap** a row or rule it duplicates or is a special case of (
 | L43 | partly | Script listing branches not merged into the integration branch | Listing only; the decision per branch stays judgment | |
 | L44 | partly | Largely enforced by `merge-gate.py` (CI green on head, adversarial APPROVED naming the head, body lines); "has tests" and "spec" quality stay judgment | None new; row could cite the gate | ESSENTIALS Quality, merge-gate |
 | L45 | partly | `merge-gate.py` refuses open threads; grouping fixes stays judgment | | special case of L20 |
-| L46 | partly | Gate: the review bot's latest review `commit_id` equals the head sha | One API call; the `@mention` clause is an environment fact | L20 |
+| L46 | partly | Gate: the review bot's latest review `commit_id` equals the head sha | One API call; the `@mention` clause depends on the posting path (read the stored body back) | L20 |
 | L47 | partly | Dashboard signal (`flow-metrics.py`, #101) for jobs red in seconds with no log; one-rerun limit is judgment | Signal exists partly | L90, L91 |
 | L48 | partly | Workflow lint: a `runs-on: macos*` job must be guarded by a draft or label condition | Cheap; layouts vary (allow-list); the other clauses are habits | ESSENTIALS CI budget, CI-BUDGET §2 |
 | L49 | partly | Workflow lint: jobs gated by a change-detection job run when it did not succeed (`always()` and result test) | Many valid spellings of the condition | |
