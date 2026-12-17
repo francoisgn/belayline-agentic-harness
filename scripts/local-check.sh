@@ -173,7 +173,7 @@ CMD
 step "Tests of harness-sync.sh and the hooks" "git jq python3" "" <<'CMD'
 scripts/tests/test-harness-sync.sh
 CMD
-step "Workflows · actionlint" "actionlint" ".github/workflows/* templates/.github/workflows/*" <<'CMD'
+step "Workflows · actionlint" "actionlint shellcheck" ".github/workflows/* templates/.github/workflows/*" <<'CMD'
 scripts/actionlint.sh -color
 CMD
 step "Workflows · zizmor" "pipx" ".github/workflows/*" <<'CMD'
