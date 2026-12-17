@@ -103,19 +103,20 @@ chmod a-x "$T/.harness/scripts/flow-metrics.py"
   || fail "exec bit: the sync must restore the bit and keep the lock: $(cat "$WORK/out")"
 [ "$(run --check)" = 0 ] && grep -q 'Up to date' "$WORK/out" || fail "exec bit: --check after the repair: $(cat "$WORK/out")"
 ok "executable bit from the shebang: vendored scripts, source without modes, --check and repair"
-# Under a umask that masks the x bits (0111), `chmod +x` changes nothing: the sync must set them for all (a+x), on a
-# first copy and on a repair.
+# Under a umask that masks the group and other x bits (0011), `chmod +x` sets only the owner's: the sync must set them
+# for all (a+x), on a first copy and on a repair. (0111 would also make new directories untraversable for non-root.)
+all_x() { [ -n "$(find "$1" -prune -perm -0111)" ]; }   # owner, group and other x bits all set
 UT="$WORK/umask-target"
 mkdir -p "$UT" && git -C "$UT" init -q -b develop
-(umask 0111 && "$SYNC" --source "$ROOT" --target "$UT" >"$WORK/umask.out" 2>&1) \
-  || fail "exec bit under umask 0111: first sync: $(cat "$WORK/umask.out")"
-[ -z "$(not_exec "$UT")" ] && [ -x "$UT/.harness/hooks/guard-git.py" ] \
-  || fail "exec bit under umask 0111: first copy not executable: $(not_exec "$UT")"
+(umask 0011 && "$SYNC" --source "$ROOT" --target "$UT" >"$WORK/umask.out" 2>&1) \
+  || fail "exec bit under umask 0011: first sync: $(cat "$WORK/umask.out")"
+all_x "$UT/.harness/hooks/guard-git.py" && all_x "$UT/.harness/scripts/flow-metrics.py" \
+  || fail "exec bit under umask 0011: first copy not executable for all"
 chmod a-x "$UT/.harness/scripts/flow-metrics.py"
-(umask 0111 && "$SYNC" --source "$ROOT" --target "$UT" >"$WORK/umask.out" 2>&1) \
-  && [ -x "$UT/.harness/scripts/flow-metrics.py" ] \
-  || fail "exec bit under umask 0111: repair reported but not applied: $(cat "$WORK/umask.out")"
-ok "executable bit under umask 0111: first copy and repair"
+(umask 0011 && "$SYNC" --source "$ROOT" --target "$UT" >"$WORK/umask.out" 2>&1) \
+  && all_x "$UT/.harness/scripts/flow-metrics.py" \
+  || fail "exec bit under umask 0011: repair reported but not applied for all: $(cat "$WORK/umask.out")"
+ok "executable bit for all under umask 0011: first copy and repair"
 
 # CodeRabbit template (REVIEW-SERVICE.md §3): seeded once with one review per ready head, never rewritten after.
 grep -qE '^ +auto_incremental_review: false' "$T/.coderabbit.yaml" 2>/dev/null \
