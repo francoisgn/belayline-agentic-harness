@@ -14,7 +14,7 @@ input = the diff). It **complements** the session's adversarial review, the **in
 | Output | **One** review comment per head: verdict `APPROVED` / `CHANGES REQUESTED`, numbered findings (High / Medium / Low / Nit, `file:line`, failure scenario, fix), "Verified" list |
 | Rights | Read the code; a PR **comment** only (`gh pr comment`), never a GitHub review: it cannot approve, even under prompt injection. No commit, no push, no merge |
 | Model | Tier ≥ the issue's, **other** than the author if possible; default: solid; frontier for risky flows |
-| Secrets | `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` (repository or organisation secret) |
+| Secrets | `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` (repository or organisation secret), or none with keyless workload identity federation ([§4](#keyless-auth-wif)); no credential → skipped with a notice |
 | Forks | No secret → job skipped; this is why the check is **never required** in the ruleset |
 | Cost | 1 Linux job + the tokens of one review; cancelled by a new push (`concurrency`); bounded turns |
 
@@ -40,11 +40,50 @@ A repository where agents push most of the commits multiplies reviews. Levers, f
    on the labels `type: security`, `difficulty: medium` or `difficulty: hard`.
 
 ## 4. Setting it up in a project
-1. Secret `ANTHROPIC_API_KEY` (or Claude Code OAuth token); Claude GitHub app installed by the owner (L57).
+1. Secret `ANTHROPIC_API_KEY` (or Claude Code OAuth token), or keyless auth (below); Claude GitHub app installed by
+   the owner (L57).
 2. In `.github/workflows/harness.yml`, enable the `review` job (commented template).
 3. Optional: `.harness/review-instructions.md` (rules per directory, like CodeRabbit's `path_instructions`).
 4. If CodeRabbit stays installed: keep both for a while, compare the relevant findings over 10 PRs, then
    keep only one (do not pay twice).
+
+### Keyless auth (WIF)
+
+Optional, for `ai-review.yml` and `doc-steward.yml`: the job exchanges its GitHub OIDC token for a short-lived
+Anthropic token (workload identity federation), so no API key is stored in GitHub. The inputs and the precedence are
+those of `anthropics/claude-code-action`
+([setup.md](https://github.com/anthropics/claude-code-action/blob/main/docs/setup.md#workload-identity-federation),
+[WIF docs](https://platform.claude.com/docs/en/manage-claude/workload-identity-federation)).
+
+1. **Claude Console** › Settings › Workload identity (organisation admin): an issuer
+   `https://token.actions.githubusercontent.com`, a service account, and a federation rule targeting it.
+   - Match on the claims `repository_owner` **and** `repository_owner_id` (the id survives a rename or a re-registered
+     login), or on `repository` / `repository_id` for one repository.
+   - Condition (CEL): `claims.event_name in ["push", "pull_request", "workflow_dispatch"]`; never `pull_request_target`,
+     which runs with the base repository's rights on a fork's PR.
+   - Enable the rule for **one dedicated workspace** with a spend limit, so a leaked or misused token is bounded.
+2. **Repository variables** (not secrets, these are identifiers): `ANTHROPIC_FEDERATION_RULE_ID` (`fdrl_…`) and
+   `ANTHROPIC_ORGANIZATION_ID` (organisation UUID).
+3. **Caller job**: `id-token: write` in its `permissions` (a reusable workflow gets no more than its caller grants),
+   and the two inputs:
+
+   ```yaml
+   permissions:
+     contents: read
+     pull-requests: write
+     issues: read
+     id-token: write
+   uses: francoisgn/belayline-agentic-harness/.github/workflows/ai-review.yml@<version>
+   with:
+     anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+     anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+   ```
+
+Both inputs set: the workflow does **not** pass `ANTHROPIC_API_KEY` / `CLAUDE_CODE_OAUTH_TOKEN` to the action (a
+static credential would win over federation), so a secret left in place is ignored. Only one set: the job fails.
+Neither: the secrets, as before. The action's `classify_inline_comments` needs an API key and is skipped under
+federation; the review service posts one PR comment and no inline comment, so nothing changes here. A fork's PR gets
+no OIDC token and is skipped anyway (§1 Forks). Switch-off: empty the variables (or drop the inputs).
 
 ## 5. CodeRabbit in a harness project
 CodeRabbit's defaults break "one review per ready head": `reviews.auto_review.auto_incremental_review` defaults to
