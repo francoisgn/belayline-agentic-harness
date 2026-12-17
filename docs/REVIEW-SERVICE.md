@@ -77,7 +77,7 @@ those of `anthropics/claude-code-action`
 2. **Repository variables** (not secrets, these are identifiers): `ANTHROPIC_FEDERATION_RULE_ID` (`fdrl_…`),
    `ANTHROPIC_ORGANIZATION_ID` (organisation UUID), and `ANTHROPIC_WORKSPACE_ID` (`wrkspc_…`) only for a
    multi-workspace rule.
-3. **Caller job**: a harness release **after 0.10.1** (the one whose CHANGELOG lists #259; on an older pin an unknown
+3. **Caller job**: harness **0.11.0** or later (the release whose CHANGELOG lists #259; on an older pin an unknown
    `with:` input invalidates the whole caller workflow, every job of `harness.yml`), `id-token: write` in its
    `permissions` (a reusable workflow gets no more than its caller grants), and the inputs:
 
