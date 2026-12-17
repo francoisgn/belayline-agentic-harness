@@ -2,7 +2,7 @@
 """Merge gate: says "this PR may be merged now", or exactly why not (CONVENTIONS.md §Pull requests, merge).
 
 Read-only: it never merges. One line per check, `ok`, `missing` or `unchecked` (could not be read):
-  PR open · not a draft · mergeable · CI green on the head sha (check runs and commit statuses)
+  PR open · not a draft · mergeable · CI green on the head sha (the latest run of each check, #249; commit statuses)
   adversarial review APPROVED naming the head sha (an APPROVED on another sha is a "stale approval")
   Only a verdict (review or comment) or a report comment whose author has `verdict_permission` (default write) counts;
   the others are printed as ignored. An author whose permission cannot be read or understood (deleted account, unknown
@@ -211,12 +211,27 @@ def _labels(pull):
     return [lb["name"] if isinstance(lb, dict) else lb for lb in pull.get("labels", [])]
 
 
+def latest_runs(runs):
+    """The latest run of each check name (#249): a run superseded by a later one of the same name on the same head (a
+    draft-gated job that failed on purpose, then passed after "Ready"; a cancelled run) is not judged. Later = later
+    `started_at`, then the higher id (a re-run gets a new id). Filtering by check suite (`filter=latest`) is not
+    enough: each workflow run is a suite of its own."""
+    latest = {}
+    for r in runs:
+        name = r.get("name") or "?"
+        key = (r.get("started_at") or "", r.get("id") or 0)
+        if name not in latest or key >= latest[name][0]:
+            latest[name] = (key, r)
+    return [r for _, r in latest.values()]
+
+
 def check_ci(http, repo, sha, ignore=()):
-    """(state, detail) of CI on `sha`: check runs (but the gate's own job, `ignore`) and commit statuses."""
+    """(state, detail) of CI on `sha`: the latest run of each check (but the gate's own job, `ignore`) and commit
+    statuses (the combined status already keeps the latest per context)."""
     red, pending, errors, seen = [], [], [], 0
     try:
         runs = paged(http, f"/repos/{repo}/commits/{sha}/check-runs?per_page={PER_PAGE}", key="check_runs")
-        runs = [r for r in runs if (r.get("name") or "") not in ignore]
+        runs = latest_runs([r for r in runs if (r.get("name") or "") not in ignore])
         seen += len(runs)
         for r in runs:
             if r.get("status") != "completed":

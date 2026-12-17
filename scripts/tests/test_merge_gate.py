@@ -164,6 +164,39 @@ class CiTests(unittest.TestCase):
         row = line(gate(state(status=status))[1], "CI green")
         self.assertTrue(row.startswith("missing") and "ci/legacy" in row, row)
 
+    def test_a_failed_draft_run_superseded_by_a_green_run_of_the_same_check_is_ignored(self):   # #249
+        runs = [{"id": 1, "name": "App build + tests", "status": "completed", "conclusion": "failure",
+                 "started_at": "2026-12-11T04:10:00Z"},
+                {"id": 2, "name": "App build + tests", "status": "completed", "conclusion": "success",
+                 "started_at": "2026-12-11T04:54:00Z"}]
+        code, out = gate(state(check_runs=runs))
+        self.assertEqual(code, 0, out)
+        self.assertTrue(line(out, "CI green").startswith("ok"), out)
+
+    def test_a_cancelled_run_superseded_by_a_later_run_is_ignored(self):   # #249
+        runs = [{"id": 1, "name": "tests", "status": "completed", "conclusion": "cancelled",
+                 "started_at": "2026-12-11T04:10:00Z"},
+                {"id": 2, "name": "tests", "status": "completed", "conclusion": "success",
+                 "started_at": "2026-12-11T04:11:00Z"}]
+        self.assertTrue(line(gate(state(check_runs=runs))[1], "CI green").startswith("ok"))
+
+    def test_the_latest_run_of_a_check_decides_even_when_it_is_red_or_running(self):   # #249
+        older_green = {"id": 1, "name": "tests", "status": "completed", "conclusion": "success",
+                       "started_at": "2026-12-11T04:10:00Z"}
+        later_red = dict(older_green, id=2, conclusion="failure", started_at="2026-12-11T05:00:00Z")
+        out = gate(state(check_runs=[later_red, older_green]))[1]
+        self.assertIn("red: tests (failure)", line(out, "CI green"), out)
+        later_running = dict(older_green, id=3, status="in_progress", conclusion=None, started_at="2026-12-11T05:00:00Z")
+        out = gate(state(check_runs=[older_green, later_running]))[1]
+        self.assertIn("not finished: tests", line(out, "CI green"), out)
+
+    def test_same_start_time_the_higher_id_is_the_later_run_and_other_names_are_judged_alone(self):   # #249
+        runs = [{"id": 7, "name": "tests", "status": "completed", "conclusion": "failure", "started_at": "2026-12-11T04:10:00Z"},
+                {"id": 9, "name": "tests", "status": "completed", "conclusion": "success", "started_at": "2026-12-11T04:10:00Z"},
+                {"id": 8, "name": "lint", "status": "completed", "conclusion": "failure", "started_at": "2026-12-11T04:00:00Z"}]
+        out = gate(state(check_runs=runs))[1]
+        self.assertEqual(line(out, "CI green").split(": ", 1)[1], "red: lint (failure)", out)
+
     def test_no_check_at_all_on_the_head_is_missing(self):
         self.assertTrue(line(gate(state(check_runs=[]))[1], "CI green").startswith("missing"))
 
