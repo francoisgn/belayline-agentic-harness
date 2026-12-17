@@ -56,6 +56,12 @@ def fake_http(s, fail=()):
     def http(path, payload=None):
         if any(f in path for f in fail):
             raise mg.FetchError(f"{path}: HTTP 503")
+        if path == "/graphql" and "graphql_error" in s:   # #243: (HTTP status or None, timeout?) of a refused call
+            status, timeout = s["graphql_error"]
+            raise mg.FetchError(f"/graphql: {status or 'connection failed'}", status=status, network=status is None,
+                                timeout=timeout)
+        if path.startswith(f"{base}/pulls/12/comments?"):   # #243: review comments, read when GraphQL is refused
+            return s.get("review_comments", []) if path.endswith("page=1") else []
         if path == "/graphql":
             assert payload and payload["variables"]["number"] == 12
             return {"data": {"repository": {"pullRequest": {"reviewThreads": {
@@ -360,6 +366,67 @@ class ThreadTests(unittest.TestCase):
         self.assertEqual(code, mg.EXIT_COULD_NOT_CHECK, out)
         self.assertTrue(line(out, "no open review thread").startswith("unchecked"), out)
         self.assertNotIn("may merge", out)
+
+
+def review_comment(cid, login, body="Off by one", reply_to=None, path="src/a.py"):
+    c = {"id": cid, "user": {"login": login}, "body": body, "path": path, "html_url": f"https://x/{cid}"}
+    if reply_to:
+        c["in_reply_to_id"] = reply_to
+    return c
+
+
+class ThreadsWithoutGraphQLTests(unittest.TestCase):   # #243: sandboxed sessions are refused GraphQL
+    def refused(self, comments, status=403, timeout=False):
+        s = state(graphql_error=(status, timeout), review_comments=comments)
+        s["pull"]["user"] = {"login": "author"}
+        return gate(s)
+
+    def test_refused_graphql_falls_back_to_rest_and_an_answered_thread_is_ok(self):
+        comments = [review_comment(1, "coderabbitai[bot]"), review_comment(2, "author", "Fixed in abc1234", reply_to=1)]
+        code, out = self.refused(comments)
+        self.assertEqual(code, mg.EXIT_MAY_MERGE, out)
+        row = line(out, "no open review thread")
+        self.assertTrue(row.startswith("ok") and "REST" in row and "resolution" in row, row)
+
+    def test_a_thread_the_pr_author_opened_counts_as_answered(self):
+        self.assertTrue(line(self.refused([review_comment(1, "author", "Note for the reviewer")])[1],
+                             "no open review thread").startswith("ok"))
+
+    def test_a_thread_without_an_answer_from_the_pr_author_is_missing(self):
+        comments = [review_comment(1, "reviewer"), review_comment(2, "reviewer", "Still there", reply_to=1)]
+        code, out = self.refused(comments)
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+        row = line(out, "no open review thread")
+        self.assertTrue(row.startswith("missing") and "src/a.py" in row and "https://x/1" in row, row)
+
+    def test_a_security_thread_stays_open_even_when_answered(self):
+        comments = [review_comment(1, "reviewer", "Security: token logged"),
+                    review_comment(2, "author", "Fixed", reply_to=1)]
+        row = line(self.refused(comments)[1], "no open review thread")
+        self.assertTrue(row.startswith("missing") and "operator decides" in row, row)
+
+    def test_every_refusal_status_and_a_connection_failure_fall_back(self):
+        for status in (401, 403, 404, 405, 407, None):
+            with self.subTest(status=status):
+                self.assertTrue(line(self.refused([], status=status)[1], "no open review thread").startswith("ok"))
+
+    def test_a_timeout_or_a_server_error_is_not_a_refusal_and_stays_unchecked(self):
+        for status, timeout in ((None, True), (502, False)):
+            with self.subTest(status=status, timeout=timeout):
+                code, out = self.refused([], status=status, timeout=timeout)
+                self.assertEqual(code, mg.EXIT_COULD_NOT_CHECK, out)
+                self.assertTrue(line(out, "no open review thread").startswith("unchecked"), out)
+
+    def test_unreadable_rest_comments_after_a_refusal_are_unchecked(self):
+        s = state(graphql_error=(403, False))
+        s["pull"]["user"] = {"login": "author"}
+        code, out = gate(s, fail=("/pulls/12/comments",))
+        self.assertEqual(code, mg.EXIT_COULD_NOT_CHECK, out)
+        self.assertTrue(line(out, "no open review thread").startswith("unchecked"), out)
+
+    def test_may_merge_prints_the_rest_merge_call(self):
+        out = self.refused([])[1]
+        self.assertIn(f"gh api -X PUT repos/{REPO}/pulls/12/merge -f merge_method=squash -f sha={HEAD}", out)
 
 
 class OpenQuestionTests(unittest.TestCase):

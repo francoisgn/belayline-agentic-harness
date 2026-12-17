@@ -60,7 +60,11 @@ API (REST, 2022-11-28): GET /repos/{o}/{r}/pulls/{n} (docs.github.com/en/rest/pu
 keeps maintain and triage) for an override and for each verdict's author, with batches on
 /pulls?state=open&base={branch} (rest/pulls/pulls#list-pull-requests). Review threads: the REST review comments
 carry no resolution state, so they are read through GraphQL, POST /graphql, `PullRequest.reviewThreads.isResolved`
-(docs.github.com/en/graphql/reference/pulls); if that query fails, the line is `unchecked`. Standard library only.
+(docs.github.com/en/graphql/reference/pulls). When GraphQL is refused (HTTP 401, 403, 404, 405 or 407, or a connection
+failure that is not a timeout: sandboxed cloud sessions, #243), the threads are read from GET /pulls/{n}/comments
+(rest/pulls/comments, `in_reply_to_id`): a thread counts as answered when the PR's author opened or replied in it, a
+security thread stays open; any other failure leaves the line `unchecked`. Known gaps of the fallback: a GraphQL
+secondary rate limit (403) is taken as a refusal; a single connection reset falls back once. Standard library only.
 """
 import argparse
 import fnmatch
@@ -151,7 +155,22 @@ issue_line = _load_issue_line()
 
 
 class FetchError(Exception):
-    """The API could not be read (network, HTTP error, invalid JSON)."""
+    """The API could not be read (network, HTTP error, invalid JSON). `status`: the HTTP status, None when no answer
+    came; `network`: the connection failed; `timeout`: no answer in time."""
+
+    def __init__(self, message, status=None, network=False, timeout=False):
+        super().__init__(message)
+        self.status, self.network, self.timeout = status, network, timeout
+
+
+# A call the environment refuses rather than fails (#243): sandboxed sessions get these for GraphQL, then the review
+# threads are read from REST. A timeout or a server error (5xx) is a failure: the line stays unchecked.
+REFUSAL_STATUSES = (401, 403, 404, 405, 407)
+
+
+def refused(e):
+    """True when `e` is a refusal: HTTP 401/403/404/405/407, or a connection that failed without timing out."""
+    return e.status in REFUSAL_STATUSES or (e.network and not e.timeout)
 
 
 def github(token):
@@ -165,8 +184,12 @@ def github(token):
             with urllib.request.urlopen(req, timeout=30) as resp:
                 return json.loads(resp.read() or b"null")
         except urllib.error.HTTPError as e:
-            raise FetchError(f"{path}: HTTP {e.code} {e.read().decode(errors='replace')[:300]}") from None
-        except (urllib.error.URLError, OSError, ValueError) as e:
+            raise FetchError(f"{path}: HTTP {e.code} {e.read().decode(errors='replace')[:300]}", status=e.code) from None
+        except (urllib.error.URLError, OSError) as e:
+            reason = getattr(e, "reason", e)
+            raise FetchError(f"{path}: {e}", network=True,
+                             timeout=isinstance(reason, TimeoutError) or "timed out" in str(e)) from None
+        except ValueError as e:
             raise FetchError(f"{path}: {e}") from None
     return http
 
@@ -205,6 +228,53 @@ def review_threads(http, repo, number):
             return threads
         after = info.get("endCursor")
     return threads
+
+
+def rest_threads(http, repo, number, author):
+    """Threads of the PR's review comments (REST), for when GraphQL is refused (#243): [(path, url, body of the first
+    comment, answered)]. REST carries no resolution state, so a thread counts as answered when the PR's author opened
+    it or replied in it."""
+    comments = paged(http, f"/repos/{repo}/pulls/{number}/comments?per_page={PER_PAGE}")
+    threads = {}
+    for c in comments:
+        root = c.get("in_reply_to_id") or c.get("id")
+        threads.setdefault(root, []).append(c)
+    out = []
+    for root, items in threads.items():
+        first = next((c for c in items if c.get("id") == root), items[0])
+        answered = any((c.get("user") or {}).get("login") == author for c in items) if author else False
+        out.append((first.get("path") or "?", first.get("html_url") or "", first.get("body") or "", answered))
+    return out
+
+
+def check_threads(http, repo, number, pull):
+    """(state, detail) of the review threads: GraphQL (resolved or not); when GraphQL is refused, REST (answered by
+    the PR's author or not, and a security thread stays open: the operator decides)."""
+    try:
+        threads = [t for t in review_threads(http, repo, number) if not t.get("isResolved")]
+    except FetchError as e:
+        if not refused(e):
+            return UNCHECKED, f"{e} (GraphQL is the only source of thread resolution)"
+        try:
+            rest = rest_threads(http, repo, number, (pull.get("user") or {}).get("login"))
+        except FetchError as e2:
+            return UNCHECKED, f"GraphQL refused, review comments unreadable ({e2})"
+        security = [t for t in rest if SECURITY_RE.search(t[2])]
+        open_ = [t for t in rest if not t[3] or t in security]
+        if not open_:
+            return OK, (f"{len(rest)} thread(s) answered by the PR's author (REST: GraphQL refused, resolution not "
+                        "readable)" if rest else "no review comment (REST: GraphQL refused)")
+        return MISSING, (f"{len(open_)} open (REST: GraphQL refused; a thread counts as answered when the PR's author "
+                         f"opened or replied in it): {'; '.join(f'{t[0]} {t[1]}'.strip() for t in open_)}"
+                         + ("; a security thread: the operator decides" if security else ""))
+    detail = []
+    for t in threads:
+        first = ((t.get("comments") or {}).get("nodes") or [{}])[0] or {}
+        detail.append(f"{t.get('path', '?')} {first.get('url', '')}".strip())
+    security = any(SECURITY_RE.search((((t.get("comments") or {}).get("nodes") or [{}])[0] or {})
+                                      .get("body") or "") for t in threads)
+    return (OK, "") if not threads else (MISSING, f"{len(threads)} open: {'; '.join(detail)}"
+                                         + ("; a security thread: the operator decides" if security else ""))
 
 
 def _labels(pull):
@@ -675,20 +745,7 @@ def evaluate(http, repo, number, gate, ledger, merged=False, ignore=()):
             (UNCHECKED, "the latest report's author permission is unreadable") if unread_wins(unread, kept) else
             check_questions(pull.get("body") or "", [c for _, c in kept]))
 
-    try:
-        threads = [t for t in review_threads(http, repo, number) if not t.get("isResolved")]
-    except FetchError as e:
-        add("no open review thread", (UNCHECKED, f"{e} (GraphQL is the only source of thread resolution)"))
-    else:
-        detail = []
-        for t in threads:
-            first = ((t.get("comments") or {}).get("nodes") or [{}])[0] or {}
-            detail.append(f"{t.get('path', '?')} {first.get('url', '')}".strip())
-        security = any(SECURITY_RE.search((((t.get("comments") or {}).get("nodes") or [{}])[0] or {})
-                                          .get("body") or "") for t in threads)
-        add("no open review thread", (OK, "") if not threads else
-            (MISSING, f"{len(threads)} open: {'; '.join(detail)}"
-             + ("; a security thread: the operator decides" if security else "")))
+    add("no open review thread", check_threads(http, repo, number, pull))
 
     head_ref = (pull.get("head") or {}).get("ref")
     if batch_key(head_ref, gate.get("batch_prefix")) and not batch_key((pull.get("base") or {}).get("ref"),
@@ -769,8 +826,8 @@ def run(argv=None, http=None, env=None, out=sys.stdout):
     if unchecked:
         say(f"⚠ could not check: {unchecked} line(s) unchecked. Never merge on this answer.")
         return EXIT_COULD_NOT_CHECK
-    say(f"✔ may merge: expected head {sha} (gh pr merge {a.pr} --match-head-commit {sha}, or `sha` in the "
-        "REST merge call)")
+    say(f"✔ may merge: expected head {sha} (gh pr merge {a.pr} --match-head-commit {sha}; without GraphQL: gh api -X "
+        f"PUT repos/{a.repo}/pulls/{a.pr}/merge -f merge_method=squash -f sha={sha})")
     return EXIT_MAY_MERGE
 
 
