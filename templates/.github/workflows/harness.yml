@@ -141,8 +141,8 @@ jobs:
   #   uses: francoisgn/belayline-agentic-harness/.github/workflows/rules-check.yml@v0.10.0
 
   # AI review service (REVIEW-SERVICE.md): secret ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN; never required.
-  # Keyless instead (REVIEW-SERVICE.md §Keyless auth (WIF); needs harness 0.10.2 or later, an unknown input breaks
-  # every job of this file): drop `secrets:` and pass the `anthropic_*` inputs from repository variables (the
+  # Keyless instead (REVIEW-SERVICE.md §Keyless auth (WIF); needs a harness release after 0.10.1, the one whose
+  # CHANGELOG lists #259; an unknown input breaks every job of this file): drop `secrets:` and pass the `anthropic_*` inputs from repository variables (the
   # workspace one only for a rule enabled for several workspaces); `id-token: write` stays.
   # review:
   #   if: github.event_name == 'pull_request' && !contains(fromJSON('["edited", "labeled", "unlabeled", "closed"]'), github.event.action)

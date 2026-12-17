@@ -68,7 +68,8 @@ those of `anthropics/claude-code-action`
      no agent). Never `push`, never `pull_request_target` (it runs with the base repository's rights on a fork's PR).
      Add `&& claims.job_workflow_ref.startsWith("francoisgn/belayline-agentic-harness/.github/workflows/")` so that
      only the harness workflows can authenticate, not any other workflow of the repository (`job_workflow_ref` is the
-     reusable workflow that runs the job; use your fork's path if you call a fork).
+     reusable workflow that runs the job, [GitHub OIDC reference](https://docs.github.com/en/actions/reference/security/oidc#custom-claims-provided-by-github);
+     use your fork's path if you call a fork).
    - **Workspace**: enable the rule for **one dedicated workspace** with a spend limit, so a leaked or misused token is
      bounded. A rule enabled for several workspaces needs the `anthropic_workspace_id` input as well, otherwise every
      exchange fails with an opaque 401; Console › authentication history shows the reason (`workspace_id_required`)
@@ -76,7 +77,7 @@ those of `anthropics/claude-code-action`
 2. **Repository variables** (not secrets, these are identifiers): `ANTHROPIC_FEDERATION_RULE_ID` (`fdrl_…`),
    `ANTHROPIC_ORGANIZATION_ID` (organisation UUID), and `ANTHROPIC_WORKSPACE_ID` (`wrkspc_…`) only for a
    multi-workspace rule.
-3. **Caller job**: harness **0.10.2 or later** (the first release with these inputs, #259; on an older pin an unknown
+3. **Caller job**: a harness release **after 0.10.1** (the one whose CHANGELOG lists #259; on an older pin an unknown
    `with:` input invalidates the whole caller workflow, every job of `harness.yml`), `id-token: write` in its
    `permissions` (a reusable workflow gets no more than its caller grants), and the inputs:
 
@@ -86,7 +87,7 @@ those of `anthropics/claude-code-action`
      pull-requests: write
      issues: read
      id-token: write
-   uses: francoisgn/belayline-agentic-harness/.github/workflows/ai-review.yml@v0.10.2   # or later
+   uses: francoisgn/belayline-agentic-harness/.github/workflows/ai-review.yml@<version>   # after v0.10.1
    with:
      anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
      anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
