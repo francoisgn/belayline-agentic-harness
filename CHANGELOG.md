@@ -7,6 +7,42 @@ Pending changes are fragments in [`changelog.d/`](changelog.d/README.md), moved 
 
 ## Unreleased
 
+## 0.11.0 — 2026-12-17
+
+- **Internal (harness repository only): CodeRabbit review requested once per ready PR** (#261)
+  Under 10 stars CodeRabbit skips every automatic review. `.github/workflows/coderabbit-trigger.yml` posts
+  `@coderabbitai review` once when a PR becomes ready (opened ready, marked ready, reopened), never on later pushes,
+  with the owner's token `CODERABBIT_TRIGGER_TOKEN` (CodeRabbit ignores `github-actions[bot]`); without the secret it
+  prints a notice, and it never fails. Drafts, forks and Dependabot are skipped. The harness repository also gets a
+  root `.coderabbit.yaml` from `templates/.coderabbit.yaml`. This workflow is not vendored: the opt-in workflow for
+  adopting projects stays #251. Nothing changes for a project.
+  **Action**: none.
+
+- **Keyless Claude auth (workload identity federation) in `ai-review.yml` and `doc-steward.yml`** (#259)
+  Optional inputs `anthropic_federation_rule_id`, `anthropic_organization_id` and `anthropic_workspace_id` (default
+  empty): with the rule and organization set, the job exchanges its GitHub OIDC token for a short-lived Anthropic
+  token and the `ANTHROPIC_API_KEY` / `CLAUDE_CODE_OAUTH_TOKEN` secrets are not passed to the action (a static
+  credential would win over federation); only one of the two set, the job fails. The credentials check counts
+  federation; `ai-review.yml` now skips with a notice when no credential is set instead of failing in the action, and
+  the doc steward skips a merged fork PR whatever the credential. Setup: REVIEW-SERVICE.md §Keyless auth (WIF).
+  **Action**: none. To go keyless, create the federation rule, set the repository variables
+  `ANTHROPIC_FEDERATION_RULE_ID` and `ANTHROPIC_ORGANIZATION_ID`, and pass them to the `review` and `steward` jobs,
+  which keep `id-token: write`.
+
+- **`/unclaim` is a synonym of `/release` for claims** (#255)
+  An agent proxy can rewrite a line-start `/release` in a comment, so a cloud session could not hand a claim back.
+  `issue-reconcile.py`, `orch-state.py` and `flow-metrics.py` now replay `/unclaim [<id>]` like `/release [<id>]`
+  (bare, or with the holder's id; another id is ignored); the docs, the `lot-start` and `lot-finish` skills and the
+  label description name both. Nothing changes for projects that keep using `/release`.
+  **Action**: none. A project with its own claim bot adds `unclaim` to its command pattern; one that does not want it
+  removes `unclaim` from the one alternation of each `RELEASE_RE`.
+
+- **LESSONS L46: a `@mention` posted with `gh api` from a cloud session was seen to arrive intact** (#253, one
+  test). The alteration depends on the posting path, not on the cloud: agents read the stored comment back and hand the request to the
+  operator only when the mention came out altered. CodeRabbit ignored a request posted with `GITHUB_TOKEN`
+  (`github-actions[bot]`). `review-round` step 7, REVIEW-ROUNDS, REVIEW-SERVICE §5 and CONVENTIONS updated.
+  **Action**: none.
+
 ## 0.10.1 — 2026-12-10
 
 - **`ai-review.yml` and `doc-steward.yml` pin Claude Code's permission mode** (#246): `claude_args` now passes
