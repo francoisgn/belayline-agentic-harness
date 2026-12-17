@@ -159,7 +159,7 @@ put() {
     if [ "$exec_bit" = 0 ] || [ -x "$dest" ]; then return 0; fi
     CHANGES=$((CHANGES + 1))
     say "~" "$rel (executable bit)"
-    if [ "$MODE" = apply ]; then chmod +x "$dest"; fi
+    if [ "$MODE" = apply ]; then chmod a+x "$dest"; fi
     return 0
   fi
   CHANGES=$((CHANGES + 1))
@@ -167,7 +167,7 @@ put() {
   [ "$MODE" = apply ] || return 0
   mkdir -p "$(dirname "$dest")"
   cp "$content" "$dest"
-  if [ "$exec_bit" = 1 ]; then chmod +x "$dest"; fi
+  if [ "$exec_bit" = 1 ]; then chmod a+x "$dest"; fi
 }
 
 conflict() { CONFLICTS=$((CONFLICTS + 1)); say "!" "$1: $2"; }
