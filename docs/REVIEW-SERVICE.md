@@ -144,8 +144,8 @@ operator to post it, as before.
   ([plans, Rate limits](https://docs.coderabbit.ai/management/plans#rate-limits)); review limits are "enforced per
   developer over rolling time windows". A rate-limited push gets a comment and a passing check "Review rate limited"
   ([rate limits](https://docs.coderabbit.ai/management/rate-limits)). Its review footers say the same (about 1 review
-  per hour): several PRs that become ready within the hour are queued or skipped; ask again later with
-  `@coderabbitai review`.
+  per hour): the allowance, like the chat-message limit, is shared by all repositories of the same owner/account, and
+  a request over it is dropped, not queued; ask again with `@coderabbitai review` after the time CodeRabbit gives.
 - Chat: "CodeRabbit limits how many chat messages each person can send in an hour", the number "comes from the plan of
   the organization or account that owns the repository", the window is fixed, one hour, and about 20 messages in
   10 seconds in one repository pause chat there for about a minute
