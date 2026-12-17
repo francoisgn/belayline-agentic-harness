@@ -9,6 +9,15 @@ Pending changes are fragments in [`changelog.d/`](changelog.d/README.md), moved 
 
 ## 0.11.0 — 2026-12-17
 
+- **CodeRabbit review requested once per ready PR, on the harness repository** (#261)
+  Under 10 stars CodeRabbit skips every automatic review. `.github/workflows/coderabbit-trigger.yml` posts
+  `@coderabbitai review` once when a PR becomes ready (opened ready, marked ready, reopened), never on later pushes,
+  with the owner's token `CODERABBIT_TRIGGER_TOKEN` (CodeRabbit ignores `github-actions[bot]`); without the secret it
+  prints a notice, and it never fails. Drafts, forks and Dependabot are skipped. The harness repository also gets a
+  root `.coderabbit.yaml` from `templates/.coderabbit.yaml`. This workflow is not vendored: the opt-in workflow for
+  adopting projects stays #251.
+  **Action**: none.
+
 - **Keyless Claude auth (workload identity federation) in `ai-review.yml` and `doc-steward.yml`** (#259)
   Optional inputs `anthropic_federation_rule_id`, `anthropic_organization_id` and `anthropic_workspace_id` (default
   empty): with the rule and organization set, the job exchanges its GitHub OIDC token for a short-lived Anthropic
