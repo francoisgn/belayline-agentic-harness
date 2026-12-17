@@ -96,6 +96,9 @@ operator to post it, as before.
   thread, a lever not tested here.
 - Automatic reviews: "For public repositories with less than 10 stars, CodeRabbit requires reviews to be triggered
   manually" (plans page): `coderabbit.agent_requests_review` must be on, or the operator posts `@coderabbitai review`.
+  The harness's own repository posts it from `.github/workflows/coderabbit-trigger.yml`, once per ready PR, with the
+  owner's token (secret `CODERABBIT_TRIGGER_TOKEN`, "Pull requests: write"; CodeRabbit ignores `github-actions[bot]`,
+  tested on #252); the opt-in workflow for projects is still to do (#251).
 - Consequence for the rounds: batch the replies on CodeRabbit threads ([REVIEW-ROUNDS](REVIEW-ROUNDS.md) §CodeRabbit
   threads), and the seeded `path_filters` exclude the vendored harness (`.harness/**`, `.claude/skills/**`,
   `.claude/agents/**`) so a PR that updates it stays under the file cap; the project's own skills and agents there are
