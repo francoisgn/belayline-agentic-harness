@@ -53,8 +53,10 @@ Docs are kept true at three levels, from the cheapest to the widest:
   and unplaced ones (malformed ones quoted with the expected format; they stay in their PR) are listed in two
   sections of the docs PR, never dropped. Several merges queue in one concurrency group: one pass covers them all.
 - No `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` or keyless federation inputs (`anthropic_federation_rule_id`,
-  `anthropic_organization_id`, [REVIEW-SERVICE](REVIEW-SERVICE.md#keyless-auth-wif)): skipped with a notice; never a
-  required check. A merged fork PR has no secret: the next pass folds it. A pass that changes nothing opens no PR (and does not move the marker).
+  `anthropic_organization_id`, optional `anthropic_workspace_id`,
+  [REVIEW-SERVICE](REVIEW-SERVICE.md#keyless-auth-wif)): skipped with a notice; never a required check. A merged
+  fork PR runs in the fork's context: skipped whatever the credential, the next pass folds it. A pass that changes
+  nothing opens no PR (and does not move the marker).
 
 **Weekly** (`doc-steward.yml`, mode `audit`, no agent, no secret): `readme-check.py`, `doc-links.py`,
 `diagrams-render.py --check`, `readme-progress.py --check`; `doc-steward.py audit` files one issue per gap (label

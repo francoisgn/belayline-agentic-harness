@@ -141,8 +141,9 @@ jobs:
   #   uses: francoisgn/belayline-agentic-harness/.github/workflows/rules-check.yml@v0.10.0
 
   # AI review service (REVIEW-SERVICE.md): secret ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN; never required.
-  # Keyless instead (REVIEW-SERVICE.md §Keyless auth (WIF); needs a harness version that has these inputs): drop
-  # `secrets:` and pass the two `anthropic_*` inputs from repository variables; `id-token: write` stays.
+  # Keyless instead (REVIEW-SERVICE.md §Keyless auth (WIF); needs harness 0.10.2 or later, an unknown input breaks
+  # every job of this file): drop `secrets:` and pass the `anthropic_*` inputs from repository variables (the
+  # workspace one only for a rule enabled for several workspaces); `id-token: write` stays.
   # review:
   #   if: github.event_name == 'pull_request' && !contains(fromJSON('["edited", "labeled", "unlabeled", "closed"]'), github.event.action)
   #   permissions:
@@ -157,13 +158,15 @@ jobs:
   #     model: claude-sonnet-5-5
   #     # anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}   # keyless: both set, secret not used
   #     # anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+  #     # anthropic_workspace_id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}             # only for a multi-workspace rule
 
   # Doc steward (STEWARDS.md §2; needs a harness version that has doc-steward.yml): after each merge into the
   # integration branch, ONE draft docs PR (branch docs/steward) that folds the ledger and updates the files the merged
   # PRs' `Docs:` lines name; nothing to fold → one short job, no agent. Monday: audit only (README, links, diagrams,
   # progress block), one issue per gap. Merge pass: secret ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN, or keyless
-  # federation (the two `anthropic_*` inputs, as for `review`), skipped with a notice without any; the audit needs none. Never required. Settings → Actions → General: "Allow GitHub Actions to
-  # create and approve pull requests".
+  # federation (the `anthropic_*` inputs, as for `review`), skipped with a notice without any; a merged fork PR is
+  # skipped too; the audit needs none. Never required. Settings → Actions → General: "Allow GitHub Actions to create
+  # and approve pull requests".
   # steward:
   #   if: (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged) || github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.event.schedule == '47 5 * * 1')
   #   permissions:
@@ -177,5 +180,6 @@ jobs:
   #     model: claude-sonnet-5-5
   #     # anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}   # keyless: both set, secret not used
   #     # anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+  #     # anthropic_workspace_id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}             # only for a multi-workspace rule
   #   secrets:
   #     ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

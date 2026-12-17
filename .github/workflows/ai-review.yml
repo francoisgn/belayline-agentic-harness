@@ -11,8 +11,8 @@ name: AI review (reusable)
 # even if some text in the PR tries to push it to (prompt injection); the verdict stays text.
 # Security: `pull_request` (never `pull_request_target`): a fork PR does not have the secret, the job is skipped. So
 # this check is NEVER required in the ruleset; the session's adversarial review remains the guarantee.
-# Credentials: ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN, or keyless workload identity federation (both
-# `anthropic_*` inputs set: the job's GitHub OIDC token is exchanged for a short-lived Anthropic token, and the secrets
+# Credentials: ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN, or keyless workload identity federation (rule and
+# organization inputs set: the job's GitHub OIDC token is exchanged for a short-lived Anthropic token, and the secrets
 # are not passed, since a static credential would take precedence). None → skipped with a notice (REVIEW-SERVICE.md).
 on:
   workflow_call:
@@ -34,6 +34,10 @@ on:
         default: ""
       anthropic_organization_id:
         description: Keyless auth, Anthropic organization UUID, e.g. vars.ANTHROPIC_ORGANIZATION_ID
+        type: string
+        default: ""
+      anthropic_workspace_id:
+        description: Keyless auth, workspace (wrkspc_…), e.g. vars.ANTHROPIC_WORKSPACE_ID; only when the federation rule is enabled for several workspaces
         type: string
         default: ""
     secrets:
@@ -139,6 +143,7 @@ jobs:
           claude_code_oauth_token: ${{ inputs.anthropic_federation_rule_id == '' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
           anthropic_federation_rule_id: ${{ inputs.anthropic_federation_rule_id }}
           anthropic_organization_id: ${{ inputs.anthropic_organization_id }}
+          anthropic_workspace_id: ${{ inputs.anthropic_workspace_id }}
           prompt: ${{ steps.prompt.outputs.text }}
           # The action defaults to auto mode, where --allowedTools is not a strict list: pin the mode (#246).
           claude_args: >-

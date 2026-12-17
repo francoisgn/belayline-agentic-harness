@@ -15,7 +15,7 @@ input = the diff). It **complements** the session's adversarial review, the **in
 | Rights | Read the code; a PR **comment** only (`gh pr comment`), never a GitHub review: it cannot approve, even under prompt injection. No commit, no push, no merge |
 | Model | Tier ≥ the issue's, **other** than the author if possible; default: solid; frontier for risky flows |
 | Secrets | `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` (repository or organisation secret), or none with keyless workload identity federation ([§4](#keyless-auth-wif)); no credential → skipped with a notice |
-| Forks | No secret → job skipped; this is why the check is **never required** in the ruleset |
+| Forks | Job skipped by its head repository, whatever the credential (a fork has no secret either); this is why the check is **never required** in the ruleset |
 | Cost | 1 Linux job + the tokens of one review; cancelled by a new push (`concurrency`); bounded turns |
 
 ## 2. What sets it apart from a generic bot
@@ -56,16 +56,29 @@ those of `anthropics/claude-code-action`
 [WIF docs](https://platform.claude.com/docs/en/manage-claude/workload-identity-federation)).
 
 1. **Claude Console** › Settings › Workload identity (organisation admin): an issuer
-   `https://token.actions.githubusercontent.com`, a service account, and a federation rule targeting it.
-   - Match on the claims `repository_owner` **and** `repository_owner_id` (the id survives a rename or a re-registered
-     login), or on `repository` / `repository_id` for one repository.
-   - Condition (CEL): `claims.event_name in ["push", "pull_request", "workflow_dispatch"]`; never `pull_request_target`,
-     which runs with the base repository's rights on a fork's PR.
-   - Enable the rule for **one dedicated workspace** with a spend limit, so a leaked or misused token is bounded.
-2. **Repository variables** (not secrets, these are identifiers): `ANTHROPIC_FEDERATION_RULE_ID` (`fdrl_…`) and
-   `ANTHROPIC_ORGANIZATION_ID` (organisation UUID).
-3. **Caller job**: `id-token: write` in its `permissions` (a reusable workflow gets no more than its caller grants),
-   and the two inputs:
+   `https://token.actions.githubusercontent.com`, a service account, and a federation rule targeting it. Keep the rule
+   as narrow as the two workflows need
+   ([GitHub Actions guide](https://platform.claude.com/docs/en/manage-claude/wif-providers/github-actions#restrict-which-workflows-can-authenticate)):
+   - **Claims**: `repository` **and** `repository_id` of the one repository that calls the workflows (the id survives
+     a rename or a re-created repository). Owner-wide (`repository_owner` + `repository_owner_id`) is the looser
+     trade-off: every repository of the owner can then mint a token, and without a `ref` constraint so can a
+     `pull_request` run from a fork when that run is given an OIDC token (Anthropic's guide warns about exactly this).
+   - **Condition** (CEL): `claims.event_name in ["pull_request", "workflow_dispatch"]`, the only events on which an
+     agent job runs (review: `pull_request`; steward: `pull_request` closed, `workflow_dispatch`; the weekly audit has
+     no agent). Never `push`, never `pull_request_target` (it runs with the base repository's rights on a fork's PR).
+     Add `&& claims.job_workflow_ref.startsWith("francoisgn/belayline-agentic-harness/.github/workflows/")` so that
+     only the harness workflows can authenticate, not any other workflow of the repository (`job_workflow_ref` is the
+     reusable workflow that runs the job; use your fork's path if you call a fork).
+   - **Workspace**: enable the rule for **one dedicated workspace** with a spend limit, so a leaked or misused token is
+     bounded. A rule enabled for several workspaces needs the `anthropic_workspace_id` input as well, otherwise every
+     exchange fails with an opaque 401; Console › authentication history shows the reason (`workspace_id_required`)
+     ([WIF reference](https://platform.claude.com/docs/en/manage-claude/wif-reference#token-exchange-request)).
+2. **Repository variables** (not secrets, these are identifiers): `ANTHROPIC_FEDERATION_RULE_ID` (`fdrl_…`),
+   `ANTHROPIC_ORGANIZATION_ID` (organisation UUID), and `ANTHROPIC_WORKSPACE_ID` (`wrkspc_…`) only for a
+   multi-workspace rule.
+3. **Caller job**: harness **0.10.2 or later** (the first release with these inputs, #259; on an older pin an unknown
+   `with:` input invalidates the whole caller workflow, every job of `harness.yml`), `id-token: write` in its
+   `permissions` (a reusable workflow gets no more than its caller grants), and the inputs:
 
    ```yaml
    permissions:
@@ -73,17 +86,23 @@ those of `anthropics/claude-code-action`
      pull-requests: write
      issues: read
      id-token: write
-   uses: francoisgn/belayline-agentic-harness/.github/workflows/ai-review.yml@<version>
+   uses: francoisgn/belayline-agentic-harness/.github/workflows/ai-review.yml@v0.10.2   # or later
    with:
      anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
      anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+     # anthropic_workspace_id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}   # multi-workspace rule only
    ```
 
-Both inputs set: the workflow does **not** pass `ANTHROPIC_API_KEY` / `CLAUDE_CODE_OAUTH_TOKEN` to the action (a
-static credential would win over federation), so a secret left in place is ignored. Only one set: the job fails.
-Neither: the secrets, as before. The action's `classify_inline_comments` needs an API key and is skipped under
-federation; the review service posts one PR comment and no inline comment, so nothing changes here. A fork's PR gets
-no OIDC token and is skipped anyway (§1 Forks). Switch-off: empty the variables (or drop the inputs).
+Rule and organization inputs set: the workflow does **not** pass `ANTHROPIC_API_KEY` / `CLAUDE_CODE_OAUTH_TOKEN` to
+the action (a static credential would win over federation), so a secret left in place is ignored. Only one of the two
+set: the job fails. Neither: the secrets, as before. The action's `classify_inline_comments` needs an API key and is
+skipped under federation; the review service posts one PR comment and no inline comment, so nothing changes here.
+**Forks**: a PR from a fork never reaches the agent, whatever the credential: `ai-review.yml` skips it by its head
+repository, and `doc-steward.yml` skips a merged fork PR the same way (the next pass folds it). This guard is explicit
+because the OIDC token alone does not stop a fork: a fork's `pull_request` run gets a read-only `GITHUB_TOKEN`, but a
+private repository can send write tokens to fork PRs
+([GitHub: workflows for forks of private repositories](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#enabling-workflows-for-forks-of-private-repositories)).
+Switch-off: empty the variables (or drop the inputs).
 
 ## 5. CodeRabbit in a harness project
 CodeRabbit's defaults break "one review per ready head": `reviews.auto_review.auto_incremental_review` defaults to
