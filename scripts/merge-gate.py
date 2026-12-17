@@ -42,7 +42,9 @@ Exit codes: 0 may merge (the expected head sha is printed: pass it to the merge,
 3 waiting: the only missing line is CI still running on the head (the workflow sets a pending status).
 Config (`.harness/config.json` › `merge_gate`, every key optional): `required_labels` (default none),
 `security_labels` (default ["type: security"]), `body_lines` (subset of issue, claim, docs, models; default all four);
-`accept_base_merges` and `accept_nits` (default true), `nit_max_files` (3), `nit_max_lines` (20),
+`accept_base_merges` and `accept_nits` (default true), `approval_survives_base_merges` (default false; true: a base merge
+keeps the approval even when it resolved a conflict, as long as the merged parent is on the base branch, #243),
+`nit_max_files` (3), `nit_max_lines` (20),
 `override_permission` (none, read, triage, write, maintain, admin; default admin), `verdict_permission` (same
 scale; default write; an unknown value means write; below write, on a public repository, anyone's verdict counts); `bypass_label` (default
 "review: bypass"), `no_review_paths` (human docs it covers: README, docs/*.md, images under docs/; [] switches it off),
@@ -460,7 +462,7 @@ def after_approval(http, repo, pull, commits, approved, verdict_body, gate):
 
 def _walk(http, repo, pull, commits, idx, approved_full, verdict_body, gate, base_ref):
     """The walk of `after_approval` over the commits after the approved one (raises TooLarge)."""
-    merges, nits, approved_files, nit_files, nit_lines = 0, 0, None, set(), 0
+    merges, nits, approved_files, nit_files, nit_lines, survives = 0, 0, None, set(), 0, False
     for prev, c in zip(commits[idx:], commits[idx + 1:]):
         sha, parents = c.get("sha", ""), [p.get("sha") for p in c.get("parents") or []]
         message = ((c.get("commit") or {}).get("message") or "").strip()
@@ -468,6 +470,11 @@ def _walk(http, repo, pull, commits, idx, approved_full, verdict_body, gate, bas
             on_base = (http(f"/repos/{repo}/compare/{base_ref}...{parents[1]}") or {}).get("status") if base_ref else None
             if on_base not in ("identical", "behind"):
                 return False, f"merge {sha[:7]} brings {parents[1][:7]}, which is not on {base_ref}"
+            if gate.get("approval_survives_base_merges") is True:
+                # Opt-in (#243, operator decision 2026-12-10): a PR must never stay blocked by a conflict, so a base
+                # merge keeps the approval even when a conflict was resolved in it; only "on the base" is checked.
+                merges, survives = merges + 1, True
+                continue
             theirs = {f.get("filename"): (f.get("sha"), f.get("status")) for f in _files(http, repo, prev["sha"], parents[1])}
             unlike = [f.get("filename") for f in _files(http, repo, prev["sha"], sha)
                       if theirs.get(f.get("filename")) != (f.get("sha"), f.get("status"))]
@@ -492,7 +499,8 @@ def _walk(http, repo, pull, commits, idx, approved_full, verdict_body, gate, bas
             nits += 1
         else:
             return False, ""
-    parts = ([f"{merges} base merge(s)"] if merges else []) + ([f"{nits} nit commit(s)"] if nits else [])
+    parts = ([f"{merges} base merge(s)" + (" (approval_survives_base_merges: conflicts not judged)" if survives else "")]
+             if merges else []) + ([f"{nits} nit commit(s)"] if nits else [])
     return True, " and ".join(parts) + " (#233)"
 
 

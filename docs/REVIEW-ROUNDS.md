@@ -36,7 +36,9 @@ checks the change against the **intent**, the second checks the **code** on its 
   Two deltas need **no** new verdict, the merge gate keeps the approval (#233): a merge of the base branch that brings
   nothing but the base's content, and the nits the verdict asks for ("APPROVED, with nits" or a `Nits:` list),
   committed as `nits: <what>` within the bounds, counted over all nit commits (`.harness/config.json` › merge_gate:
-  `nit_max_files` 3, `nit_max_lines` 20, only files of the approved diff).
+  `nit_max_files` 3, `nit_max_lines` 20, only files of the approved diff). Opt-in, `merge_gate.approval_survives_base_merges`
+  (default false, #243): a base merge also keeps the approval when it resolved a conflict, as long as the merged
+  parent is on the base branch (a PR never stays blocked by a conflict; the conflict resolution is not reviewed).
   Any other **form-only** delta (wording, formatting, links, line wrapping, or nits the reviewer itself asked for) gets a short
   confirmation from the same reviewer, on the delta only, posted as a verdict on the new head with the usual first
   line (`**Adversarial review (<model>): APPROVED** — head <sha>`, or `CHANGES REQUESTED`). Any other delta (code,
