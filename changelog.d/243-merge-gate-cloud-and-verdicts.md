@@ -1,0 +1,11 @@
+- **Merge gate: works without GraphQL, reads two-part verdicts, opt-in approval through conflict merges** (#243).
+  When GraphQL is refused (sandboxed cloud sessions: HTTP 401/403/404/405/407 or a connection failure that is not a
+  timeout), `merge-gate.py` reads the review threads from REST: a thread counts as answered when the PR's author
+  opened or replied in it, a security thread stays open; before, the line stayed `unchecked` and no PR could pass.
+  The "may merge" line also prints the REST merge call. Verdicts (gate, dashboard, `orch-state.py`) may be a heading
+  `**Adversarial review (<model>, <id>, round <n>)**` followed by a final line `APPROVED — head <sha>`; a heading
+  without a readable final line is UNREADABLE and blocks; lines inside code fences no longer count, in either form.
+  New key `merge_gate.approval_survives_base_merges` (default false): a base merge keeps the approval even when it
+  resolved a conflict, as long as the merged parent is on the base branch.
+  **Action**: none. A project that kept a local copy of the gate for these (cloud sessions, two-part verdicts) can
+  return to the vendored one; set `approval_survives_base_merges: true` only if conflict resolutions need no review.

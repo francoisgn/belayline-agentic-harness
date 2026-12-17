@@ -46,9 +46,14 @@ STATUS_PREFIX = "status: "
 
 
 VERDICT_RE = re.compile(r"\*\*(Adversarial|AI|Compliance) review[^*\n]*?:\s*"
-                        r"(APPROVED|CHANGES REQUESTED|COMPLIANT|GAPS|OUT OF SCOPE)")
+                        r"(APPROVED|CHANGES REQUESTED|COMPLIANT|GAPS|OUT OF SCOPE|UNREADABLE)")
+# Two-part form (#243): a heading `**Adversarial review (<model>, <id>, round <n>)**` alone on its line, then a final
+# line `APPROVED — head <sha>` (or another verdict word); a heading without one is UNREADABLE, which blocks.
+HEADING_RE = re.compile(r"\*\*((?:Adversarial|AI|Compliance) review[^*:\n]*)\*\*\s*$")
+FINAL_RE = re.compile(r"\**(APPROVED|CHANGES REQUESTED|COMPLIANT|GAPS|OUT OF SCOPE)\**(?=\s*[—–-]*\s*head\s)(.*)$")
+FENCE_RE = re.compile(r"^\s*(```|~~~)")
 VERDICT_SOURCE = {"Adversarial": "adversarial", "AI": "ai", "Compliance": "compliance"}
-VERDICT_PROBLEMS = ("CHANGES REQUESTED", "GAPS")
+VERDICT_PROBLEMS = ("CHANGES REQUESTED", "GAPS", "UNREADABLE")
 VERDICT_IGNORED = "OUT OF SCOPE"
 # "· unverified: N" at the end of a verdict line: points the reviewer could not check (REVIEW-ROUNDS §Traceability)
 UNVERIFIED_RE = re.compile(r"·\s*unverified:\s*(\d+)\W*$", re.I)
@@ -65,14 +70,42 @@ MIN_QUALITY_SAMPLE = 3
 
 
 def verdict_matches(body):
-    """Harness verdict lines of a comment or review body, in order: one VERDICT_RE match per line.
+    """Harness verdicts of a comment or review body, in order: one VERDICT_RE match each.
 
-    At the start of a line only (possibly a `- ` bullet or a `1. ` item): a quote (`>`) or a table row (`|`) does not
-    count; one body can carry several (consolidation by /compliance-review). `m.string` is the whole line, so
-    UNVERIFIED_RE and HEAD_RE apply to it. Shared with merge-gate.py: the verdict format is parsed in one place.
+    Two forms, at the start of a line only (possibly a `- ` bullet or a `1. ` item); a quote (`>`), a table row (`|`)
+    or a line inside a code fence (``` or ~~~) does not count; one body can carry several (consolidation by
+    /compliance-review):
+    - one line, `**Adversarial review (<model>): APPROVED** — head <sha>`;
+    - a heading alone on its line, `**Adversarial review (<model>, <id>, round <n>)**`, then a final line
+      `APPROVED — head <sha>` before the next heading (the last one wins); without it the verdict is UNREADABLE (#243).
+    The two-part form is matched as the one line it stands for, so for both `m.string` is a verdict line that
+    UNVERIFIED_RE and HEAD_RE apply to. Shared with merge-gate.py and orch-state.py: the format is parsed in one place.
     """
-    return [m for line in body.splitlines() if not line.lstrip().startswith((">", "|"))
-            for m in [VERDICT_RE.match(re.sub(r"^(?:[-*]|\d+[.)])\s+", "", line.strip()))] if m]
+    lines, fenced = [], False
+    for line in body.splitlines():
+        if FENCE_RE.match(line):
+            fenced = not fenced
+            continue
+        if not fenced and not line.lstrip().startswith((">", "|")):
+            lines.append(re.sub(r"^(?:[-*]|\d+[.)])\s+", "", line.strip()))
+    found, heading, final = [], None, None
+
+    def close():
+        if heading is not None:
+            verdict, rest = (final.group(1), final.group(2)) if final else ("UNREADABLE", "")
+            found.append(VERDICT_RE.match(f"**{heading}: {verdict}**{rest}"))
+    for line in lines:
+        one = VERDICT_RE.match(line)
+        head = None if one else HEADING_RE.match(line)
+        if one or head:
+            close()
+            heading, final = (head.group(1).rstrip(), None) if head else (None, None)
+            if one:
+                found.append(one)
+        elif heading is not None:
+            final = FINAL_RE.match(line) or final
+    close()
+    return found
 
 
 def review_events(pull):

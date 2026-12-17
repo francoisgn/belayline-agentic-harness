@@ -234,6 +234,18 @@ class ApprovalTests(unittest.TestCase):
               "created_at": "2026-11-10T10:00:00Z", "user": {"login": "x"}}
         self.assertTrue(line(gate(state(comments=[quoted, ai]))[1], "adversarial review").startswith("missing"))
 
+    def test_heading_verdict_with_a_final_line_naming_the_head_may_merge(self):   # #243
+        body = f"**Adversarial review (model-b, app.orc.rev.12, round 2)**\n\nNo finding.\n\nAPPROVED — head {HEAD}" + FOOTER
+        code, out = gate(state(comments=[dict(approval(), body=body)]))
+        self.assertEqual(code, mg.EXIT_MAY_MERGE, out)
+
+    def test_a_heading_without_a_readable_final_line_blocks_as_unreadable(self):   # #243
+        body = "**Adversarial review (model-b, app.orc.rev.12, round 3)**\n\nAll good." + FOOTER
+        s = state(comments=[approval(), dict(approval(at="2026-11-10T11:00:00Z"), body=body)])
+        code, out = gate(s)
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+        self.assertIn("UNREADABLE", line(out, "adversarial review APPROVED"), out)
+
     def test_approval_without_a_head_is_missing(self):
         bare = {"body": "**Adversarial review (model-b): APPROVED**", "created_at": "2026-11-10T10:00:00Z",
                 "user": {"login": "operator"}}

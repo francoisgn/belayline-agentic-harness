@@ -150,8 +150,11 @@ right if **all** verdicts are visible on the PR, above all the first negative on
   including `CHANGES REQUESTED` / `GAPS` (never only the last `APPROVED`); the first line follows the
   format of its source: `**Adversarial review (<model>): APPROVED | CHANGES REQUESTED** — head <sha>`,
   `**Compliance review <framework> (<model>): COMPLIANT | GAPS | OUT OF SCOPE** — head <sha>`, or
-  `**AI review (<model>): …**` for the review service. The dashboard reads it at the start of a line (possibly
-  as a `- ` bullet or a numbered `1. ` item); a `>` quote or a table row does not count;
+  `**AI review (<model>): …**` for the review service. Also read (#243): a heading alone on its line,
+  `**Adversarial review (<model>, <id>, round <n>)**`, then a final line `APPROVED — head <sha>` (or
+  `CHANGES REQUESTED — head <sha>`); a heading without a readable final line is UNREADABLE and blocks the merge.
+  The dashboard and the gate read both forms at the start of a line (possibly as a `- ` bullet or a numbered `1. `
+  item); a `>` quote, a table row or a line inside a code fence does not count;
 - a review done before the PR is opened is posted as soon as it opens, in order;
 - a claim the reviewer could not check (host blocked, tool missing, page not readable) is listed under
   **Unverified** in the verdict, and the verdict line ends with `· unverified: N`. A verdict whose points are all
