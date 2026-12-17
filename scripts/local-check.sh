@@ -173,8 +173,8 @@ CMD
 step "Tests of harness-sync.sh and the hooks" "git jq python3" "" <<'CMD'
 scripts/tests/test-harness-sync.sh
 CMD
-step "Workflows · actionlint" "docker" ".github/workflows/* templates/.github/workflows/*" <<'CMD'
-docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:1.7.7 -color
+step "Workflows · actionlint" "actionlint" ".github/workflows/* templates/.github/workflows/*" <<'CMD'
+scripts/actionlint.sh -color
 CMD
 step "Workflows · zizmor" "pipx" ".github/workflows/*" <<'CMD'
 pipx run zizmor==1.31.1 --offline --min-severity low .github/workflows
