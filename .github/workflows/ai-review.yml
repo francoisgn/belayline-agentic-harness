@@ -11,6 +11,9 @@ name: AI review (reusable)
 # even if some text in the PR tries to push it to (prompt injection); the verdict stays text.
 # Security: `pull_request` (never `pull_request_target`): a fork PR does not have the secret, the job is skipped. So
 # this check is NEVER required in the ruleset; the session's adversarial review remains the guarantee.
+# Credentials: ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN, or keyless workload identity federation (rule and
+# organization inputs set: the job's GitHub OIDC token is exchanged for a short-lived Anthropic token, and the secrets
+# are not passed, since a static credential would take precedence). None → skipped with a notice (REVIEW-SERVICE.md).
 on:
   workflow_call:
     inputs:
@@ -25,6 +28,18 @@ on:
         description: Project instructions appended to the harness prompt (path in the repository; missing = ignored)
         type: string
         default: ".harness/review-instructions.md"
+      anthropic_federation_rule_id:
+        description: Keyless auth, workload identity federation rule (fdrl_…), e.g. vars.ANTHROPIC_FEDERATION_RULE_ID; with the organization ID, replaces the secrets
+        type: string
+        default: ""
+      anthropic_organization_id:
+        description: Keyless auth, Anthropic organization UUID, e.g. vars.ANTHROPIC_ORGANIZATION_ID
+        type: string
+        default: ""
+      anthropic_workspace_id:
+        description: Keyless auth, workspace (wrkspc_…), e.g. vars.ANTHROPIC_WORKSPACE_ID; only when the federation rule is enabled for several workspaces
+        type: string
+        default: ""
     secrets:
       ANTHROPIC_API_KEY:
         required: false
@@ -53,12 +68,33 @@ jobs:
       issues: read
       id-token: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: auth
+        name: Credentials
+        env:
+          HAS_SECRET: ${{ secrets.ANTHROPIC_API_KEY != '' || secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          FEDERATION_RULE: ${{ inputs.anthropic_federation_rule_id }}
+          ORGANIZATION: ${{ inputs.anthropic_organization_id }}
+        run: |
+          if [ -n "$FEDERATION_RULE" ] && [ -n "$ORGANIZATION" ]; then
+            echo "Keyless auth: workload identity federation (the secrets, if any, are not used)."
+            echo "ok=true" >>"$GITHUB_OUTPUT"
+          elif [ -n "$FEDERATION_RULE" ] || [ -n "$ORGANIZATION" ]; then
+            echo "::error::Set both anthropic_federation_rule_id and anthropic_organization_id, or neither."; exit 1
+          elif [ "$HAS_SECRET" = "true" ]; then
+            echo "ok=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "::notice::AI review skipped: no ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN or workload identity federation inputs (never required)."
+            echo "ok=false" >>"$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.auth.outputs.ok == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
 
       - name: Instructions
+        if: steps.auth.outputs.ok == 'true'
         env:
           PROMPT_FILE: ${{ inputs.prompt-file }}
           PR: ${{ github.event.pull_request.number }}
@@ -90,6 +126,7 @@ jobs:
 
       - id: prompt
         name: Read the instructions
+        if: steps.auth.outputs.ok == 'true'
         run: |
           {
             echo "text<<HARNESS_EOF"
@@ -98,10 +135,15 @@ jobs:
           } >>"$GITHUB_OUTPUT"
 
       - name: Review
+        if: steps.auth.outputs.ok == 'true'
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Federation set → no static credential, or it would win over federation (the action's docs/setup.md)
+          anthropic_api_key: ${{ inputs.anthropic_federation_rule_id == '' && secrets.ANTHROPIC_API_KEY || '' }}
+          claude_code_oauth_token: ${{ inputs.anthropic_federation_rule_id == '' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
+          anthropic_federation_rule_id: ${{ inputs.anthropic_federation_rule_id }}
+          anthropic_organization_id: ${{ inputs.anthropic_organization_id }}
+          anthropic_workspace_id: ${{ inputs.anthropic_workspace_id }}
           prompt: ${{ steps.prompt.outputs.text }}
           # The action defaults to auto mode, where --allowedTools is not a strict list: pin the mode (#246).
           claude_args: >-

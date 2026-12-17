@@ -28,7 +28,7 @@ flowchart TD
 | 2. Configure | `.harness/config.json`: branches, language, exclusions, `compliance` (harness agent, company agent or spec) | Rules and reviewers fitted to the project; every building block is replaceable ([ADOPTION](ADOPTION.md) §Replace) |
 | 3. Labels | `.github/labels.local.json` + `labels` job of `harness.yml` | Shared taxonomy + project labels |
 | 4. CI | `harness.yml`: jobs `flow`, `security`, `review` to enable | Dashboard, SAST/SCA/secrets, AI review |
-| 5. Secrets | `ANTHROPIC_API_KEY` (AI review), `REPO_ADMIN_TOKEN` (repository settings), as GitHub secrets; nothing hard-coded ([CI-BUDGET](CI-BUDGET.md) §3) | — |
+| 5. Secrets | `ANTHROPIC_API_KEY` (AI review, doc steward; or keyless federation through repository variables, [REVIEW-SERVICE](REVIEW-SERVICE.md#keyless-auth-wif)), `REPO_ADMIN_TOKEN` (repository settings), as GitHub secrets; nothing hard-coded ([CI-BUDGET](CI-BUDGET.md) §3) | — |
 | 6. Milestones | GitHub milestones ("Milestone 1: …", due date) | Progress readable in the dashboard |
 
 ## 3. Day to day
@@ -70,7 +70,7 @@ the maintainer to confirm, not a legal qualification.
 **Adoption** (cloud session with `ezzz/HFRnow` and `francoisgn/belayline-agentic-harness` attached, or Mac):
 ```bash
 git fetch origin && git switch -c chore/adoption-harness origin/dev-swift
-git clone --depth 1 --branch v0.10.0 https://github.com/francoisgn/belayline-agentic-harness.git ../belayline
+git clone --depth 1 --branch v0.11.0 https://github.com/francoisgn/belayline-agentic-harness.git ../belayline
 ../belayline/scripts/harness-sync.sh --target . --dry-run && ../belayline/scripts/harness-sync.sh --target .
 ```
 

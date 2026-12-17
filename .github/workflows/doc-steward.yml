@@ -17,8 +17,10 @@ name: Doc steward (reusable)
 # Security (CI-BASELINE.md §2): the agent job has a read-only token; only the `publish` job can write, and it runs no
 # agent and no PR code: it applies the steward's commits (never under `.github/` or `.harness/`) on the steward branch.
 # The agent never commits: the run stops if HEAD moved during its step, and its commit holds Markdown files only.
-# The merge pass needs ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN: without it, skipped with a notice. It is never a
-# required check. Merges queue in one concurrency group: several merges give one pass.
+# The merge pass needs ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN, or keyless workload identity federation (rule and
+# organization inputs set; the secrets are then not passed to the action): without any, skipped with a notice. A merged
+# fork PR is skipped whatever the credential (it runs in the fork's context). It is never a required check. Merges
+# queue in one concurrency group: several merges give one pass.
 # Settings → Actions → General: "Allow GitHub Actions to create and approve pull requests". A PR opened with the
 # GITHUB_TOKEN does not trigger the CI: it starts on the switch to "Ready for review".
 on:
@@ -57,6 +59,18 @@ on:
       script:
         type: string
         default: ".harness/scripts/doc-steward.py"
+      anthropic_federation_rule_id:
+        description: Keyless auth, workload identity federation rule (fdrl_…), e.g. vars.ANTHROPIC_FEDERATION_RULE_ID; with the organization ID, replaces the secrets
+        type: string
+        default: ""
+      anthropic_organization_id:
+        description: Keyless auth, Anthropic organization UUID, e.g. vars.ANTHROPIC_ORGANIZATION_ID
+        type: string
+        default: ""
+      anthropic_workspace_id:
+        description: Keyless auth, workspace (wrkspc_…), e.g. vars.ANTHROPIC_WORKSPACE_ID; only when the federation rule is enabled for several workspaces
+        type: string
+        default: ""
     secrets:
       ANTHROPIC_API_KEY:
         required: false
@@ -88,12 +102,25 @@ jobs:
       pending: ${{ steps.pending.outputs.json }}
     steps:
       - id: key
-        name: Secret present?
+        name: Credentials present?
         env:
           HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' || secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          FEDERATION_RULE: ${{ inputs.anthropic_federation_rule_id }}
+          ORGANIZATION: ${{ inputs.anthropic_organization_id }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
-          if [ "$HAS_KEY" != "true" ]; then
-            echo "::notice::Doc steward skipped: no ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN (never required; a fork PR has no secret, its docs are folded by the next pass)."
+          # A merged fork PR runs in the fork's context (read-only token): skipped whatever the credential, as
+          # ai-review.yml does; the next pass from this repository folds it.
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ] && [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            echo "::notice::Doc steward skipped: merged PR from a fork ($HEAD_REPO); the next pass folds it."
+            echo "ok=false" >>"$GITHUB_OUTPUT"
+          elif [ -n "$FEDERATION_RULE" ] && [ -n "$ORGANIZATION" ]; then
+            echo "Keyless auth: workload identity federation (the secrets, if any, are not used)."
+            echo "ok=true" >>"$GITHUB_OUTPUT"
+          elif [ -n "$FEDERATION_RULE" ] || [ -n "$ORGANIZATION" ]; then
+            echo "::error::Set both anthropic_federation_rule_id and anthropic_organization_id, or neither."; exit 1
+          elif [ "$HAS_KEY" != "true" ]; then
+            echo "::notice::Doc steward skipped: no ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN or workload identity federation inputs (never required; a fork PR has no secret, its docs are folded by the next pass)."
             echo "ok=false" >>"$GITHUB_OUTPUT"
           else
             echo "ok=true" >>"$GITHUB_OUTPUT"
@@ -267,8 +294,12 @@ jobs:
         if: steps.prompt.outputs.run == 'true'
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Federation set → no static credential, or it would win over federation (the action's docs/setup.md)
+          anthropic_api_key: ${{ inputs.anthropic_federation_rule_id == '' && secrets.ANTHROPIC_API_KEY || '' }}
+          claude_code_oauth_token: ${{ inputs.anthropic_federation_rule_id == '' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
+          anthropic_federation_rule_id: ${{ inputs.anthropic_federation_rule_id }}
+          anthropic_organization_id: ${{ inputs.anthropic_organization_id }}
+          anthropic_workspace_id: ${{ inputs.anthropic_workspace_id }}
           prompt: ${{ steps.prompt.outputs.text }}
           # The action defaults to auto mode, where --allowedTools is not a strict list: pin the mode (#246).
           claude_args: >-
