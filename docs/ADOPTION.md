@@ -36,7 +36,7 @@ Why this mechanism (vendoring + plugin + reusable workflows) and its limits: [AD
 | `.harness/lanes/` (`labels.json`, `drift.yml`, `ROADMAP.md`) | copy | Harness: lanes, drift brief, milestone gates; inert until the project opts in ([below](#optional-lanes-drift-brief-milestone-gates)) |
 | `.claude/settings.json` | merge | Project; the harness only **adds** its two hooks if they are missing |
 | `CLAUDE.md`, `AGENTS.md` | marked block | Project, except the block `<!-- harness:begin harness -->…<!-- harness:end harness -->` |
-| `.harness/config.json`, `.github/labels.local.json`, issue and PR templates, `docs/lots/TEMPLATE.md`, `docs/DECISIONS.md`, `.markdownlint-cli2.jsonc`, `.coderabbit.yaml`, `.github/workflows/harness.yml`, `.github/workflows/harness-sync.yml` | seed | Project: created if missing, never rewritten (except the `@vX.Y.Z` references of `harness.yml`) |
+| `.harness/config.json`, `.github/labels.local.json`, `.github/repo-settings.json`, `.github/pull_request_template.md`, `.github/ISSUE_TEMPLATE/config.yml`, `.github/ISSUE_TEMPLATE/feedback.yml`, `.github/ISSUE_TEMPLATE/bug.yml`, `.github/ISSUE_TEMPLATE/feature.yml`, `.github/ISSUE_TEMPLATE/task.yml`, `docs/lots/TEMPLATE.md`, `docs/compliance/TEMPLATE.md`, `docs/DECISIONS.md`, `.markdownlint-cli2.jsonc`, `.coderabbit.yaml`, `scripts/local-check.sh`, `README.md`, `CONTRIBUTING.md`, `docs/diagrams/architecture.json`, `docs/diagrams/architecture.svg`, `docs/diagrams/architecture.excalidraw`, `.github/workflows/harness.yml`, `.github/workflows/harness-sync.yml` | seed | Project: created if missing, never rewritten (except the `@vX.Y.Z` references of `harness.yml`) |
 | `.gitignore` | one line added | Project: the sync adds `**/.claude/settings.local.json` once at the end (created if missing); a tracked file or a `!` line is only reported |
 | `.harness/VERSION`, `.harness/lock` | generated | Version, harness commit, checksums of the copied files |
 | `.github/workflows/harness-relay.yml` | refbump only | Project, **on the default branch**, only when it is not the integration branch: never created by the sync, which only pins the references of a copy kept on the integration branch ([below](#integration-branch-that-is-not-the-default-branch)) |
@@ -111,8 +111,9 @@ code 4), names what would never run and gives two ways out; then run the sync ag
      them; pin its `@vX.Y.Z` references to that tag's commit (`@<sha> # vX.Y.Z`, as the sync does for `harness.yml`);
    - `git fetch origin`: the sync sees the relay on `origin/<default branch>` and goes on (one 🟢 line).
 
-   The relay runs, from the default branch, issue hygiene (`issues`), the daily dashboard (`schedule`) and, once the
-   the label reconcile (`issue_comment`: `issue-reconcile.yml` ships, but the relay does not call it yet, so that trigger is disabled). One job checks out the
+   The relay runs, from the default branch, issue hygiene (`issues`), the daily dashboard (`schedule`) and, if you
+   enable its commented `reconcile` job, the status-label reconcile (`issue-reconcile.yml`: `schedule` and `workflow_dispatch`
+   only, no claim comment triggers it; the `issue_comment` trigger stays idle). One job checks out the
    integration branch without a token and runs nothing from it: it fails with a message and changes nothing if the
    branch was deleted or renamed, or if its `.harness/config.json` names another branch. It never checks out a PR,
    and a comment on a PR runs nothing. It needs a harness version whose `issue-hygiene.yml` and `flow-report.yml`
@@ -258,11 +259,12 @@ Other keys, read by the hooks and the skills (missing: default values):
 | `batches.enabled`, `batches.prefix` | `false`, `"batch/"` | Off: no batch rule. `true` (with `batch-prefix` in `harness.yml`): the merge gate accepts a slice (PR into `<prefix><key>`) with no adversarial verdict, the intent review being given once on the batch PR, and asks the batch PR for no open slice ([CONVENTIONS](CONVENTIONS.md#batches-by-intent-opt-in)). To keep it off: leave the key out or `false` |
 | `coderabbit.agent_requests_review` | `false` | `true`: `/review-round` posts `@coderabbitai review` itself, once per ready head the bot has not reviewed, never on a draft ([REVIEW-SERVICE](REVIEW-SERVICE.md#5-coderabbit-in-a-harness-project) §5); `false`: it asks the operator |
 
-`branch_model`, `integration_branch` and `language` are read by prose and agents (`integration_branch` also by the
-session-start hook and, as the branch watched, by the CI-health report), not by the merge gate or the other scripts.
+`branch_model` and `language` are read by prose and agents only. `integration_branch` is also read by
+`harness-sync.sh`, the session-start hook, `flow-metrics.py` (the branch the CI-health report watches),
+`doc-steward.yml` and the relay's `config` job; the merge gate and the other scripts ignore it.
 The sections of the scripts that have their own settings are in their rows above or in their script's row of
-[What the project receives](#what-the-project-receives) (`ghas`, `job_timeout`, `toolchain_parity`,
-`xcodebuild_signing`).
+[What the project receives](#what-the-project-receives): `ghas` (`licensed`), `job_timeout` (`exceptions`, `ceiling`),
+`toolchain_parity` (`setup_script`, `tools`), `xcodebuild_signing` (`allow`); each script's docstring has the details.
 
 `.harness/config.json` is a project file (created once): a key added by a new version of the harness does not add
 itself to it; without it, the default applies.
