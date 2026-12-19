@@ -57,7 +57,9 @@ Detail and promotions: [BRANCHING-RELEASE](BRANCHING-RELEASE.md).
   / `missing` per line: draft, mergeable, CI green on the head, adversarial APPROVED naming the head (only a verdict
   or a report whose author has `merge_gate.verdict_permission`, default write, counts), open threads,
   `Open questions` of the report, `merge_gate` labels, body lines; with batches on, a slice needs no adversarial
-  verdict and a batch PR no open slice, §Batches). Merge only on "may merge", **with the head sha it
+  verdict and a batch PR no open slice, §Batches). CI green judges the latest run of each check (app and job name, #249): **give
+  each job that runs on PRs a unique name** across workflows; two runs of one name from different workflow runs that
+  overlap in time are both judged, and otherwise the later one decides. Merge only on "may merge", **with the head sha it
   prints** as the expected head (`gh pr merge <pr> --match-head-commit <sha>`); "could not check" (exit 2) is never a
   go. After an APPROVED, a merge of the base and declared `nits:` commits keep the approval ([REVIEW-ROUNDS](REVIEW-ROUNDS.md),
   re-check after an approval). Without GraphQL (sandboxed cloud sessions), the gate reads the review threads from REST

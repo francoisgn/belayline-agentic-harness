@@ -287,33 +287,7 @@ def _labels(pull):
     return [lb["name"] if isinstance(lb, dict) else lb for lb in pull.get("labels", [])]
 
 
-def latest_runs(runs):
-    """The run of each check that decides (#249): a run superseded by a later one of the same check on the same head (a
-    draft-gated job that failed on purpose, then passed after "Ready"; a cancelled run) is not judged. Filtering by
-    check suite (`filter=latest`) is not enough: each workflow run is a suite of its own.
-
-    A check is the pair (app id, name): two apps reporting the same name are judged apart. Among its runs:
-    - a run that is not completed (queued, in progress) is always judged: CI is not finished;
-    - a `skipped` or `neutral` run never supersedes a run that ran (any other conclusion): a later event whose job
-      `if:` is false does not hide an earlier failure; only when every run was skipped or neutral does one decide;
-    - otherwise the latest decides: later `started_at`, then the higher id (a re-run gets a new id); a run without
-      `started_at` counts as the latest, never as the oldest.
-    Known gap: two workflows of the same app (GitHub Actions) with a job of the same name are one check here (the
-    check run does not name its workflow; telling them apart needs `GET /actions/runs`, which the gate's token may not
-    read): the later run of the two decides."""
-    groups = {}
-    for r in runs:
-        groups.setdefault(((r.get("app") or {}).get("id"), r.get("name") or "?"), []).append(r)
-
-    def order(r):
-        started = r.get("started_at")
-        return (started is None, started or "", r.get("id") or 0)
-    chosen = []
-    for items in groups.values():
-        running = [r for r in items if r.get("status") != "completed"]
-        ran = [r for r in items if r.get("conclusion") not in ("skipped", "neutral")]
-        chosen.append(max(running or ran or items, key=order))
-    return chosen
+latest_runs = flow.latest_runs   # the rule is shared with orch-state.py (#280)
 
 
 def check_ci(http, repo, sha, ignore=()):

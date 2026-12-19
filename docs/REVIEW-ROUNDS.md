@@ -153,11 +153,19 @@ right if **all** verdicts are visible on the PR, above all the first negative on
   `**Compliance review <framework> (<model>): COMPLIANT | GAPS | OUT OF SCOPE** — head <sha>`, or
   `**AI review (<model>): …**` for the review service. Also read (#243): a heading alone on its line,
   `**Adversarial review (<model>, <id>, round <n>)**`, then a final line `APPROVED — head <sha>` (or
-  `CHANGES REQUESTED — head <sha>`, `APPROVED, with nits — head <sha>`); the heading needs its parenthesis, and a
-  heading without a readable final line (`head:`, a dash other than — – -) is UNREADABLE and blocks the merge.
+  `CHANGES REQUESTED — head <sha>`, `APPROVED, with nits — head <sha>`); such a heading without a readable final
+  line (`head:`, a dash other than — – -) is UNREADABLE and blocks the merge. A heading of another shape alone on its
+  line (`**Adversarial review — round 2**`, a colon in the parenthesis, text after it, a bare `**Adversarial
+  review**`) counts only when a line of its block starts with a verdict word (#280): read when that final line is
+  readable, UNREADABLE otherwise; with no such line it is a label, not a verdict. So a recap comment
+  (`**Adversarial review status**`, then `- CHANGES REQUESTED at round 1`, `- APPROVED at round 2`) posted after
+  an approval reads as UNREADABLE and blocks: write such a recap without the bold label, in a table or a quote. Out of
+  an accidental UNREADABLE: edit that comment if it is not a verdict (a recap, a note; a past verdict is never
+  rewritten), or post a new verdict on the head.
   The dashboard and the gate read both forms at the start of a line (possibly as a `- ` bullet or a numbered `1. `
-  item); a `>` quote, a table row or a line inside a code fence (closed only by a matching fence) does not count;
-  a line in an indented code block (4 spaces, no fence) still does;
+  item); a `>` quote, a table row or a line inside a code fence (closed only by a matching fence; at top level
+  indented at most 3 spaces, CommonMark) does not count; a line in an indented code block (4 spaces, no fence)
+  still does;
 - a review done before the PR is opened is posted as soon as it opens, in order;
 - a claim the reviewer could not check (host blocked, tool missing, page not readable) is listed under
   **Unverified** in the verdict, and the verdict line ends with `· unverified: N`. A verdict whose points are all
