@@ -166,12 +166,12 @@ def apply(repo, actions, http):
 
 def github(token):
     def http(method, path, body=None):
+        headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
+                   "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "belayline-repo-settings"}
+        if body is not None:  # urllib would send a form type, which an agent proxy refuses (415)
+            headers["Content-Type"] = "application/json"
         req = urllib.request.Request(API + path, method=method,
-                                     data=None if body is None else json.dumps(body).encode(),
-                                     headers={"Authorization": f"Bearer {token}",
-                                              "Accept": "application/vnd.github+json",
-                                              "X-GitHub-Api-Version": "2022-11-28",
-                                              "User-Agent": "belayline-repo-settings"})
+                                     data=None if body is None else json.dumps(body).encode(), headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
                 raw = resp.read()
