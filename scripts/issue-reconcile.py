@@ -79,11 +79,11 @@ def github(token):
     """HTTP function `http(path, method="GET", data=None) -> JSON` on the REST API (the tests inject their own)."""
     def http(path, method="GET", data=None):
         body = None if data is None else json.dumps(data).encode()
-        req = urllib.request.Request(API + path, data=body, method=method,
-                                     headers={"Authorization": f"Bearer {token}",
-                                              "Accept": "application/vnd.github+json",
-                                              "X-GitHub-Api-Version": "2022-11-28",
-                                              "User-Agent": "belayline-issue-reconcile"})
+        headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
+                   "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "belayline-issue-reconcile"}
+        if body is not None:  # urllib would send a form type, which an agent proxy refuses (415)
+            headers["Content-Type"] = "application/json"
+        req = urllib.request.Request(API + path, data=body, method=method, headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
                 return json.loads(resp.read() or b"null")
