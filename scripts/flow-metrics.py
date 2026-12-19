@@ -49,9 +49,16 @@ VERDICT_RE = re.compile(r"\*\*(Adversarial|AI|Compliance) review[^*\n]*?:\s*"
                         r"(APPROVED|CHANGES REQUESTED|COMPLIANT|GAPS|OUT OF SCOPE|UNREADABLE)")
 # Two-part form (#243): a heading `**Adversarial review (<model>, <id>, round <n>)**` alone on its line, then a final
 # line `APPROVED — head <sha>` (or another verdict word); a heading without one is UNREADABLE, which blocks.
-HEADING_RE = re.compile(r"\*\*((?:Adversarial|AI|Compliance) review[^*:\n]*)\*\*\s*$")
-FINAL_RE = re.compile(r"\**(APPROVED|CHANGES REQUESTED|COMPLIANT|GAPS|OUT OF SCOPE)\**(?=\s*[—–-]*\s*head\s)(.*)$")
-FENCE_RE = re.compile(r"^\s*(```|~~~)")
+# The heading needs its parenthesis: a bare `**Adversarial review**` label is not a verdict.
+HEADING_RE = re.compile(r"\*\*((?:Adversarial|AI|Compliance) review[^*:()\n]*\([^*:\n]*\))\*\*\s*$")
+# `APPROVED — head <sha>`, `APPROVED, with nits — head <sha>`; `head` in any case; a dash other than — – - (or none)
+# is not read: the block is UNREADABLE (fail-closed).
+FINAL_RE = re.compile(r"\**(APPROVED|CHANGES REQUESTED|COMPLIANT|GAPS|OUT OF SCOPE)\**"
+                      r"((?:,[ \t]*with nits?)?(?=\s*[—–-]*\s*(?i:head)\s).*)$")
+# A fence opens with 3+ backticks or tildes (any indent: a fence nested in a list item counts) and closes only on a
+# line of the same character, at least as long, and nothing else (CommonMark): `~~~` inside a backtick block does not
+# close it. An indented code block (4 spaces, no fence) is not recognised: its lines are read like any other.
+FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
 VERDICT_SOURCE = {"Adversarial": "adversarial", "AI": "ai", "Compliance": "compliance"}
 VERDICT_PROBLEMS = ("CHANGES REQUESTED", "GAPS", "UNREADABLE")
 VERDICT_IGNORED = "OUT OF SCOPE"
@@ -78,15 +85,23 @@ def verdict_matches(body):
     - one line, `**Adversarial review (<model>): APPROVED** — head <sha>`;
     - a heading alone on its line, `**Adversarial review (<model>, <id>, round <n>)**`, then a final line
       `APPROVED — head <sha>` before the next heading (the last one wins); without it the verdict is UNREADABLE (#243).
+    The final line may say `APPROVED, with nits — head <sha>` and `head` in any case; `head:` or another dash than
+    — – - leaves the block UNREADABLE (fail-closed). A fence closes only on a matching fence (same character, at least
+    as long). Known gap: a verdict in an indented code block (4 spaces, no fence) still counts.
     The two-part form is matched as the one line it stands for, so for both `m.string` is a verdict line that
     UNVERIFIED_RE and HEAD_RE apply to. Shared with merge-gate.py and orch-state.py: the format is parsed in one place.
     """
-    lines, fenced = [], False
+    lines, fence = [], None
     for line in body.splitlines():
-        if FENCE_RE.match(line):
-            fenced = not fenced
+        f = FENCE_RE.match(line)
+        if fence is None and f and not (f.group(1)[0] == "`" and "`" in f.group(2)):
+            fence = f.group(1)
             continue
-        if not fenced and not line.lstrip().startswith((">", "|")):
+        if fence is not None:
+            if f and f.group(1)[0] == fence[0] and len(f.group(1)) >= len(fence) and not f.group(2).strip():
+                fence = None
+            continue
+        if not line.lstrip().startswith((">", "|")):
             lines.append(re.sub(r"^(?:[-*]|\d+[.)])\s+", "", line.strip()))
     found, heading, final = [], None, None
 

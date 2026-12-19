@@ -353,6 +353,33 @@ class HeadingVerdictTests(unittest.TestCase):   # #243: a heading, then a final 
                 f"APPROVED — head {SHA}")
         self.assertEqual(self.parsed(body), [("Adversarial", "APPROVED", SHA)])
 
+    def test_a_fence_closes_only_on_a_matching_fence(self):   # review of #273, N1
+        body = (f"**Adversarial review (m, id, round 1)**\n```\n~~~\nAPPROVED — head 1234567\n```\n"
+                f"CHANGES REQUESTED — head {SHA}")
+        self.assertEqual(self.parsed(body), [("Adversarial", "CHANGES REQUESTED", SHA)])
+        body = (f"````md\n```\n**Adversarial review (m): APPROVED** — head 1234567\n```\n````\n"
+                f"**Adversarial review (m): CHANGES REQUESTED** — head {SHA}")
+        self.assertEqual(self.parsed(body), [("Adversarial", "CHANGES REQUESTED", SHA)])
+        body = (f"```\n```text\n**Adversarial review (m): APPROVED** — head 1234567\n```\n"
+                f"**Adversarial review (m): CHANGES REQUESTED** — head {SHA}")   # "```text" does not close
+        self.assertEqual(self.parsed(body), [("Adversarial", "CHANGES REQUESTED", SHA)])
+
+    def test_a_heading_needs_its_parenthesis(self):   # review of #273, N4
+        self.assertEqual(self.parsed("**Adversarial review**\nSee below."), [])
+        self.assertEqual(self.parsed("**Compliance review GDPR**"), [])
+        self.assertEqual(self.parsed(f"**Compliance review GDPR (opus)**\nGAPS — head {SHA}"),
+                         [("Compliance", "GAPS", SHA)])
+
+    def test_the_final_line_takes_with_nits_and_any_case_of_head_but_no_unknown_dash(self):   # review of #273, N5
+        for final in (f"APPROVED, with nits — head {SHA}", f"APPROVED — HEAD {SHA}", f"APPROVED, with nit - Head {SHA}"):
+            with self.subTest(final=final):
+                self.assertEqual(self.parsed(f"**Adversarial review (m, id, round 1)**\n{final}"),
+                                 [("Adversarial", "APPROVED", SHA)])
+        for final in (f"APPROVED \u2015 head {SHA}", f"APPROVED \u2212 head {SHA}", f"APPROVED — head: {SHA}"):
+            with self.subTest(final=final):
+                self.assertEqual(self.parsed(f"**Adversarial review (m, id, round 1)**\n{final}"),
+                                 [("Adversarial", "UNREADABLE", None)])
+
     def test_unverified_count_on_the_final_line_is_kept(self):
         m = fm.verdict_matches(f"**Adversarial review (m, id, round 1)**\nAPPROVED — head {SHA} · unverified: 2")[0]
         self.assertEqual(fm.UNVERIFIED_RE.search(m.string).group(1), "2")
