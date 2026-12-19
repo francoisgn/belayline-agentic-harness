@@ -150,24 +150,60 @@ wants_exec() {
   [ -x "$1" ] || [ "$(LC_ALL=C head -c 2 "$1" 2>/dev/null | LC_ALL=C tr -d '\000')" = '#!' ]
 }
 
+# With core.fileMode=false (Windows default, some Git GUIs), `chmod` never reaches git's index: `git add` records 100644
+# and pre-commit's check-shebang-scripts-are-executable reads the index (#258). The sync then records the bit there.
+INDEX_EXEC=0
+if [ "$(git -C "$TARGET" rev-parse --is-inside-work-tree 2>/dev/null)" = true ] \
+  && [ "$(git -C "$TARGET" config --bool core.fileMode 2>/dev/null)" = false ]; then INDEX_EXEC=1; fi
+
+# Executable script $1 (relative to the target) in the index of a core.fileMode=false clone. $2 = 1 if put() just
+# created the file, $3 = 1 if put() already reported a change for it. Tracked with mode 100644: a change (--check
+# reports it); the sync records 100755 for the blob the index already holds, so no content is staged. Created by this
+# run: `git add --chmod=+x` stages that file only (no other way to give it an index mode), unless .gitignore ignores it.
+# Untracked otherwise, or another mode (symlink, submodule): left alone.
+index_exec() {
+  local rel="$1" created="$2" reported="$3" entry
+  [ "$INDEX_EXEC" = 1 ] || return 0
+  entry="$(git -C "$TARGET" ls-files -s -- "$rel" 2>/dev/null | head -1)" || entry=""
+  if [ -z "$entry" ]; then
+    if [ "$created" = 1 ] && [ "$MODE" = apply ] && ! git -C "$TARGET" check-ignore -q -- "$rel" 2>/dev/null; then
+      git -C "$TARGET" add --chmod=+x -- "$rel" || printf 'harness-sync: could not record the executable bit of %s in the git index\n' "$rel" >&2
+    fi
+    return 0
+  fi
+  case "$entry" in 100644\ *) ;; *) return 0 ;; esac
+  if [ "$reported" = 0 ]; then
+    CHANGES=$((CHANGES + 1))
+    say "~" "$rel (executable bit in the git index)"
+  fi
+  [ "$MODE" = apply ] || return 0
+  entry="${entry#100644 }"
+  git -C "$TARGET" update-index --cacheinfo "100755,${entry%% *},$rel"
+}
+
 # Writes $2 (source or temporary file) to $1 (relative to the target) if it differs, executable when $2 asks for it
-# (wants_exec). Same content but the bit missing: a change too, so --check reports it and the sync repairs it.
+# (wants_exec). Same content but the bit missing: a change too, so --check reports it and the sync repairs it; same
+# for the index mode under core.fileMode=false (index_exec).
 put() {
-  local rel="$1" content="$2" dest="$TARGET/$1" exec_bit=0
+  local rel="$1" content="$2" dest="$TARGET/$1" exec_bit=0 created=0
   if wants_exec "$content"; then exec_bit=1; fi
   if [ -f "$dest" ] && cmp -s "$content" "$dest"; then
-    if [ "$exec_bit" = 0 ] || [ -x "$dest" ]; then return 0; fi
+    [ "$exec_bit" = 1 ] || return 0
+    if [ -x "$dest" ]; then index_exec "$rel" 0 0; return 0; fi
     CHANGES=$((CHANGES + 1))
     say "~" "$rel (executable bit)"
     if [ "$MODE" = apply ]; then chmod a+x "$dest"; fi
+    index_exec "$rel" 0 1
     return 0
   fi
   CHANGES=$((CHANGES + 1))
-  if [ -f "$dest" ]; then say "~" "$rel"; else say "+" "$rel"; fi
-  [ "$MODE" = apply ] || return 0
-  mkdir -p "$(dirname "$dest")"
-  cp "$content" "$dest"
-  if [ "$exec_bit" = 1 ]; then chmod a+x "$dest"; fi
+  if [ -f "$dest" ]; then say "~" "$rel"; else say "+" "$rel"; created=1; fi
+  if [ "$MODE" = apply ]; then
+    mkdir -p "$(dirname "$dest")"
+    cp "$content" "$dest"
+    if [ "$exec_bit" = 1 ]; then chmod a+x "$dest"; fi
+  fi
+  if [ "$exec_bit" = 1 ]; then index_exec "$rel" "$created" 1; fi
 }
 
 conflict() { CONFLICTS=$((CONFLICTS + 1)); say "!" "$1: $2"; }

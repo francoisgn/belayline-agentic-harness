@@ -37,6 +37,8 @@ Why this mechanism (vendoring + plugin + reusable workflows) and its limits: [AD
 | `.harness/VERSION`, `.harness/lock` | generated | Version, harness commit, checksums of the copied files |
 | `.github/workflows/harness-relay.yml` | refbump only | Project, **on the default branch**, only when it is not the integration branch: never created by the sync, which only pins the references of a copy kept on the integration branch ([below](#integration-branch-that-is-not-the-default-branch)) |
 
+A vendored file that starts with `#!` is made executable; in a clone with `core.fileMode=false` (the Windows default) the sync also records the bit in git's index, for that file only (`--check` reports a script whose index mode is 100644). A seed keeps the mode the project gives it: never rewritten, it is neither repaired nor reported.
+
 ## Adoption (once, from the Mac or a cloud session)
 
 Prerequisites: `bash`, `git`, `python3`; read access to `francoisgn/belayline-agentic-harness` (in a cloud session: attach it

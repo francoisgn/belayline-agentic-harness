@@ -118,6 +118,63 @@ chmod a-x "$UT/.harness/scripts/flow-metrics.py"
   || fail "exec bit under umask 0011: repair reported but not applied for all: $(cat "$WORK/umask.out")"
 ok "executable bit for all under umask 0011: first copy and repair"
 
+# core.fileMode=false (Windows default, some Git GUIs): `chmod` never reaches git's index, and pre-commit reads the
+# index (#258). The sync records the bit there itself: the index mode only for a tracked script (its staged content is
+# kept), `git add --chmod=+x` for a script it just created; nothing else is staged. --check reports a 100644 index mode.
+GITC=(git -c user.name=t -c user.email=t@example.invalid)
+imode() { git -C "$1" ls-files -s -- "$2" | cut -d' ' -f1; }   # index mode of $2 in repo $1 (empty if untracked)
+FM="$WORK/filemode-off"
+mkdir -p "$FM" && git -C "$FM" init -q -b develop && git -C "$FM" config core.fileMode false
+printf 'project\n' >"$FM/README.md" && git -C "$FM" add README.md && "${GITC[@]}" -C "$FM" commit -q -m base
+printf 'changed\n' >>"$FM/README.md" && printf 'untracked\n' >"$FM/notes.txt"
+"$SYNC" --source "$ROOT" --target "$FM" >"$WORK/fm.out" 2>&1 || fail "fileMode false: first sync: $(cat "$WORK/fm.out")"
+[ "$(imode "$FM" .harness/scripts/flow-metrics.py)" = 100755 ] && [ "$(imode "$FM" .harness/hooks/guard-git.py)" = 100755 ] \
+  && [ "$(imode "$FM" scripts/local-check.sh)" = 100755 ] \
+  || fail "fileMode false: new vendored scripts not 100755 in the index: $(git -C "$FM" ls-files -s)"
+git -C "$FM" diff --cached --name-only >"$WORK/fm.staged"
+while IFS= read -r f; do
+  shebang "$FM/$f" && [ "$(imode "$FM" "$f")" = 100755 ] || fail "fileMode false: staged something else than a new script: $f"
+done <"$WORK/fm.staged"
+! grep -qxF -e README.md -e notes.txt -e .harness/lock -e .harness/docs/ESSENTIALS.md "$WORK/fm.staged" \
+  || fail "fileMode false: a project file or a file without a shebang was staged: $(cat "$WORK/fm.staged")"
+git -C "$FM" add -A && "${GITC[@]}" -C "$FM" commit -q -m sync
+[ "$(imode "$FM" .harness/lock)" = 100644 ] || fail "fileMode false: the lock must stay 100644"
+# Tracked script committed 100644 by an older harness, content rewritten by this sync: the index gets 100755 for the
+# blob it already held (no content staged), --check and --dry-run report it and write nothing.
+F=.harness/scripts/flow-metrics.py
+printf '#!/usr/bin/env python3\n# older\n' >"$FM/$F"
+OLDSHA="$(sha256sum "$FM/$F" 2>/dev/null | cut -d' ' -f1 || shasum -a 256 "$FM/$F" | cut -d' ' -f1)"
+awk -F'\t' -v OFS='\t' -v p="$F" -v s="$OLDSHA" '$1 == "file" && $3 == p { $2 = s } { print }' "$FM/.harness/lock" >"$WORK/fm.lock"
+cp "$WORK/fm.lock" "$FM/.harness/lock"
+git -C "$FM" add -A && git -C "$FM" update-index --chmod=-x -- "$F" && "${GITC[@]}" -C "$FM" commit -q -m older
+OLDBLOB="$(git -C "$FM" rev-parse ":$F")"
+[ "$(imode "$FM" "$F")" = 100644 ] || fail "fileMode false: setup"
+T_SAVE="$T"; T="$FM"
+[ "$(run --check)" = 1 ] && [ "$(imode "$FM" "$F")" = 100644 ] || fail "fileMode false: --check on an older script: $(cat "$WORK/out")"
+cp "$FM/$F" "$WORK/fm.older"
+[ "$(run --dry-run)" = 0 ] && [ "$(imode "$FM" "$F")" = 100644 ] && cmp -s "$FM/$F" "$WORK/fm.older" \
+  || fail "fileMode false: --dry-run must write nothing: $(cat "$WORK/out")"
+[ "$(run)" = 0 ] && [ "$(imode "$FM" "$F")" = 100755 ] && [ "$(git -C "$FM" rev-parse ":$F")" = "$OLDBLOB" ] \
+  && cmp -s "$FM/$F" "$T_SAVE/$F" || fail "fileMode false: tracked script: mode recorded, staged content kept: $(cat "$WORK/out")"
+[ "$(git -C "$FM" diff --cached --name-only)" = "$F" ] || fail "fileMode false: staged more than the mode: $(git -C "$FM" diff --cached --name-only)"
+git -C "$FM" add -A && "${GITC[@]}" -C "$FM" commit -q -m resync
+[ "$(imode "$FM" "$F")" = 100755 ] || fail "fileMode false: git add lost the recorded mode"
+# Same content, index mode 100644 (worktree bit present, so only the index tells): --check reports it, the sync fixes it.
+git -C "$FM" update-index --chmod=-x -- "$F" && "${GITC[@]}" -C "$FM" commit -q -m lost
+[ "$(run --check)" = 1 ] && grep -qF "$F (executable bit in the git index)" "$WORK/out" \
+  || fail "fileMode false: --check must report an index mode 100644: $(cat "$WORK/out")"
+[ "$(run)" = 0 ] && [ "$(imode "$FM" "$F")" = 100755 ] || fail "fileMode false: index mode not repaired: $(cat "$WORK/out")"
+"${GITC[@]}" -C "$FM" commit -q -m fixed
+[ "$(run --check)" = 0 ] && grep -q 'Up to date' "$WORK/out" || fail "fileMode false: --check after the repair: $(cat "$WORK/out")"
+T="$T_SAVE"
+# core.fileMode=true: unchanged, nothing staged (git reads the bit from the work tree).
+FT="$WORK/filemode-on"
+mkdir -p "$FT" && git -C "$FT" init -q -b develop && git -C "$FT" config core.fileMode true
+"$SYNC" --source "$ROOT" --target "$FT" >"$WORK/ft.out" 2>&1 || fail "fileMode true: first sync: $(cat "$WORK/ft.out")"
+[ -z "$(git -C "$FT" ls-files)" ] || fail "fileMode true: the sync staged files: $(git -C "$FT" ls-files | head -3)"
+git -C "$FT" add -A && [ "$(imode "$FT" .harness/scripts/flow-metrics.py)" = 100755 ] || fail "fileMode true: mode from the work tree"
+ok "executable bit in the git index with core.fileMode=false: new and tracked scripts, --check, nothing else staged; fileMode=true unchanged"
+
 # CodeRabbit template (REVIEW-SERVICE.md §3): seeded once with one review per ready head, never rewritten after.
 grep -qE '^ +auto_incremental_review: false' "$T/.coderabbit.yaml" 2>/dev/null \
   && grep -qE '^ +drafts: false' "$T/.coderabbit.yaml" || fail ".coderabbit.yaml not seeded with drafts and incremental review off"
