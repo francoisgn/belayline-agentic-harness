@@ -45,7 +45,8 @@ Config (`.harness/config.json` › `merge_gate`, every key optional): `required_
 `accept_base_merges` and `accept_nits` (default true), `approval_survives_base_merges` (default false; true: a
 two-parent base merge keeps the approval as long as the merged parent is on the base branch, #243; nothing inside the
 merge commit is reviewed, a conflict resolution or a file added in it included),
-`nit_max_files` (3), `nit_max_lines` (20),
+`nit_max_files` (3), `nit_max_lines` (20), `merge_method` (merge, squash or rebase: the project's, printed in the REST
+merge call; unset, the call shows `MERGE_METHOD`, to replace by the project's: GitHub refuses it as it is),
 `override_permission` (none, read, triage, write, maintain, admin; default admin), `verdict_permission` (same
 scale; default write; an unknown value means write; below write, on a public repository, anyone's verdict counts); `bypass_label` (default
 "review: bypass"), `no_review_paths` (human docs it covers: README, docs/*.md, images under docs/; [] switches it off),
@@ -697,6 +698,8 @@ def load_config(path):
         if not isinstance(prefix, str) or not prefix.strip():
             raise ValueError(f"{path}: `batches.prefix` must be a non-empty string")
         gate["batch_prefix"] = prefix.strip()
+    if gate.get("merge_method") not in (None, "merge", "squash", "rebase"):
+        raise ValueError(f"{path}: `merge_gate.merge_method` must be merge, squash or rebase")
     return gate, bool((data.get("ledger") or {}).get("enabled"))
 
 
@@ -855,7 +858,8 @@ def run(argv=None, http=None, env=None, out=sys.stdout):
         say(f"⚠ could not check: {unchecked} line(s) unchecked. Never merge on this answer.")
         return EXIT_COULD_NOT_CHECK
     say(f"✔ may merge: expected head {sha} (gh pr merge {a.pr} --match-head-commit {sha}; without GraphQL: gh api -X "
-        f"PUT repos/{a.repo}/pulls/{a.pr}/merge -f merge_method=squash -f sha={sha})")
+        f"PUT repos/{a.repo}/pulls/{a.pr}/merge -f merge_method={gate.get('merge_method') or 'MERGE_METHOD'} "
+        f"-f sha={sha})")
     return EXIT_MAY_MERGE
 
 

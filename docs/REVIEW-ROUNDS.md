@@ -176,7 +176,10 @@ message ([REVIEW-SERVICE](REVIEW-SERVICE.md#5-coderabbit-in-a-harness-project) Â
 therefore becomes, on CodeRabbit threads: **one PR-level summary comment** (each finding with its outcome tag and
 commit, Â§Convergence), then **resolve** the handled threads; a reply **in a thread** only to decline a finding or to
 ask for a decision. The summary does not mention `@coderabbitai` (a mention is another chat message), and findings
-outside the diff go in it too. Other reviewers' threads keep one reply each.
+outside the diff go in it too. Other reviewers' threads keep one reply each. Without GraphQL (a sandboxed cloud
+session) a thread cannot be resolved, and the merge gate, reading threads from REST, sees only who wrote in them: there
+the session replies **in each handled thread** (one short line: outcome tag and commit), or the thread stays open for
+the gate.
 
 ## Recommended CodeRabbit configuration
 Modelled on the two projects (`.coderabbit.yaml`; the harness seeds the review keys, [REVIEW-SERVICE](REVIEW-SERVICE.md#5-coderabbit-in-a-harness-project)

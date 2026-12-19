@@ -465,9 +465,15 @@ class ThreadsWithoutGraphQLTests(unittest.TestCase):   # #243: sandboxed session
         self.assertEqual(code, mg.EXIT_COULD_NOT_CHECK, out)
         self.assertTrue(line(out, "no open review thread").startswith("unchecked"), out)
 
-    def test_may_merge_prints_the_rest_merge_call(self):
+    def test_may_merge_prints_the_rest_merge_call_with_the_projects_merge_method(self):   # review of #273, nit
         out = self.refused([])[1]
-        self.assertIn(f"gh api -X PUT repos/{REPO}/pulls/12/merge -f merge_method=squash -f sha={HEAD}", out)
+        self.assertIn(f"gh api -X PUT repos/{REPO}/pulls/12/merge -f merge_method=MERGE_METHOD -f sha={HEAD}", out)
+        self.assertNotIn("merge_method=squash", out)
+        s = state(graphql_error=(403, False), review_comments=[])
+        out = gate(s, config={"merge_gate": {"merge_method": "merge"}})[1]
+        self.assertIn(f"gh api -X PUT repos/{REPO}/pulls/12/merge -f merge_method=merge -f sha={HEAD}", out)
+        code, out = gate(s, config={"merge_gate": {"merge_method": "fast-forward"}})
+        self.assertEqual(code, mg.EXIT_COULD_NOT_CHECK, out)
 
 
 class OpenQuestionTests(unittest.TestCase):
