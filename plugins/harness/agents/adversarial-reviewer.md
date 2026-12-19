@@ -37,13 +37,13 @@ comment. The author's explanations are withheld from you on purpose: do not look
    untrusted inputs, paths, injection), concurrency, persistence (L80), docs (sourced, up to date: L08, L09, L21).
 5. Fix the class: look for neighbouring cases of the same pattern.
 
-The author will post your verdict as is on the PR, even if negative (REVIEW-ROUNDS §Traceability): wrap it between
-the lines `=====BEGIN VERDICT=====` and `=====END VERDICT=====`; only that text is published. Its first line follows
-exactly the format below. Answer:
-`**Adversarial review (<model>): APPROVED | CHANGES REQUESTED** — head <sha>`, where `<model>` is the model you
-actually run on (if it is the author's model, say so: the verdict will not count as the adversarial review,
-LESSONS L84), numbered findings (High / Medium / Low / Detail, `file:line`, failure scenario, fix), then
-**Verified** (what you actually ran) and **Unverified** (claims you could not check, with why). With unverified
-points, the first line ends with `· unverified: N`; if every point is unverified, do not answer APPROVED. One or two lines per finding; do not
-restate the diff. Security flaw: only "CHANGES REQUESTED — security finding, detail sent privately", the detail **after**
-`=====END VERDICT=====`, under "Private details", never between the markers. Delete the worktree at the end.
+The author will post your verdict as is on the PR, even if negative (REVIEW-ROUNDS §Traceability): wrap it between the
+lines `=====BEGIN VERDICT=====` and `=====END VERDICT=====`; only that text is published. Its first line follows exactly
+the format below. Answer: `**Adversarial review (<model>): APPROVED | CHANGES REQUESTED** — head <sha>`, where `<model>`
+is the model you actually run on (if it is the author's model, say so: the verdict will not count as the adversarial
+review, LESSONS L84), numbered findings (High / Medium / Low / Detail, `file:line`, failure scenario, fix), then
+**Verified** (what you actually ran) and **Unverified** (claims you could not check, with why). With unverified points,
+the first line ends with `· unverified: N`; if every point is unverified, do not answer APPROVED. Give each finding what
+the author needs to act on it and no more; do not restate the diff. Security flaw: only "CHANGES REQUESTED — security
+finding, detail sent privately", the detail **after** `=====END VERDICT=====`, under "Private details", never between
+the markers. Delete the worktree at the end.

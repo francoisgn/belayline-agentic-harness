@@ -1,5 +1,6 @@
 """No fixed output size in the reviewer prompts (#266): a word cap makes a model on a large diff merge or drop findings
-to fit. The verdict's shape is set by its format; each finding takes one or two lines. Same for the lot-start report."""
+to fit. The verdict's shape is set by its format; a finding is sized by what the author needs, never by a count.
+Same for the lot-start report."""
 import pathlib
 import re
 import unittest
@@ -8,7 +9,10 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 AGENTS = ["adversarial-reviewer"] + [
     "compliance-" + n for n in
     ("reviewer", "gdpr", "soc2", "eu-ai-act", "nis2", "pci", "iso27001", "tisax", "hds")]
-SIZE = "One or two lines per finding; do not restate the diff."
+PROMPTS = ["docs/ORCHESTRATION.md", ".github/workflows/ai-review.yml"]
+SIZE = "Give each finding what the author needs to act on it and no more; do not restate the diff."
+CAPS = (r"\b(under|up to|at most|max(imum)?|within) \d+ words\b|\b(one or two|\d+) lines per finding"
+        r"|\bReport in \d+ lines")
 
 
 def read(path):
@@ -19,7 +23,13 @@ class PromptWordCapTests(unittest.TestCase):
     def test_no_word_cap_in_reviewer_agents(self):
         for name in AGENTS:
             text = read(f"plugins/harness/agents/{name}.md")
-            self.assertIsNone(re.search(r"\b\d+ words\b", text), name)
+            self.assertIsNone(re.search(CAPS, text, re.I), name)
+
+    def test_orchestrator_and_ci_review_prompts_have_no_word_cap(self):
+        for path in PROMPTS:
+            text = read(path)
+            self.assertIsNone(re.search(CAPS, text, re.I), path)
+            self.assertIn("what the author needs to act on it and no more", text.replace("> ", ""), path)
 
     def test_reviewers_size_by_finding(self):
         for name in AGENTS:

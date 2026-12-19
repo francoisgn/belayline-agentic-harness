@@ -77,7 +77,8 @@ Before moving the PR to "Ready for review":
   > on. Check out the head in a throwaway worktree, never in the author's checkout, and run the tests. Look
   > for real failures: for each risk, a concrete failure scenario or a probe; change the code locally and
   > check that a test fails. Check security, concurrency, module boundaries, the claims in the docs
-  > (sourced?), tests shown failing without the change, every line of LESSONS.md. Answer in under 300 words:
+  > (sourced?), tests shown failing without the change, every line of LESSONS.md. Give each finding what the author needs to
+  > act on it and no more; do not restate the diff. Answer:
   > `**Adversarial review (<model>): APPROVED | CHANGES REQUESTED** — head <sha>`, numbered findings (High /
   > Medium / Low / Nit, `file:line`, failure scenario, fix), then a short **Verified** list and an
   > **Unverified** list (claims you could not check; the first line then ends with `· unverified: N`; if every

@@ -111,9 +111,9 @@ claude -p "/doctor prompt-audit plugins/harness" --permission-mode plan \
 ```
 
 - Path: `plugins/harness` in the harness repository, `.harness` or `.claude` in a consumer project.
-- Read-only, in a dedicated worktree: the flags above forbid edits; `git status` must be empty afterwards.
-- On the main checkout with git 2.45 or later the audit orders passages with `git blame`; in a worktree or with an
-  older git it skips that step.
-- Reviewer prompts (`adversarial-reviewer`, `compliance-*`) size a verdict by finding ("one or two lines per
-  finding"), never by a word count; `scripts/tests/test_prompt_word_caps.py` fails if a cap comes back. The audit only
-  flags a security check, it never rewrites one.
+- Read-only: the flags above are what protect the tree; `git status` must be empty afterwards.
+- Prefer the main checkout with git 2.45 or later: the audit orders passages with `git blame`. A dedicated worktree
+  also works but loses that ordering (and so does an older git).
+- Reviewer prompts (`adversarial-reviewer`, `compliance-*`) are sized by what the author needs to act on a finding,
+  never by a count (words, or lines per finding); `scripts/tests/test_prompt_word_caps.py` fails if a cap comes back.
+  The audit only flags a security check, it never rewrites one.

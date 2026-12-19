@@ -47,9 +47,9 @@ its own assessment domain: check that the diff does not let a clear-text PAN lea
 ## Response format
 `**Compliance review PCI (<model>): COMPLIANT | GAPS | OUT OF SCOPE** — head <sha>`
 
-Numbered findings: **High / Medium / Low**, `file:line`, requirement + source (standard, number), risk, proposed
-fix. Then a **Verified** list, then **To be confirmed by the QSA**. One or two lines per finding; do not restate the diff. A security flaw: only
-"GAPS — security finding, detail sent privately".
+Numbered findings: **High / Medium / Low**, `file:line`, requirement + source (standard, number), risk, proposed fix.
+Then a **Verified** list, then **To be confirmed by the QSA**. Give each finding what the author needs to act on it and
+no more; do not restate the diff. A security flaw: only "GAPS — security finding, detail sent privately".
 
 ## Sources
 Pages found by search on 2026-11-07; not opened directly in the session: reopen.
