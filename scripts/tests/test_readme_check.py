@@ -145,11 +145,19 @@ class ReadmeCheckTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "architecture"):
             rc.check(self.project(config={"readme": {"architecture": "ascii"}}))
         self.assertEqual(rc.check(self.project(config={"readme": {"architecture": "any"}})), [])
+        self.assertEqual(rc.check(self.project(config={"readme": {"architecture": True}})), [])
+        for value in (None, "", 1, 0):   # null and "" switched it off before; 1 and 0 are not booleans
+            with self.assertRaisesRegex(ValueError, "architecture"):
+                rc.check(self.project(config={"readme": {"architecture": value}}))
 
     def test_images_in_html_comments_are_ignored(self):
         # a banner slot kept commented until the image exists is not an image (#303)
         commented = GOOD + '\n<!--\n<img src="docs/assets/header.png" alt="">\n-->\n'
         self.assertEqual(rc.check(self.project(commented)), [])
+
+    def test_comment_opener_in_inline_code_does_not_hide_images(self):
+        text = GOOD.replace("> One sentence.", "> One sentence. Use `<!--` to open a comment.")
+        self.assertEqual(rc.check(self.project(text)), [])
 
     def test_images_in_code_blocks_are_ignored(self):
         fenced = GOOD + "\n```markdown\n![](docs/images/example.png)\n```\n"

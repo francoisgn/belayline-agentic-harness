@@ -132,7 +132,7 @@ In `.harness/config.json`; absent = everything on.
 ```
 
 - A key set to `false` switches the item off. `"architecture": "any"` accepts any image or a Mermaid block; any
-  other value than `"excalidraw"`, `"any"` or `false` is refused (a typo would otherwise check the wrong thing).
+  other value than `"excalidraw"` (or `true`), `"any"` or `false` is refused, `null` and `""` included (a typo would otherwise check the wrong thing).
 - The seeded `README.md` also carries the reader's layout: a commented banner slot, `## How it works` (the diagram,
   then the same facts as text, for agents that do not see images) and a `## Source map` between
   `<!-- readme:begin sitemap -->` markers. They are suggestions, not checked.

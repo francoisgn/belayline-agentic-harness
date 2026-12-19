@@ -100,6 +100,15 @@ class CheckFrameworkTests(unittest.TestCase):
             (self.tmp / f"docs/assets/banner.{ext}").unlink()
             readme.write_text(readme.read_text().replace(f"docs/assets/banner.{ext}", "docs/assets/BANNER"))
 
+    def test_banner_may_be_named_header(self):
+        # #303: the seeded template names docs/assets/header.png; banner.* stays accepted
+        readme = self.tmp / "README.md"
+        for banner in (self.tmp / "docs/assets").glob("banner.*"):
+            readme.write_text(readme.read_text().replace(f"docs/assets/{banner.name}", "docs/assets/header.png"))
+            banner.unlink()
+        (self.tmp / "docs/assets/header.png").write_bytes(b"x")
+        self.assertEqual(run(self.tmp).returncode, 0)
+
     def test_readme_must_show_banner(self):
         p = self.tmp / "README.md"
         p.write_text(p.read_text().replace("docs/assets/banner.", "docs/assets/other."))
