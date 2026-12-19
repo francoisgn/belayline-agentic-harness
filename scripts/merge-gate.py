@@ -42,8 +42,9 @@ Exit codes: 0 may merge (the expected head sha is printed: pass it to the merge,
 3 waiting: the only missing line is CI still running on the head (the workflow sets a pending status).
 Config (`.harness/config.json` › `merge_gate`, every key optional): `required_labels` (default none),
 `security_labels` (default ["type: security"]), `body_lines` (subset of issue, claim, docs, models; default all four);
-`accept_base_merges` and `accept_nits` (default true), `approval_survives_base_merges` (default false; true: a base merge
-keeps the approval even when it resolved a conflict, as long as the merged parent is on the base branch, #243),
+`accept_base_merges` and `accept_nits` (default true), `approval_survives_base_merges` (default false; true: a
+two-parent base merge keeps the approval as long as the merged parent is on the base branch, #243; nothing inside the
+merge commit is reviewed, a conflict resolution or a file added in it included),
 `nit_max_files` (3), `nit_max_lines` (20),
 `override_permission` (none, read, triage, write, maintain, admin; default admin), `verdict_permission` (same
 scale; default write; an unknown value means write; below write, on a public repository, anyone's verdict counts); `bypass_label` (default
@@ -487,7 +488,11 @@ def _walk(http, repo, pull, commits, idx, approved_full, verdict_body, gate, bas
                 return False, f"merge {sha[:7]} brings {parents[1][:7]}, which is not on {base_ref}"
             if gate.get("approval_survives_base_merges") is True:
                 # Opt-in (#243, operator decision 2026-12-10): a PR must never stay blocked by a conflict, so a base
-                # merge keeps the approval even when a conflict was resolved in it; only "on the base" is checked.
+                # merge keeps the approval even when a conflict was resolved in it. Checked: two parents exactly, the
+                # merged one on the base. Not checked: anything inside the merge commit (a resolution, an added file).
+                if len(parents) != 2:
+                    return False, (f"merge {sha[:7]} has {len(parents)} parents (approval_survives_base_merges takes "
+                                   "a two-parent merge of the base only)")
                 merges, survives = merges + 1, True
                 continue
             theirs = {f.get("filename"): (f.get("sha"), f.get("status")) for f in _files(http, repo, prev["sha"], parents[1])}

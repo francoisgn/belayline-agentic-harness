@@ -7,7 +7,8 @@
   `APPROVED — head <sha>` or `APPROVED, with nits — head <sha>`; a heading without a readable final line is
   UNREADABLE and blocks; lines inside code fences no longer count, in either form (a fence closes only on a matching
   one; an indented code block without a fence is not recognised).
-  New key `merge_gate.approval_survives_base_merges` (default false): a base merge keeps the approval even when it
-  resolved a conflict, as long as the merged parent is on the base branch.
+  New key `merge_gate.approval_survives_base_merges` (default false): a two-parent merge whose merged parent is on the
+  base branch keeps the approval; nothing inside that merge commit is reviewed (a conflict resolution, a file added in
+  it), and an octopus merge still needs a new verdict.
   **Action**: none. A project that kept a local copy of the gate for these (cloud sessions, two-part verdicts) can
   return to the vendored one; set `approval_survives_base_merges: true` only if conflict resolutions need no review.

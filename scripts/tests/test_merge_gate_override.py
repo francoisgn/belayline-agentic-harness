@@ -241,6 +241,14 @@ class ApprovalAfterBaseMergeTests(unittest.TestCase):   # #243 point 2, opt-in (
         self.assertEqual(code, mg.EXIT_NOT_READY, out)
         self.assertIn("stale approval", base.line(out, APPROVAL))
 
+    def test_on_an_octopus_merge_needs_a_new_verdict(self):   # review of #273, N3: exactly two parents
+        s = self.conflict_merge()
+        s["commits"][-1] = commit(HEAD, [OLD, MAIN, MID], "Merge main and topic into feat")
+        s["on_base"][MID] = "ahead"
+        code, out = gate(s, config=self.ON)
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+        self.assertIn("3 parents", base.line(out, APPROVAL))
+
     def test_on_but_base_merges_switched_off_the_approval_stays_exact(self):
         cfg = {"merge_gate": {"approval_survives_base_merges": True, "accept_base_merges": False}}
         self.assertEqual(gate(self.conflict_merge(), config=cfg)[0], mg.EXIT_NOT_READY)
