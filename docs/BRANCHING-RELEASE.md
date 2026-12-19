@@ -57,7 +57,7 @@ force-pushed; it takes the base by a merge. Rules, order and what to do when two
   - PATCH: fixes with no visible change to the expected behaviour;
   - MINOR: features, compatible visible changes;
   - MAJOR: breaking change (for an app: save format that cannot be migrated, prior `status: needs-decision`
-    product decision; for the harness: a change that requires an action in the projects).
+    product decision; for the harness: a change to its stable list that requires an action in the projects).
   From 1.0.0 this holds for the harness: what it keeps stable is in [Stability from 1.0.0](#stability-from-100).
 - The version (`MARKETING_VERSION` of the project's configurations, or `VERSION`) and the "What's New" entry are
   **not** modified by lot PRs. At integration:
@@ -83,8 +83,8 @@ force-pushed; it takes the base by a merge. Rules, order and what to do when two
 - Build number: incremented at each TestFlight / App Store upload, independent of the version.
 
 ### Stability from 1.0.0
-From 1.0.0, a harness change that makes an adopting project do more than move its pin and run
-`scripts/harness-sync.sh` is a MAJOR (2.0.0). A MINOR adds without breaking; a PATCH fixes. A renamed input or key
+From 1.0.0, a change to the stable list below that makes an adopting project do more than move its pin and
+run `scripts/harness-sync.sh` is a MAJOR (2.0.0). A MINOR adds without breaking; a PATCH fixes. A renamed input or key
 keeps its old name as a deprecated alias until the next MAJOR (`require_token` for `require-token`). Each CHANGELOG
 entry still has its **Action** line.
 
@@ -93,11 +93,12 @@ Stable (only a MAJOR breaks them):
   [ADOPTION](ADOPTION.md#per-project-settings-language-and-exclusions) (a test keeps that list complete), except the
   opt-in ones below;
 - the label names in `templates/.github/labels.json`, except `needs: host`;
-- the PR and issue lines: `Closes #n` / `Refs #n`, `Claim: <id>`, `Docs:`, `Author model: … · reviewer: …`, and the
-  `Open questions` section;
-- the verdict lines: `**Adversarial|AI|Compliance review (…): <VERDICT>** — head <sha>`, or the heading
-  `**… review (…)**` then a final line `<VERDICT> — head <sha>`, with APPROVED (or `APPROVED, with nits`),
-  CHANGES REQUESTED, COMPLIANT, GAPS or OUT OF SCOPE; a verdict the gate cannot read is UNREADABLE and blocks;
+- the PR and issue lines: `Closes #n` / `Refs #n` / `Direct-PR: <reason>`, `Claim: <id>`, `Docs:`, `Author model: … ·
+  reviewer: …`, the `Open questions` section, and the `nits:` prefix of a commit that applies a verdict's nits;
+- the verdict lines: `**Adversarial|AI review (…): <VERDICT>** — head <sha>` or `**Compliance review <framework> (…):
+  <VERDICT>** — head <sha>`, or the heading `**… review (…)**` then a final line `<VERDICT> — head <sha>`, with
+  APPROVED (or `APPROVED, with nits`), CHANGES REQUESTED, COMPLIANT, GAPS or OUT OF SCOPE, optionally followed by
+  `· unverified: N`; a verdict the gate cannot read is UNREADABLE and blocks;
 - the comment commands `/claim`, `/release`, `/unclaim` and `/merge-override`;
 - the markers `<!-- harness:begin <id> -->` / `<!-- harness:end <id> -->`, `<!-- harness:report -->` and
   `<!-- harness:state -->`;
@@ -105,9 +106,10 @@ Stable (only a MAJOR breaks them):
   stopped) and of the vendored scripts, except those of the features below;
 - the manifest modes (`copy`, `tree`, `block`, `seed`, `jsonmerge`, `refbump`) and the vendored paths: `.harness/`,
   `.claude/skills/`, `.claude/agents/`, `.claude/settings.json` and the managed blocks of `AGENTS.md` and `CLAUDE.md`;
-- the file names and inputs of the reusable workflows (except the inputs of the features below), the job names of
-  the `harness.yml` template, and the `merge-gate` status context;
-- the names of the 12 skills and of the agents.
+- the file names and inputs of the reusable workflows (except the inputs of the features below), the `REPO_ADMIN_TOKEN`
+  secret, the job names of the `harness.yml`, `harness-relay.yml` and `harness-sync.yml` templates, and the
+  `merge-gate` status context;
+- the names of the skills and of the agents under `plugins/harness/`.
 
 Not covered (a MINOR may change them; the CHANGELOG says so, with its Action):
 - the opt-in features: lanes, batches, `pr_kpis`, `post_merge_verification`, the ledger, binary artefacts,
@@ -115,10 +117,11 @@ Not covered (a MINOR may change them; the CHANGELOG says so, with its Action):
 - the content of the compliance agents: "(to verify)" identifiers and dated regulatory snapshots (#289);
 - the host handoff: `needs: host`, [MAC-HANDOFF](MAC-HANDOFF.md), `toolchain_parity`, `xcodebuild_signing`; it will
   be generalised after 1.0 (#279), keeping its links working;
-- the review service and keyless auth: `ai-review.yml`, the `anthropic_*` inputs, the CodeRabbit setup (its opt-in
+- the review service and keyless auth: `ai-review.yml`, the `anthropic_*` inputs, the `ANTHROPIC_API_KEY` and
+  `CLAUDE_CODE_OAUTH_TOKEN` secrets (also those of the opt-in `doc-steward.yml`), the CodeRabbit setup (its opt-in
   workflow is still to do, #251);
-- the wording of `docs/`, the lessons, `communication/` and the workflow templates' comments (`harness-relay.yml`
-  included);
+- the wording of `docs/`, the lessons, `communication/` and the comments in the workflow templates
+  (those of `harness-relay.yml` included, not its job names);
 - the output text of the scripts: read their exit codes;
 - coding agents other than Claude Code: the `AGENTS.md` block is not verified with them.
 

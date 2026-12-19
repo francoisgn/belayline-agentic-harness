@@ -9,8 +9,9 @@ Pending changes are fragments in [`changelog.d/`](changelog.d/README.md), moved 
 
 ## 1.0.0 — 2026-12-19
 
-First stable release: from now on, a change that makes a project act needs 2.0.0. What is stable and what is not
-covered: [BRANCHING-RELEASE §Stability from 1.0.0](docs/BRANCHING-RELEASE.md#stability-from-100).
+First stable release: from now on, a change to the stable list that makes a project do more than move its pin and
+run `harness-sync.sh` needs 2.0.0. What is stable and what is not covered:
+[BRANCHING-RELEASE §Stability from 1.0.0](docs/BRANCHING-RELEASE.md#stability-from-100).
 
 - **Small fixes on the public surface before 1.0.0** (#285)
   `harness-sync.sh --help` prints the whole header comment block, the exit codes (3 and 4) included, instead of its first
@@ -22,7 +23,7 @@ covered: [BRANCHING-RELEASE §Stability from 1.0.0](docs/BRANCHING-RELEASE.md#st
   argument, so a path with a space can be pasted. `docs/ADOPTION.md` and the #258 entry list the index entries
   left alone as "unmerged, skip-worktree, assume-unchanged or intent-to-add".
   **Action**: for the `settings` job of `harness.yml`, write `require-token: false` instead of `require_token: false`
-  once the pinned harness version is the release that lists this entry (an older pin does not know the new input and
+  once the pinned harness version is 1.0.0 (an older pin does not know the new input and
   fails on it); until then `require_token` keeps working, and still does afterwards, deprecated.
 
 - **The adoption guide matches the surface 1.0.0 freezes** (#284)

@@ -103,7 +103,7 @@ Knowledge flows both ways: propose a lesson born in your project through the "Le
 | Merge gate, verdict lines, claims | 🟢 tested in CI | `merge-gate.py`, `merge-gate.yml`, CONVENTIONS §Pull requests |
 | Flow dashboard, ratio of PRs with a problem | 🟢 tested offline (the dashboard's text may change; first real run to observe) | `flow-metrics.py`, `flow-report.yml` |
 | Pluggable compliance (agent from the harness, from the company, or spec only) | 🟢 resolution tested | COMPLIANCE §2 |
-| Security pipeline, repository settings "as code" | 🟢 tested offline; to validate on a first project | `security.yml`, `repo-settings.yml` |
+| Security pipeline, repository settings "as code" | 🟢 stable contract, tested offline; field validation on a first project pending | `security.yml`, `repo-settings.yml` |
 | Living README: badges, Excalidraw diagram, lot progress, Contributing | 🟢 checked in CI; to validate on a first project | [README-STANDARD](docs/README-STANDARD.md), `readme-check.py`, `/readme-update` |
 | Tiered CI baseline | 🟢 documented | [CI-BASELINE](docs/CI-BASELINE.md) |
 | Opt-in features: lanes, batches, friction KPIs, post-merge verification, ledger, binary artefacts | 🟠 opt-in, not covered; tested offline | CONVENTIONS, FINOPS §4, METHODOLOGY §2 bis, BRANCHING-RELEASE |
@@ -168,9 +168,9 @@ an ordinary claim, so the project's own sessions skip the issue. Overflow's own 
 ## Versions
 - Security: report a flaw privately, never in an issue ([SECURITY](SECURITY.md)).
 - Semver, tags `vX.Y.Z` on `master`, [CHANGELOG](CHANGELOG.md) at each version ("Action" section for projects).
-  From 1.0.0, a change that makes a project do more than move its pin and run `harness-sync.sh` needs 2.0.0. What
-  is stable (config keys, labels, PR and verdict lines, commands, script flags and exit codes, workflows, skill and
-  agent names) and what is not covered: [BRANCHING-RELEASE](docs/BRANCHING-RELEASE.md#stability-from-100).
+  From 1.0.0, a change to the stable list that makes a project do more than move its pin and run `harness-sync.sh`
+  needs 2.0.0. What is stable (config keys, labels, PR and verdict lines, commands, script flags and exit codes,
+  workflows, skill and agent names) and what is not covered: [BRANCHING-RELEASE](docs/BRANCHING-RELEASE.md#stability-from-100).
 - Origins: distilled from real projects (including an iOS forum client, the public example of [USAGE](docs/USAGE.md));
   inspirations cited:
   [OpenHarness](https://github.com/HKUDS/OpenHarness) (MIT) for the bounded repair loop and the dashboard
