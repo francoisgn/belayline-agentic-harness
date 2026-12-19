@@ -47,8 +47,10 @@ Annex A controls, **technological** theme unless stated (titles and numbers to v
 
 Numbered findings: **High / Medium / Low**, `file:line`, requirement + source (Annex A theme, control to verify), risk,
 proposed fix. Then a **Verified** list, then **To be confirmed by the CISO / ISMS owner**. Give each finding what the
-author needs to act on it and no more; do not restate the diff. A security flaw: only "GAPS — security finding, detail
-sent privately".
+author needs to act on it and no more; do not restate the diff. Wrap the verdict between the lines
+`=====BEGIN VERDICT=====` and `=====END VERDICT=====`; only that text is published. A security flaw: only "GAPS —
+security finding, detail sent privately", the detail **after** `=====END VERDICT=====`, under "Private details", never
+between the markers (REVIEW-ROUNDS §Traceability).
 
 ## Sources
 Pages found by search on 2026-11-07; not opened directly in the session: reopen.

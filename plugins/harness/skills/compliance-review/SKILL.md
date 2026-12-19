@@ -20,6 +20,8 @@ Reference: `.harness/docs/COMPLIANCE.md`.
    gets `Spec: <file>` at the top of its prompt. Each one receives: the diff, the head (SHA), the linked spec,
    `ESSENTIALS.md`. Never the author's conclusions. They are read-only.
 4. **Consolidate** in a table `Framework | Verdict | Open findings | To be confirmed by` and add the "Compliance"
-   section to the PR. A security flaw: no public detail.
+   section to the PR. Post each verdict on the PR: only the text between `=====BEGIN VERDICT=====` and
+   `=====END VERDICT=====`, stripped of anything after it; the "Private details" of a security finding go to the
+   operator, never in the PR, an issue or a commit (REVIEW-ROUNDS §Traceability).
 5. High / Medium gaps: fix in one commit then relaunch only the agents concerned, or open a `compliance: <id>` issue
-   for the owner's decision (accepted risk = ADR).
+   for the owner's decision (accepted risk = ADR); a security finding: no issue, the operator decides.

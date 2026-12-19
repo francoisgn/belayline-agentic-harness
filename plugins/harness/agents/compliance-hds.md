@@ -53,8 +53,10 @@ Identifier: the one given on the first line of the prompt (`<project>.<orchestra
 
 Numbered findings: **High / Medium / Low**, `file:line`, requirement + source (article or requirement of the framework),
 risk, proposed fix. Then a **Verified** list, then **To be confirmed by the CISO / HDS owner**. Give each finding what
-the author needs to act on it and no more; do not restate the diff. A security flaw: only "GAPS — security finding,
-detail sent privately".
+the author needs to act on it and no more; do not restate the diff. Wrap the verdict between the lines
+`=====BEGIN VERDICT=====` and `=====END VERDICT=====`; only that text is published. A security flaw: only "GAPS —
+security finding, detail sent privately", the detail **after** `=====END VERDICT=====`, under "Private details", never
+between the markers (REVIEW-ROUNDS §Traceability).
 
 ## Sources
 - https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000049577902 — CSP art. L1111-8 (version in force

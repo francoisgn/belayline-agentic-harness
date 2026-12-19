@@ -29,5 +29,7 @@ Identifier: the one given on the first line of the prompt (`<project>.<orchestra
 
 Numbered findings: **High / Medium / Low**, `file:line`, requirement + source (from the spec), risk, proposed fix. Then
 **Verified**, **To be confirmed by <confirmed_by>**, and if needed **Spec to complete**. Give each finding what the
-author needs to act on it and no more; do not restate the diff. A security flaw: only "GAPS — security finding, detail
-sent privately".
+author needs to act on it and no more; do not restate the diff. Wrap the verdict between the lines
+`=====BEGIN VERDICT=====` and `=====END VERDICT=====`; only that text is published. A security flaw: only "GAPS —
+security finding, detail sent privately", the detail **after** `=====END VERDICT=====`, under "Private details", never
+between the markers (REVIEW-ROUNDS §Traceability).

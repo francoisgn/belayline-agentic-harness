@@ -165,7 +165,10 @@ right if **all** verdicts are visible on the PR, above all the first negative on
   in a PR comment) or accepted by the operator in a PR comment; the dashboard counts the merged PRs whose last
   verdict still carries unverified points;
 - a security finding is traced without detail ("CHANGES REQUESTED — security finding, detail sent
-  privately"): it counts, it does not leak;
+  privately"): it counts, it does not leak. The reviewer, adversarial or compliance, wraps its verdict between the
+  lines `=====BEGIN VERDICT=====` and `=====END VERDICT=====` and puts the detail after the end marker, under
+  "Private details"; the author posts only the text between the markers and hands the private details to the
+  operator in the session (or through the project's SECURITY.md channel), never in a PR, an issue, a commit or a log;
 - never rewrite or delete a past verdict to "clean up" the PR.
 
 A PR merged with no traced verdict is reported separately (🟠) and leaves the ratio.
