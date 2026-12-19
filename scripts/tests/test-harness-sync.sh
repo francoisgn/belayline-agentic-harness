@@ -29,7 +29,7 @@ grep -q '@.harness/docs/ESSENTIALS.md' "$T/CLAUDE.md" || fail "ESSENTIALS import
 [ -x "$T/.harness/hooks/guard-git.py" ] || fail "hook not executable"
 [ -f "$T/.claude/agents/adversarial-reviewer.md" ] && [ -f "$T/.claude/agents/issue-steward.md" ] || fail "agents missing"
 # No .harness/config.json before the first sync: no compliance entry, so no compliance agent nor skill (#132)
-! find "$T/.claude/agents" -name 'compliance-*' | grep -q . && [ ! -e "$T/.claude/skills/compliance-review" ] \
+! grep -q . < <(find "$T/.claude/agents" -name 'compliance-*') && [ ! -e "$T/.claude/skills/compliance-review" ] \
   || fail "compliance agents or skill vendored without a compliance entry"
 [ -x "$T/scripts/local-check.sh" ] && grep -qF '# >>> steps' "$T/scripts/local-check.sh" || fail "local-check skeleton not seeded executable"
 [ -f "$T/.github/ISSUE_TEMPLATE/task.yml" ] && [ ! -e "$T/.github/ISSUE_TEMPLATE/tache.yml" ] || fail "task.yml template"
@@ -206,13 +206,13 @@ EVENTS="$(awk '/^on:/ { on = 1; next } on && /^[^ #]/ { on = 0 } on && /^  [a-z_
 grep -qx 'permissions: {}' "$RELAY_TPL" || fail "relay: top-level permissions must be {}"
 [ "$(grep -c 'uses: actions/checkout@' "$RELAY_TPL")" = "$(grep -c 'persist-credentials: false' "$RELAY_TPL")" ] \
   || fail "relay: every checkout needs persist-credentials: false"
-grep -E '^ +uses: actions/' "$RELAY_TPL" | grep -vqE '@[0-9a-f]{40} # v' && fail "relay: actions must be pinned by SHA"
+grep -vqE '@[0-9a-f]{40} # v' < <(grep -E '^ +uses: actions/' "$RELAY_TPL") && fail "relay: actions must be pinned by SHA"
 awk '/^ +run: /{ r = 1; ind = match($0, /[^ ]/); if ($0 ~ /\$\{\{/) bad = 1; next }
      r && NF && match($0, /[^ ]/) <= ind { r = 0 }
      r && /\$\{\{/ { bad = 1 } END { exit bad }' "$RELAY_TPL" || fail "relay: \${{ }} inside a run: block"
 awk '/^ +runs-on:/ { n++ } /^ +timeout-minutes:/ { t++ } END { exit !(n > 0 && n == t) }' "$RELAY_TPL" \
   || fail "relay: every job that runs on a runner needs timeout-minutes"
-grep -E '^ +ref:' "$RELAY_TPL" | grep -qvE 'env\.INTEGRATION_BRANCH|needs\.config\.outputs\.branch' \
+grep -qvE 'env\.INTEGRATION_BRANCH|needs\.config\.outputs\.branch' < <(grep -E '^ +ref:' "$RELAY_TPL") \
   && fail "relay: checks out something other than the integration branch"
 grep -qE 'head_ref|pull_request\.head|refs/pull' "$RELAY_TPL" && fail "relay: must never reference PR code"
 ok "relay: events, permissions, pinning, no event data in run:, no persisted token"
@@ -241,7 +241,7 @@ ok "former block id \"cadre\" migrated to \"harness\""
 
 echo "local" >>"$T/.harness/docs/LESSONS.md"
 [ "$(run --check)" = 3 ] || fail "--check must report the conflict"
-[ "$(run)" = 3 ] && tail -1 "$T/.harness/docs/LESSONS.md" | grep -qx local || fail "modified file overwritten without --force"
+[ "$(run)" = 3 ] && grep -qx local < <(tail -1 "$T/.harness/docs/LESSONS.md") || fail "modified file overwritten without --force"
 [ "$(run --force)" = 0 ] && ! grep -qx local "$T/.harness/docs/LESSONS.md" || fail "--force"
 ok "local modification detected, kept, --force"
 
@@ -271,7 +271,7 @@ has5() { [ -f "$T5/.claude/agents/compliance-$1.md" ]; }
 skill5() { [ -f "$T5/.claude/skills/compliance-review/SKILL.md" ]; }
 c5 '[]'
 [ "$(run5)" = 0 ] || fail "compliance: first sync: $(cat "$WORK/out")"
-! find "$T5/.claude/agents" -name 'compliance-*' | grep -q . && ! skill5 && [ -f "$T5/.claude/agents/adversarial-reviewer.md" ] \
+! grep -q . < <(find "$T5/.claude/agents" -name 'compliance-*') && ! skill5 && [ -f "$T5/.claude/agents/adversarial-reviewer.md" ] \
   && [ -f "$T5/.harness/scripts/compliance-plan.py" ] || fail "compliance: [] must vendor no compliance agent nor skill"
 ! grep -q 'compliance-gdpr' "$T5/.harness/lock" || fail "compliance: a gated agent recorded in the lock"
 c5 '["gdpr", {"id": "pci", "agent": ".claude/agents/acme-pci.md"}, {"id": "nis2", "enabled": false}]'
@@ -350,15 +350,15 @@ dbsync() { "$SYNC" --source "$ROOT" --target "$T3" "$@" >"$WORK/out3" 2>&1; echo
 dbhook() { CLAUDE_PROJECT_DIR="$T3" bash "$SS" vendored >"$WORK/hook.out" 2>&1; cat "$WORK/hook.out"; }
 nothing_written() { [ ! -e "$T3/.harness/lock" ] && [ ! -e "$T3/CLAUDE.md" ] && [ ! -e "$T3/.claude" ] && [ ! -e "$T3/.github" ]; }
 # Undeterminable (no origin/HEAD): "could not check", never "OK", never blocks a first adoption.
-dbhook | grep -q 'Could not check' || fail "session-start: undeterminable default branch must say \"could not check\""
+grep -q 'Could not check' < <(dbhook) || fail "session-start: undeterminable default branch must say \"could not check\""
 BASE_RC="$(dbsync --check)"
 [ "$BASE_RC" = 1 ] || fail "first adoption, undeterminable default branch: --check must only report the drift ($BASE_RC)"
 grep -q 'Could not check' "$WORK/out3" || fail "sync: undeterminable default branch must say \"could not check\""
 # Mismatch on a first adoption (no lock yet): stopped before writing, in every mode, with the two ways out.
 git -C "$T3" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
 [ "$(dbhook | grep -c '🟠 Integration branch')" = 1 ] || fail "session-start: one warning line on mismatch"
-dbhook | grep 'Integration branch' | grep -q '"develop".*"main"' || fail "session-start: warning must name both branches"
-dbhook | grep 'Integration branch' | grep -q 'issue_comment' || fail "session-start: warning must name the silent workflows"
+grep -q '"develop".*"main"' < <(dbhook | grep 'Integration branch') || fail "session-start: warning must name both branches"
+grep -q 'issue_comment' < <(dbhook | grep 'Integration branch') || fail "session-start: warning must name the silent workflows"
 [ "$(dbsync)" = 4 ] || fail "first adoption on mismatch must stop with exit code 4: $(cat "$WORK/out3")"
 nothing_written || fail "a stopped first adoption must write nothing"
 grep -q '"develop".*"main"' "$WORK/out3" && grep -q 'issue_comment' "$WORK/out3" && grep -q 'schedule' "$WORK/out3" \
@@ -380,7 +380,7 @@ printf '{ "integration_branch": "develop", "default_branch_check": false }\n' >"
 [ "$(dbsync)" = 0 ] || fail "default_branch_check false: first adoption must go on: $(cat "$WORK/out3")"
 grep -q 'will not run' "$WORK/out3" && grep -q 'issue_comment' "$WORK/out3" || fail "silenced first adoption: must say once what will not run"
 [ -f "$T3/.harness/lock" ] || fail "silenced first adoption: lock not written"
-! dbhook | grep -qE 'Integration branch|Could not check' || fail "session-start: default_branch_check false must silence"
+! grep -qE 'Integration branch|Could not check' < <(dbhook) || fail "session-start: default_branch_check false must silence"
 dbsync --check >/dev/null; ! grep -qE 'Integration branch|Could not check|will not run' "$WORK/out3" || fail "sync: default_branch_check false must silence later syncs"
 # Later sync on an adopted project (lock present): a warning that names the relay, exit code unchanged.
 printf '{ "integration_branch": "develop" }\n' >"$T3/.harness/config.json"
@@ -389,7 +389,7 @@ grep -q '🟠 Integration branch "develop"' "$WORK/out3" && grep -q 'harness-rel
 dbsync --dry-run >/dev/null; grep -q '🟠 Integration branch' "$WORK/out3" || fail "sync --dry-run: mismatch warning missing"
 # Match: nothing printed.
 git -C "$T3" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/develop
-! dbhook | grep -qE 'Integration branch|Could not check' || fail "session-start: must stay silent when the branches match"
+! grep -qE 'Integration branch|Could not check' < <(dbhook) || fail "session-start: must stay silent when the branches match"
 dbsync --check >/dev/null; ! grep -qE 'Integration branch|Could not check' "$WORK/out3" || fail "sync: must stay silent when the branches match"
 grep -q 'default_branch' "$ROOT/.github/workflows/pr-hygiene.yml" && grep -q '::warning::\|core.warning' "$ROOT/.github/workflows/pr-hygiene.yml" \
   || fail "pr-hygiene: default branch warning missing"
