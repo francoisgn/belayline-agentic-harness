@@ -14,6 +14,14 @@ fail() { printf '✘ %s\n' "$1"; exit 1; }
 ok() { PASS=$((PASS + 1)); printf '✔ %s\n' "$1"; }
 run() { "$SYNC" --source "$ROOT" --target "$T" "$@" >"$WORK/out" 2>&1; echo $?; }
 
+# --help prints the whole header comment block, Exit codes included (#285), and stops at the first line of code.
+"$SYNC" --help >"$WORK/help.out" 2>&1 || fail "--help must exit 0"
+grep -q '^Exit codes: 0 = ok' "$WORK/help.out" && grep -q '^4 = first adoption stopped' "$WORK/help.out" \
+  && grep -q '^Exit code 3 also covers' "$WORK/help.out" && grep -q '^Bash 3.2 compatible' "$WORK/help.out" \
+  || fail "--help cuts the header: $(tail -3 "$WORK/help.out")"
+! grep -q 'set -euo pipefail' "$WORK/help.out" || fail "--help prints code, not only the header"
+ok "--help prints the whole header"
+
 T="$WORK/project"
 mkdir -p "$T/.claude" && git -C "$T" init -q -b develop
 printf '# CLAUDE.md\n\nProject rule to keep.\n' >"$T/CLAUDE.md"
@@ -205,7 +213,7 @@ git -C "$FX" reset -q -- "$F"
 : >"$FX/.git/index.lock"
 # The conflict names the manual remedy that keeps the staged content (a re-run says "Up to date" once the file is in place).
 [ "$(run)" = 3 ] && grep -qF "$F" "$WORK/out" && [ "$(imode "$FX" "$F")" = 100644 ] \
-  && grep -qF "git update-index --cacheinfo 100755,$(git -C "$FX" rev-parse ":$F"),$F" "$WORK/out" \
+  && grep -qF "git update-index --cacheinfo \"100755,$(git -C "$FX" rev-parse ":$F"),$F\"" "$WORK/out" \
   || fail "index edge: locked index must be a conflict naming the remedy: $(cat "$WORK/out")"
 rm -f "$FX/.git/index.lock"
 [ "$(run)" = 0 ] && [ "$(imode "$FX" "$F")" = 100755 ] || fail "index edge: repair once unlocked: $(cat "$WORK/out")"

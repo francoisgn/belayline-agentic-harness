@@ -93,7 +93,7 @@ jobs:
 
   # Repository settings "as code" (.github/repo-settings.json): applied on push, drift checked on Monday.
   # Secret REPO_ADMIN_TOKEN (fine-grained, this repository only, "Administration: write"); missing → the job fails (the
-  # settings would silently never apply); `require_token: false` below if you apply them by hand.
+  # settings would silently never apply); `require-token: false` below if you apply them by hand.
   settings:
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.event.schedule == '47 5 * * 1')
     permissions:
@@ -101,7 +101,7 @@ jobs:
     uses: francoisgn/belayline-agentic-harness/.github/workflows/repo-settings.yml@v0.11.0
     with:
       apply: ${{ github.event_name != 'schedule' }}
-      # require_token: false   # needs a harness version that has this input; settings applied by hand on purpose
+      # require-token: false   # needs a harness version that has this input; settings applied by hand on purpose
     secrets:
       REPO_ADMIN_TOKEN: ${{ secrets.REPO_ADMIN_TOKEN }}
 

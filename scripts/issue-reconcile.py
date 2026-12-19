@@ -56,8 +56,8 @@ EPIC = "type: epic"
 EXEMPT = ("dependencies",)                        # as issue-hygiene.yml (`exempt-labels`)
 MEMBERS = ("OWNER", "MEMBER", "COLLABORATOR")
 STALE = datetime.timedelta(hours=24)
-CLAIM_RE = re.compile(r"/claim[ \t]+(\S+)")
-RELEASE_RE = re.compile(r"/(?:release|unclaim)(?:[ \t]+(\S+))?[ \t]*")
+CLAIM_RE = re.compile(r"^/claim[ \t]+(\S+)")
+RELEASE_RE = re.compile(r"^/(?:release|unclaim)(?:[ \t]+(\S+))?[ \t]*$")
 REF_RE = re.compile(r"(?<![\w/])#(\d+)\b")       # `#n` of this repository, not `owner/repo#n`
 
 # Same parser as issue-hygiene.yml, between `// begin blocker` and `// end blocker` (a test feeds both the same bodies)
@@ -138,7 +138,7 @@ def live_claim(comments):
             continue
         first = (c.get("body") or "").strip().splitlines()[:1]
         first = first[0].strip() if first else ""
-        claim, release = CLAIM_RE.fullmatch(first), RELEASE_RE.fullmatch(first)
+        claim, release = CLAIM_RE.match(first), RELEASE_RE.match(first)
         if claim and holder is None:
             holder = (claim.group(1), c.get("created_at") or "")
         elif release and holder and release.group(1) in (None, holder[0]):
