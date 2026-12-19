@@ -5,29 +5,64 @@ import os
 import pathlib
 import shutil
 import subprocess
+import re
 import tempfile
 import textwrap
 import unittest
-
-import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github" / "workflows" / "repo-settings.yml"
 BASH = shutil.which("bash")
 
 
-def load():
-    # PyYAML reads the key `on` as True
-    return yaml.safe_load(WORKFLOW.read_text())
+def indent(line):
+    return len(line) - len(line.lstrip(" "))
+
+
+def block(lines, header):
+    """Lines nested under the first line equal to `header` (stripped), without the header."""
+    for i, line in enumerate(lines):
+        if line.strip() == header:
+            base, out = indent(line), []
+            for nxt in lines[i + 1:]:
+                if nxt.strip() and indent(nxt) <= base:
+                    break
+                out.append(nxt)
+            return out
+    raise AssertionError(f"{header!r} not found in {WORKFLOW.name}")
+
+
+def mapping(lines):
+    """Direct `key: value` children of a block (values stripped, quotes removed)."""
+    if not lines:
+        return {}
+    base = min(indent(x) for x in lines if x.strip())
+    out = {}
+    for x in lines:
+        m = re.match(r"^(\S[^:]*):\s*(.*)$", x[base:]) if x.strip() and indent(x) == base else None
+        if m:
+            out[m.group(1)] = m.group(2).strip().strip('"')
+    return out
+
+
+def step_lines():
+    """The lines of the step whose `env:` declares REQUIRE_TOKEN."""
+    lines = WORKFLOW.read_text().splitlines()
+    starts = [i for i, x in enumerate(lines) if x.lstrip().startswith("- ")]
+    for a, b in zip(starts, starts[1:] + [len(lines)]):
+        if any(x.strip().startswith("REQUIRE_TOKEN:") for x in lines[a:b]):
+            return lines[a:b]
+    raise AssertionError("no step declares REQUIRE_TOKEN")
 
 
 class InputTests(unittest.TestCase):
     def test_both_inputs_are_declared_booleans_defaulting_to_true(self):
-        inputs = load()[True]["workflow_call"]["inputs"]
+        inputs = block(WORKFLOW.read_text().splitlines(), "inputs:")
         for name in ("require-token", "require_token"):
-            self.assertEqual(inputs[name]["type"], "boolean", name)
-            self.assertIs(inputs[name]["default"], True, name)
-        self.assertIn("deprecated", inputs["require_token"]["description"].lower())
+            decl = mapping(block(inputs, name + ":"))
+            self.assertEqual(decl["type"], "boolean", name)
+            self.assertEqual(decl["default"], "true", name)
+        self.assertIn("deprecated", mapping(block(inputs, "require_token:"))["description"].lower())
 
     def test_template_and_docs_name_the_kebab_case_input(self):
         for rel in ("templates/.github/workflows/harness.yml", "docs/ADOPTION.md"):
@@ -37,8 +72,9 @@ class InputTests(unittest.TestCase):
 
 class AliasLogicTests(unittest.TestCase):
     def effective(self, new, old):
-        step = next(s for s in load()["jobs"]["settings"]["steps"] if "REQUIRE_TOKEN" in s.get("env", {}))
-        run, env = step["run"], step["env"]
+        step = step_lines()
+        env = mapping(block(step, "env:"))
+        run = "\n".join(block(step, "run: |"))
         self.assertEqual(env["REQUIRE_TOKEN"], "${{ inputs.require-token }}")
         self.assertEqual(env["REQUIRE_TOKEN_DEPRECATED"], "${{ inputs.require_token }}")
         with tempfile.TemporaryDirectory() as d:
