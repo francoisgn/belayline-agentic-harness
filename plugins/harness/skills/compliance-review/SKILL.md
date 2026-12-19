@@ -21,7 +21,10 @@ Reference: `.harness/docs/COMPLIANCE.md`.
    `ESSENTIALS.md`. Never the author's conclusions. They are read-only.
 4. **Consolidate** in a table `Framework | Verdict | Open findings | To be confirmed by` and add the "Compliance"
    section to the PR. Post each verdict on the PR: only the text between `=====BEGIN VERDICT=====` and
-   `=====END VERDICT=====`, stripped of anything after it; the "Private details" of a security finding go to the
-   operator, never in the PR, an issue or a commit (REVIEW-ROUNDS §Traceability).
+   `=====END VERDICT=====`, stripped of anything after it; if either marker is missing, post nothing from that output
+   and ask the reviewer to answer again. The "Private details" of a security finding go to the operator (or the
+   project's SECURITY.md channel), never in the PR, an issue, a commit or a log; without either, stop, keep the detail
+   out of every written artefact (child report, handoff, commit message) and return only "security finding, detail
+   sent privately" (REVIEW-ROUNDS §Traceability).
 5. High / Medium gaps: fix in one commit then relaunch only the agents concerned, or open a `compliance: <id>` issue
    for the owner's decision (accepted risk = ADR); a security finding: no issue, the operator decides.

@@ -147,9 +147,10 @@ The harness measures the **problem-PR ratio** (at least one finding in adversari
 CodeRabbit or human review) and the **fix effort** (commits after the first finding, time to merge):
 this is the gauge of initial quality and of the cost of the second pass ([FINOPS](FINOPS.md) §4). The measure is only
 right if **all** verdicts are visible on the PR, above all the first negative one:
-- the author posts **every** adversarial and compliance review verdict as a PR comment, word for word,
-  including `CHANGES REQUESTED` / `GAPS` (never only the last `APPROVED`); the first line follows the
-  format of its source: `**Adversarial review (<model>): APPROVED | CHANGES REQUESTED** — head <sha>`,
+- the author posts **every** adversarial and compliance review verdict as a PR comment, word for word (the text
+  between the verdict markers, see the security point below), including `CHANGES REQUESTED` / `GAPS` (never only the
+  last `APPROVED`); the first line follows the format of its source:
+  `**Adversarial review (<model>): APPROVED | CHANGES REQUESTED** — head <sha>`,
   `**Compliance review <framework> (<model>): COMPLIANT | GAPS | OUT OF SCOPE** — head <sha>`, or
   `**AI review (<model>): …**` for the review service. Also read (#243): a heading alone on its line,
   `**Adversarial review (<model>, <id>, round <n>)**`, then a final line `APPROVED — head <sha>` (or
@@ -176,7 +177,10 @@ right if **all** verdicts are visible on the PR, above all the first negative on
   privately"): it counts, it does not leak. The reviewer, adversarial or compliance, wraps its verdict between the
   lines `=====BEGIN VERDICT=====` and `=====END VERDICT=====` and puts the detail after the end marker, under
   "Private details"; the author posts only the text between the markers and hands the private details to the
-  operator in the session (or through the project's SECURITY.md channel), never in a PR, an issue, a commit or a log;
+  operator in the session (or through the project's SECURITY.md channel), never in a PR, an issue, a commit or a log.
+  If either marker is missing, post nothing from that output and ask the reviewer to answer again. With neither an
+  operator nor a SECURITY.md channel, stop, keep the detail out of every written artefact (child report, handoff,
+  commit message) and return only "security finding, detail sent privately";
 - never rewrite or delete a past verdict to "clean up" the PR.
 
 A PR merged with no traced verdict is reported separately (🟠) and leaves the ratio.

@@ -46,10 +46,10 @@ ISA catalogue, objectives and assessment levels (AL2 = plausibility check, AL3 =
 
 Numbered findings: **High / Medium / Low**, `file:line`, requirement + source (ISA catalogue, objective, AL), risk,
 proposed fix. Then a **Verified** list, then **To be confirmed by the CISO / TISAX owner**. Give each finding what the
-author needs to act on it and no more; do not restate the diff. Wrap the verdict between the lines
-`=====BEGIN VERDICT=====` and `=====END VERDICT=====`; only that text is published. A security flaw: only "GAPS —
-security finding, detail sent privately", the detail **after** `=====END VERDICT=====`, under "Private details", never
-between the markers (REVIEW-ROUNDS §Traceability).
+author needs to act on it and no more; do not restate the diff. Wrap the verdict, the `Agent:` line included, between
+the lines `=====BEGIN VERDICT=====` and `=====END VERDICT=====`; only that text is published. A security flaw: only
+"GAPS — security finding, detail sent privately", the detail **after** `=====END VERDICT=====`, under "Private details",
+never between the markers; the other findings stay between the markers (REVIEW-ROUNDS §Traceability).
 
 ## Sources
 Pages found by search on 2026-11-07; not opened directly in the session: reopen.
