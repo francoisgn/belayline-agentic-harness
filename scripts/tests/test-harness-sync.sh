@@ -197,7 +197,7 @@ git -C "$FX" update-index --skip-worktree -- "$F"
 git -C "$FX" update-index --no-skip-worktree -- "$F"
 git -C "$FX" rm -q --cached -- "$F" && git -C "$FX" add -N -- "$F"
 [ "$(run)" = 0 ] && [ "$(git -C "$FX" rev-parse ":$F")" = "$(git hash-object -t blob /dev/null)" ] && [ "$(imode "$FX" "$F")" = 100644 ] \
-  && grep -q 'flags: 2' < <(git -C "$FX" ls-files --debug -- "$F") \
+  && [ -n "$(git -C "$FX" diff-files --name-only --diff-filter=A -- "$F")" ] \
   || fail "index edge: an intent-to-add entry must be left alone: $(cat "$WORK/out"; git -C "$FX" ls-files -s -- "$F")"
 git -C "$FX" reset -q -- "$F"
 # A locked index: a conflict (exit 3), the rest of the sync done, never git's exit 128.

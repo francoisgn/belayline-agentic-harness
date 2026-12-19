@@ -34,6 +34,7 @@
 # or a `!` line is only reported.
 # Exit codes: 0 = ok; 1 = --check found drift; 2 = usage or error; 3 = conflicts (files left as they are);
 # 4 = first adoption stopped, nothing written: the integration branch is not the default branch.
+# Exit code 3 also covers an executable bit that could not be recorded in the git index (git's message shown).
 # Bash 3.2 compatible (macOS); python3 only for the jsonmerge mode and to read .harness/config.json.
 set -euo pipefail
 
@@ -170,13 +171,13 @@ fi
 #   mode (symlink, submodule), or untracked but not created by this run: left alone.
 # A git command that fails (a locked index) is a conflict (exit 3), never git's own exit code.
 index_exec() {
-  local rel="$1" created="$2" reported="$3" entries flags
+  local rel="$1" created="$2" reported="$3" entries err
   [ "$INDEX_EXEC" = 1 ] || return 0
   entries="$(git -C "$TARGET" ls-files -s -- "$rel" 2>/dev/null)" || entries=""
   if [ -z "$entries" ]; then
     if [ "$created" = 1 ] && [ "$MODE" = apply ] && ! git -C "$TARGET" check-ignore -q -- "$rel" 2>/dev/null; then
-      git -C "$TARGET" add --chmod=+x -- "$rel" 2>/dev/null \
-        || conflict "$rel" "could not record the executable bit in the git index (index locked?): git add --chmod=+x it"
+      err="$(git -C "$TARGET" add --chmod=+x -- "$rel" 2>&1)" \
+        || conflict "$rel" "executable bit not recorded in the git index: $(printf '%s\n' "$err" | head -1)"
     fi
     return 0
   fi
@@ -186,17 +187,17 @@ index_exec() {
     return 0
   fi
   case "$entries" in 100644\ *) ;; *) return 0 ;; esac
-  # In-memory flags of the entry: 0x40000000 skip-worktree, 0x20000000 intent-to-add.
-  flags="$(git -C "$TARGET" ls-files --debug -- "$rel" 2>/dev/null | sed -n 's/.*flags: *\([0-9a-fA-F]*\).*/\1/p' | head -1)"
-  if [ -n "$flags" ] && [ $((0x$flags & 0x60000000)) != 0 ]; then return 0; fi
+  # `ls-files -v`: H = plain entry (not S skip-worktree, h assume-unchanged...); diff-files A = intent-to-add.
+  case "$(git -C "$TARGET" ls-files -v -- "$rel" 2>/dev/null)" in H\ *) ;; *) return 0 ;; esac
+  [ -z "$(git -C "$TARGET" diff-files --name-only --diff-filter=A -- "$rel" 2>/dev/null)" ] || return 0
   if [ "$reported" = 0 ]; then
     CHANGES=$((CHANGES + 1))
     say "~" "$rel (executable bit in the git index)"
   fi
   [ "$MODE" = apply ] || return 0
   entries="${entries#100644 }"
-  git -C "$TARGET" update-index --cacheinfo "100755,${entries%% *},$INDEX_PREFIX$rel" 2>/dev/null \
-    || conflict "$rel" "could not record the executable bit in the git index (index locked?): run the sync again"
+  err="$(git -C "$TARGET" update-index --cacheinfo "100755,${entries%% *},$INDEX_PREFIX$rel" 2>&1)" \
+    || conflict "$rel" "executable bit not recorded in the git index: $(printf '%s\n' "$err" | head -1)"
 }
 
 # Writes $2 (source or temporary file) to $1 (relative to the target) if it differs, executable when $2 asks for it
