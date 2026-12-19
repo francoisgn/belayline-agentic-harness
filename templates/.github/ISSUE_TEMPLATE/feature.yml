@@ -20,14 +20,14 @@ body:
     id: proposal
     attributes:
       label: Proposal and acceptance criteria
-      description: "Given … / When … / Then …: one criterion = one test, written before the code."
+      description: "Given … / When … / Then …: one criterion = one test, written before the code. A change to what a user sees or does has one criterion that starts from the product's real entry point (release build, no debug flag or fixture) and names the path; \"Not applicable (<reason>)\" with no user interface (METHODOLOGY.md §2 bis)."
     validations:
       required: true
   - type: textarea
     id: tests
     attributes:
       label: Test plan (TDD)
-      description: "The tests written BEFORE the code, one per acceptance criterion: level (unit, integration, UI), fixture or simulator, and why each is red today. A test must fail without the change."
+      description: "The tests written BEFORE the code, one per acceptance criterion, each at that criterion's own level (an engine or unit test never stands for a user-path criterion; with no UI test target, name the device or manual check in the definition of done): level (unit, integration, UI), fixture or simulator, and why each is red today. A test must fail without the change."
     validations:
       required: true
   - type: textarea
@@ -41,7 +41,7 @@ body:
     id: done
     attributes:
       label: Definition of done
-      description: "Tests green (seen red first), docs up to date, review by another model, compliance if concerned, validation on the device."
+      description: "Tests green (seen red first), docs up to date, review by another model, compliance if concerned, validation on the device. For a user-facing change: reachable from the product's real entry point."
     validations:
       required: true
   - type: textarea
