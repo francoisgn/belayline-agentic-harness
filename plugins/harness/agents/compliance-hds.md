@@ -51,9 +51,10 @@ Identifier: the one given on the first line of the prompt (`<project>.<orchestra
 ## Response format
 `**Compliance review HDS (<model>): COMPLIANT | GAPS | OUT OF SCOPE** — head <sha>`
 
-Numbered findings: **High / Medium / Low**, `file:line`, requirement + source (article or requirement of the
-framework), risk, proposed fix. Then a **Verified** list, then **To be confirmed by the CISO / HDS owner**. Under
-400 words. A security flaw: only "GAPS — security finding, detail sent privately".
+Numbered findings: **High / Medium / Low**, `file:line`, requirement + source (article or requirement of the framework),
+risk, proposed fix. Then a **Verified** list, then **To be confirmed by the CISO / HDS owner**. Give each finding what
+the author needs to act on it and no more; do not restate the diff. A security flaw: only "GAPS — security finding,
+detail sent privately".
 
 ## Sources
 - https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000049577902 — CSP art. L1111-8 (version in force

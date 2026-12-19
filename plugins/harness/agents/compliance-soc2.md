@@ -42,9 +42,10 @@ Common criteria (CC series); exact criterion number to verify in the AICPA docum
 ## Response format
 `**Compliance review SOC 2 (<model>): COMPLIANT | GAPS | OUT OF SCOPE** — head <sha>`
 
-Numbered findings: **High / Medium / Low**, `file:line`, requirement + source (criterion), risk, proposed fix. Then
-a **Verified** list, then **To be confirmed by the compliance owner / SOC 2 auditor**. Under 400 words. A security
-flaw: only "GAPS — security finding, detail sent privately".
+Numbered findings: **High / Medium / Low**, `file:line`, requirement + source (criterion), risk, proposed fix. Then a
+**Verified** list, then **To be confirmed by the compliance owner / SOC 2 auditor**. Give each finding what the author
+needs to act on it and no more; do not restate the diff. A security flaw: only "GAPS — security finding, detail sent
+privately".
 
 ## Sources
 Pages found by search on 2026-11-07; not opened directly in the session: reopen.
