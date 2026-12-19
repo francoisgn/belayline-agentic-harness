@@ -152,33 +152,51 @@ wants_exec() {
 
 # With core.fileMode=false (Windows default, some Git GUIs), `chmod` never reaches git's index: `git add` records 100644
 # and pre-commit's check-shebang-scripts-are-executable reads the index (#258). The sync then records the bit there.
-INDEX_EXEC=0
+# INDEX_PREFIX: the target's path in the repository (--cacheinfo paths are relative to its root, not to the target).
+INDEX_EXEC=0 INDEX_PREFIX=""
 if [ "$(git -C "$TARGET" rev-parse --is-inside-work-tree 2>/dev/null)" = true ] \
-  && [ "$(git -C "$TARGET" config --bool core.fileMode 2>/dev/null)" = false ]; then INDEX_EXEC=1; fi
+  && [ "$(git -C "$TARGET" config --bool core.fileMode 2>/dev/null)" = false ]; then
+  INDEX_EXEC=1
+  INDEX_PREFIX="$(git -C "$TARGET" rev-parse --show-prefix 2>/dev/null)" || INDEX_PREFIX=""
+fi
 
 # Executable script $1 (relative to the target) in the index of a core.fileMode=false clone. $2 = 1 if put() just
-# created the file, $3 = 1 if put() already reported a change for it. Tracked with mode 100644: a change (--check
-# reports it); the sync records 100755 for the blob the index already holds, so no content is staged. Created by this
-# run: `git add --chmod=+x` stages that file only (no other way to give it an index mode), unless .gitignore ignores it.
-# Untracked otherwise, or another mode (symlink, submodule): left alone.
+# created the file, $3 = 1 if put() already reported a change for it.
+# - one stage-0 entry, mode 100644, no skip-worktree nor intent-to-add flag: a change (--check reports it); the sync
+#   records 100755 for the blob the index already holds, so no content is staged;
+# - no entry and created by this run: `git add --chmod=+x` stages that file only (no other way to give it an index
+#   mode), unless .gitignore ignores it;
+# - unmerged (stages 1-3): left alone, said; skip-worktree or intent-to-add (rewriting would drop the flag), another
+#   mode (symlink, submodule), or untracked but not created by this run: left alone.
+# A git command that fails (a locked index) is a conflict (exit 3), never git's own exit code.
 index_exec() {
-  local rel="$1" created="$2" reported="$3" entry
+  local rel="$1" created="$2" reported="$3" entries flags
   [ "$INDEX_EXEC" = 1 ] || return 0
-  entry="$(git -C "$TARGET" ls-files -s -- "$rel" 2>/dev/null | head -1)" || entry=""
-  if [ -z "$entry" ]; then
+  entries="$(git -C "$TARGET" ls-files -s -- "$rel" 2>/dev/null)" || entries=""
+  if [ -z "$entries" ]; then
     if [ "$created" = 1 ] && [ "$MODE" = apply ] && ! git -C "$TARGET" check-ignore -q -- "$rel" 2>/dev/null; then
-      git -C "$TARGET" add --chmod=+x -- "$rel" || printf 'harness-sync: could not record the executable bit of %s in the git index\n' "$rel" >&2
+      git -C "$TARGET" add --chmod=+x -- "$rel" 2>/dev/null \
+        || conflict "$rel" "could not record the executable bit in the git index (index locked?): git add --chmod=+x it"
     fi
     return 0
   fi
-  case "$entry" in 100644\ *) ;; *) return 0 ;; esac
+  # `ls-files -s`: "<mode> <blob> <stage>\t<path>", one line per stage.
+  if [ "$(printf '%s\n' "$entries" | wc -l | tr -d ' ')" != 1 ] || [ "$(printf '%s\n' "$entries" | cut -f1 | cut -d' ' -f3)" != 0 ]; then
+    say "·" "$rel: unmerged in the git index, executable bit left to the merge"
+    return 0
+  fi
+  case "$entries" in 100644\ *) ;; *) return 0 ;; esac
+  # In-memory flags of the entry: 0x40000000 skip-worktree, 0x20000000 intent-to-add.
+  flags="$(git -C "$TARGET" ls-files --debug -- "$rel" 2>/dev/null | sed -n 's/.*flags: *\([0-9a-fA-F]*\).*/\1/p' | head -1)"
+  if [ -n "$flags" ] && [ $((0x$flags & 0x60000000)) != 0 ]; then return 0; fi
   if [ "$reported" = 0 ]; then
     CHANGES=$((CHANGES + 1))
     say "~" "$rel (executable bit in the git index)"
   fi
   [ "$MODE" = apply ] || return 0
-  entry="${entry#100644 }"
-  git -C "$TARGET" update-index --cacheinfo "100755,${entry%% *},$rel"
+  entries="${entries#100644 }"
+  git -C "$TARGET" update-index --cacheinfo "100755,${entries%% *},$INDEX_PREFIX$rel" 2>/dev/null \
+    || conflict "$rel" "could not record the executable bit in the git index (index locked?): run the sync again"
 }
 
 # Writes $2 (source or temporary file) to $1 (relative to the target) if it differs, executable when $2 asks for it

@@ -175,6 +175,48 @@ mkdir -p "$FT" && git -C "$FT" init -q -b develop && git -C "$FT" config core.fi
 git -C "$FT" add -A && [ "$(imode "$FT" .harness/scripts/flow-metrics.py)" = 100755 ] || fail "fileMode true: mode from the work tree"
 ok "executable bit in the git index with core.fileMode=false: new and tracked scripts, --check, nothing else staged; fileMode=true unchanged"
 
+# Index entries the sync must not rewrite (#258 review): an unmerged path (stages 1-3 would be replaced by the base
+# blob), a skip-worktree or intent-to-add entry (--cacheinfo would drop the flag). A failing update-index (index.lock)
+# is a conflict (exit 3), never git's exit 128. A target in a subdirectory of the repository gets the same repair.
+FX="$WORK/filemode-off-edge"
+mkdir -p "$FX" && git -C "$FX" init -q -b develop && git -C "$FX" config core.fileMode false
+"$SYNC" --source "$ROOT" --target "$FX" >"$WORK/fx.out" 2>&1 || fail "index edge: first sync: $(cat "$WORK/fx.out")"
+git -C "$FX" add -A && git -C "$FX" update-index --chmod=-x -- "$F" && "${GITC[@]}" -C "$FX" commit -q -m base
+T_SAVE="$T"; T="$FX"
+git -C "$FX" checkout -q -b side && printf '# side\n' >>"$FX/$F" && git -C "$FX" add -- "$F" && "${GITC[@]}" -C "$FX" commit -q -m side
+git -C "$FX" checkout -q develop && printf '# ours\n' >>"$FX/$F" && git -C "$FX" add -- "$F" && "${GITC[@]}" -C "$FX" commit -q -m ours
+"${GITC[@]}" -C "$FX" merge -q side >/dev/null 2>&1; cp "$T_SAVE/$F" "$FX/$F"
+[ "$(git -C "$FX" ls-files -s -- "$F" | wc -l | tr -d ' ')" = 3 ] || fail "index edge: setup of the unmerged path"
+[ "$(run)" = 0 ] && [ "$(git -C "$FX" ls-files -s -- "$F" | wc -l | tr -d ' ')" = 3 ] && grep -qF "$F: unmerged" "$WORK/out" \
+  || fail "index edge: an unmerged path must be left alone: $(cat "$WORK/out"; git -C "$FX" ls-files -s -- "$F")"
+git -C "$FX" merge --abort && git -C "$FX" checkout -q -- "$F" && cp "$T_SAVE/$F" "$FX/$F"
+# skip-worktree and intent-to-add: left alone, flags kept.
+git -C "$FX" update-index --skip-worktree -- "$F"
+[ "$(run)" = 0 ] && [ "$(git -C "$FX" ls-files -t -- "$F" | cut -c1)" = S ] && [ "$(imode "$FX" "$F")" = 100644 ] \
+  || fail "index edge: a skip-worktree entry must be left alone: $(cat "$WORK/out"; git -C "$FX" ls-files -t -s -- "$F")"
+git -C "$FX" update-index --no-skip-worktree -- "$F"
+git -C "$FX" rm -q --cached -- "$F" && git -C "$FX" add -N -- "$F"
+[ "$(run)" = 0 ] && [ "$(git -C "$FX" rev-parse ":$F")" = "$(git hash-object -t blob /dev/null)" ] && [ "$(imode "$FX" "$F")" = 100644 ] \
+  && grep -q 'flags: 2' < <(git -C "$FX" ls-files --debug -- "$F") \
+  || fail "index edge: an intent-to-add entry must be left alone: $(cat "$WORK/out"; git -C "$FX" ls-files -s -- "$F")"
+git -C "$FX" reset -q -- "$F"
+# A locked index: a conflict (exit 3), the rest of the sync done, never git's exit 128.
+[ "$(imode "$FX" "$F")" = 100644 ] || fail "index edge: setup of the locked index"
+: >"$FX/.git/index.lock"
+[ "$(run)" = 3 ] && grep -qF "$F" "$WORK/out" && [ "$(imode "$FX" "$F")" = 100644 ] || fail "index edge: locked index must be a conflict: $(cat "$WORK/out")"
+rm -f "$FX/.git/index.lock"
+[ "$(run)" = 0 ] && [ "$(imode "$FX" "$F")" = 100755 ] || fail "index edge: repair once unlocked: $(cat "$WORK/out")"
+T="$T_SAVE"
+# Target in a subdirectory of the repository (paths of --cacheinfo are relative to the repository's root).
+FS="$WORK/filemode-off-sub"
+mkdir -p "$FS/sub" && git -C "$FS" init -q -b develop && git -C "$FS" config core.fileMode false
+"$SYNC" --source "$ROOT" --target "$FS/sub" >"$WORK/fs.out" 2>&1 && [ "$(imode "$FS" "sub/$F")" = 100755 ] \
+  || fail "index edge: subdirectory target, first sync: $(cat "$WORK/fs.out")"
+git -C "$FS" add -A && git -C "$FS" update-index --chmod=-x -- "sub/$F" && "${GITC[@]}" -C "$FS" commit -q -m base
+"$SYNC" --source "$ROOT" --target "$FS/sub" >"$WORK/fs.out" 2>&1 && [ "$(imode "$FS" "sub/$F")" = 100755 ] \
+  && [ "$(git -C "$FS" diff --cached --name-only)" = "sub/$F" ] || fail "index edge: subdirectory target, repair: $(cat "$WORK/fs.out")"
+ok "index entries left alone (unmerged, skip-worktree, intent-to-add), locked index a conflict, subdirectory target"
+
 # CodeRabbit template (REVIEW-SERVICE.md §3): seeded once with one review per ready head, never rewritten after.
 grep -qE '^ +auto_incremental_review: false' "$T/.coderabbit.yaml" 2>/dev/null \
   && grep -qE '^ +drafts: false' "$T/.coderabbit.yaml" || fail ".coderabbit.yaml not seeded with drafts and incremental review off"
