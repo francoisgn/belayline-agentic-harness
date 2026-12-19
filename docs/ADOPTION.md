@@ -62,7 +62,7 @@ to the session; on the Mac: `gh auth login && gh auth setup-git`).
    ```
 2. **Fetch the harness** at a tag, next to the project:
    ```bash
-   git clone --depth 1 --branch v0.11.0 https://github.com/francoisgn/belayline-agentic-harness.git ../belayline
+   git clone --depth 1 --branch v1.0.0 https://github.com/francoisgn/belayline-agentic-harness.git ../belayline
    ```
 3. **Look before writing**, then apply:
    ```bash
@@ -101,7 +101,7 @@ to the session; on the Mac: `gh auth login && gh auth setup-git`).
 7. **After the merge** (operator): run the "Harness" workflow by hand (`workflow_dispatch`) to create the labels;
    upload the social preview (Settings → General → Social preview);
    create the secret `REPO_ADMIN_TOKEN` (fine-grained token, this repository only, "Administration: read and write",
-   [§Repository settings](#repository-settings-as-code)), or set `require-token: false` on the `settings` job (needs a harness version that has it; on an older pin such as v0.11.0, `require_token: false`): the first push
+   [§Repository settings](#repository-settings-as-code)), or set `require-token: false` on the `settings` job (harness 1.0.0 or later; on an older pin, `require_token: false`): the first push
    fails that job otherwise;
    if this harness repository is private, check Actions access ([ADR 0001](adr/0001-distribution-mechanism.md)).
 
@@ -331,7 +331,7 @@ script `.harness/scripts/repo-settings.py`) applies it at merge:
 - **Once, by the owner**: create a fine-grained token limited to the repository, "Administration: read and write",
   and store it as the repository secret `REPO_ADMIN_TOKEN`. Without it the job **fails** (on push, manual run and the Monday check) while
   `.github/repo-settings.json` exists, so the gap is visible; a project that applies settings by hand on purpose sets
-  `require-token: false` on the `settings` job (needs a harness version that has it; on an older pin such as v0.11.0, `require_token: false`; the job then only warns, when the settings file exists). Part of the adoption checklist.
+  `require-token: false` on the `settings` job (harness 1.0.0 or later; on an older pin, `require_token: false`; the job then only warns, when the settings file exists). Part of the adoption checklist.
 - **Drift**: every Monday the job compares the repository to the file and fails if a setting was changed by hand.
 - Required checks: the name of a direct job of a workflow triggered by `pull_request` (the check of a reusable
   workflow's job is called `caller / called`). A wrong name would block every PR: `check-framework.py` verifies it
