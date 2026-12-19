@@ -37,15 +37,16 @@ class InputTests(unittest.TestCase):
 
 class AliasLogicTests(unittest.TestCase):
     def effective(self, new, old):
-        run = load()["jobs"]["settings"]["steps"][1]["run"]
-        env = load()["jobs"]["settings"]["steps"][1]["env"]
+        step = next(s for s in load()["jobs"]["settings"]["steps"] if "REQUIRE_TOKEN" in s.get("env", {}))
+        run, env = step["run"], step["env"]
+        self.assertEqual(env["REQUIRE_TOKEN"], "${{ inputs.require-token }}")
+        self.assertEqual(env["REQUIRE_TOKEN_DEPRECATED"], "${{ inputs.require_token }}")
         with tempfile.TemporaryDirectory() as d:
             stub = pathlib.Path(d, "python3")
             stub.write_text('#!/bin/sh\necho "ARGS: $*"\n')
             stub.chmod(0o755)
             e = {"PATH": d + os.pathsep + os.environ["PATH"], "GITHUB_REPOSITORY": "o/r", "APPLY": "false",
                  "FILE": "f.json", "SCRIPT": "s.py", "REQUIRE_TOKEN": new, "REQUIRE_TOKEN_DEPRECATED": old}
-            self.assertIn("REQUIRE_TOKEN", env)
             r = subprocess.run([BASH, "-e", "-c", textwrap.dedent(run)], env=e, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout.split("--require-token ")[1].split()[0]

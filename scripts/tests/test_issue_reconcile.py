@@ -267,6 +267,7 @@ class FirstLineAnchorTests(unittest.TestCase):
     def test_claim_not_on_the_first_line_is_ignored(self):
         self.assertIsNone(self.holder(self.c("Context: x\n/claim a.b.c.d")))
         self.assertEqual(self.holder(self.c("/claim a.b.c.d\nContext: x")), "a.b.c.d")
+        self.assertEqual(self.holder(self.c("/claim a.b.c.d extra words")), "a.b.c.d")
 
     def test_release_not_on_the_first_line_is_ignored(self):
         self.assertEqual(self.holder(self.c("/claim a.b.c.d"), self.c("Done.\n/release")), "a.b.c.d")

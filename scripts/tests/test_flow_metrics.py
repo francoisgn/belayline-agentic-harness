@@ -936,7 +936,7 @@ class FirstLineAnchorTests(unittest.TestCase):
 
     def holder(self, *comments):
         h = fm.claim_holder(list(comments))
-        return h and h
+        return h
 
     def c(self, body, assoc="OWNER"):
         return {"body": body, "author_association": assoc, "created_at": "2026-12-01T00:00:00Z"}
