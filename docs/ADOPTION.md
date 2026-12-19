@@ -41,6 +41,16 @@ Why this mechanism (vendoring + plugin + reusable workflows) and its limits: [AD
 | `.harness/VERSION`, `.harness/lock` | generated | Version, harness commit, checksums of the copied files |
 | `.github/workflows/harness-relay.yml` | refbump only | Project, **on the default branch**, only when it is not the integration branch: never created by the sync, which only pins the references of a copy kept on the integration branch ([below](#integration-branch-that-is-not-the-default-branch)) |
 
+A vendored file that starts with `#!` is made executable; in a clone with `core.fileMode=false` (the Windows default)
+the sync also records the bit in git's index, for that file only (`--check` reports a script whose index mode is
+100644). These entries are staged, so review with `git status` and `git diff HEAD`, not plain `git diff`. The sync
+re-reads an entry just before writing it and leaves it alone if another git client changed it meanwhile (a window of
+one git command remains: git has no compare-and-swap on the index). If writing the index fails (a locked index), the
+conflict line gives the command to run once it is writable. An unmerged, skip-worktree or intent-to-add entry is left
+alone, and so is a script left untracked by an earlier run (after a `git reset`, say): the sync does not stage it,
+`--check` says "Up to date", and `git add` would record 100644, so run `git add --chmod=+x <file>` on it. A seed keeps
+the mode the project gives it: never rewritten, it is neither repaired nor reported.
+
 ## Adoption (once, from the Mac or a cloud session)
 
 Prerequisites: `bash`, `git`, `python3`; read access to `francoisgn/belayline-agentic-harness` (in a cloud session: attach it
@@ -81,8 +91,8 @@ to the session; on the Mac: `gh auth login && gh auth setup-git`).
      replace the template's description with one sentence and fill `topics` (5 to 15 keywords); a banner
      `docs/assets/banner.svg` at the top of `README.md` and a social preview `docs/assets/social-preview.png`
      (1280×640). Images missing: an issue, they can follow the adoption.
-5. **Verify**: `../belayline/scripts/harness-sync.sh --target . --check` exits with 0; `git diff --stat` shows
-   only what is expected; start a Claude session and see the "Belayline" message at startup.
+5. **Verify**: `../belayline/scripts/harness-sync.sh --target . --check` exits with 0; `git status` and
+   `git diff HEAD --stat` (staged entries included) show only what is expected; start a Claude session and see the "Belayline" message at startup.
    Secrets: check `/permissions` for approved commands that carry a key, and revoke any secret already pushed
    (`.claude/settings.local.json` in the history, [CI-BUDGET](CI-BUDGET.md#3-security-baseline) §3).
 6. **Single commit**, then draft PR:
@@ -205,7 +215,8 @@ in `.claude/settings.local.json` (yours alone; `harness-sync.sh` normally gitign
   git switch -c chore/harness-vX.Y.Z origin/develop
   ../belayline/scripts/harness-sync.sh --ref vX.Y.Z --target .     # or --source <clone at that tag>
   ```
-  Read the harness's `CHANGELOG.md`, review `git diff`, one commit `Belayline: update to <tag>`, draft PR.
+  Read the harness's `CHANGELOG.md`, review `git status` and `git diff HEAD` (the sync may have staged scripts and
+  mode repairs, which plain `git diff` leaves out), one commit `Belayline: update to <tag>`, draft PR.
 - A modification of a harness file in the project is refused at the next sync: propose it to the harness (PR on
   `Belayline`), or keep it outside the harness (project file), never by editing the vendored copy.
 - `--check` in CI (optional): reports a vendored copy that is modified or behind `.harness/VERSION`, and, when the
