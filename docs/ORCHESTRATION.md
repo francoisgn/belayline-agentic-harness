@@ -83,8 +83,10 @@ Before moving the PR to "Ready for review":
   > Medium / Low / Nit, `file:line`, failure scenario, fix), then a short **Verified** list and an
   > **Unverified** list (claims you could not check; the first line then ends with `· unverified: N`; if every
   > point is unverified, do not answer APPROVED; if you run on the author's model, say so: the verdict will not
-  > count). A
-  > security flaw: only "CHANGES REQUESTED — security finding, detail sent privately".
+  > count). Wrap the verdict between the lines `=====BEGIN VERDICT=====` and `=====END VERDICT=====`; only that text
+  > is published. A security flaw: only "CHANGES REQUESTED — security finding, detail sent privately", the detail
+  > after `=====END VERDICT=====`, under "Private details", never between the markers; the other findings stay
+  > between the markers.
 
 - **post every verdict on the PR**, including the first negative one ([REVIEW-ROUNDS](REVIEW-ROUNDS.md)
   §Traceability): this is what measures first-pass quality;
