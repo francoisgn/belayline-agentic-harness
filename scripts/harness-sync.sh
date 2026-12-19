@@ -177,7 +177,7 @@ index_exec() {
   if [ -z "$entries" ]; then
     if [ "$created" = 1 ] && [ "$MODE" = apply ] && ! git -C "$TARGET" check-ignore -q -- "$rel" 2>/dev/null; then
       err="$(git -C "$TARGET" add --chmod=+x -- "$rel" 2>&1)" \
-        || conflict "$rel" "executable bit not recorded in the git index: $(printf '%s\n' "$err" | head -1)"
+        || conflict "$rel" "executable bit not recorded in the git index: $(printf '%s\n' "$err" | head -1); once the index is writable, run in the target: git add --chmod=+x -- \"$rel\""
     fi
     return 0
   fi
@@ -195,9 +195,17 @@ index_exec() {
     say "~" "$rel (executable bit in the git index)"
   fi
   [ "$MODE" = apply ] || return 0
+  # Another git client may have staged the file since the first read: the write would put back the earlier blob.
+  # Re-read just before it and leave a changed entry alone (git has no compare-and-swap on the index, so a window of
+  # one command remains).
+  if [ "$(git -C "$TARGET" ls-files -s -- "$rel" 2>/dev/null)" != "$entries" ]; then
+    conflict "$rel" "index entry changed during the sync, executable bit not recorded; re-run the sync"
+    return 0
+  fi
   entries="${entries#100644 }"
+  # The remedy keeps the staged blob: `update-index --chmod` and `git add --chmod` would stage the work tree content.
   err="$(git -C "$TARGET" update-index --cacheinfo "100755,${entries%% *},$INDEX_PREFIX$rel" 2>&1)" \
-    || conflict "$rel" "executable bit not recorded in the git index: $(printf '%s\n' "$err" | head -1)"
+    || conflict "$rel" "executable bit not recorded in the git index: $(printf '%s\n' "$err" | head -1); once the index is writable, run: git update-index --cacheinfo 100755,${entries%% *},$INDEX_PREFIX$rel (keeps the staged content)"
 }
 
 # Writes $2 (source or temporary file) to $1 (relative to the target) if it differs, executable when $2 asks for it

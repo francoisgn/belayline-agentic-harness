@@ -203,9 +203,28 @@ git -C "$FX" reset -q -- "$F"
 # A locked index: a conflict (exit 3), the rest of the sync done, never git's exit 128.
 [ "$(imode "$FX" "$F")" = 100644 ] || fail "index edge: setup of the locked index"
 : >"$FX/.git/index.lock"
-[ "$(run)" = 3 ] && grep -qF "$F" "$WORK/out" && [ "$(imode "$FX" "$F")" = 100644 ] || fail "index edge: locked index must be a conflict: $(cat "$WORK/out")"
+# The conflict names the manual remedy that keeps the staged content (a re-run says "Up to date" once the file is in place).
+[ "$(run)" = 3 ] && grep -qF "$F" "$WORK/out" && [ "$(imode "$FX" "$F")" = 100644 ] \
+  && grep -qF "git update-index --cacheinfo 100755,$(git -C "$FX" rev-parse ":$F"),$F" "$WORK/out" \
+  || fail "index edge: locked index must be a conflict naming the remedy: $(cat "$WORK/out")"
 rm -f "$FX/.git/index.lock"
 [ "$(run)" = 0 ] && [ "$(imode "$FX" "$F")" = 100755 ] || fail "index edge: repair once unlocked: $(cat "$WORK/out")"
+# Race (#258 review): another git client stages a newer blob between the sync's read of the entry and its write. The
+# sync re-reads the entry just before writing and leaves it alone (a conflict), never puts back the earlier blob.
+# The shim stages that blob when the sync runs `ls-files -v` on the script, which comes after the first read.
+git -C "$FX" update-index --chmod=-x -- "$F" && [ "$(imode "$FX" "$F")" = 100644 ] || fail "index edge: setup of the race"
+NEWBLOB="$(printf '#!/bin/sh\n# staged by another client\n' | git -C "$FX" hash-object -w --stdin)"
+mkdir -p "$WORK/shim" && REALGIT="$(command -v git)"
+cat >"$WORK/shim/git" <<SHIM
+#!/usr/bin/env bash
+case " \$* " in *" ls-files -v -- \$RACE_PATH "*) "$REALGIT" -C "\$RACE_REPO" update-index --cacheinfo "100644,\$RACE_BLOB,\$RACE_PATH" ;; esac
+exec "$REALGIT" "\$@"
+SHIM
+chmod +x "$WORK/shim/git"
+RC="$(export PATH="$WORK/shim:$PATH" RACE_REPO="$FX" RACE_PATH="$F" RACE_BLOB="$NEWBLOB"; run)"
+[ "$RC" = 3 ] && [ "$(git -C "$FX" ls-files -s -- "$F" | cut -f1)" = "100644 $NEWBLOB 0" ] && grep -qF "$F: index entry changed" "$WORK/out" \
+  || fail "index edge: an entry staged during the sync must be kept: $(cat "$WORK/out"; git -C "$FX" ls-files -s -- "$F")"
+git -C "$FX" update-index --chmod=+x -- "$F"
 T="$T_SAVE"
 # Target in a subdirectory of the repository (paths of --cacheinfo are relative to the repository's root).
 FS="$WORK/filemode-off-sub"
@@ -215,7 +234,14 @@ mkdir -p "$FS/sub" && git -C "$FS" init -q -b develop && git -C "$FS" config cor
 git -C "$FS" add -A && git -C "$FS" update-index --chmod=-x -- "sub/$F" && "${GITC[@]}" -C "$FS" commit -q -m base
 "$SYNC" --source "$ROOT" --target "$FS/sub" >"$WORK/fs.out" 2>&1 && [ "$(imode "$FS" "sub/$F")" = 100755 ] \
   && [ "$(git -C "$FS" diff --cached --name-only)" = "sub/$F" ] || fail "index edge: subdirectory target, repair: $(cat "$WORK/fs.out")"
-ok "index entries left alone (unmerged, skip-worktree, intent-to-add), locked index a conflict, subdirectory target"
+# A script created by this run with a locked index: the conflict names `git add --chmod=+x` (a re-run finds the file in
+# place, untracked, and says "Up to date").
+FL="$WORK/filemode-off-locked"
+mkdir -p "$FL" && git -C "$FL" init -q -b develop && git -C "$FL" config core.fileMode false && : >"$FL/.git/index.lock"
+"$SYNC" --source "$ROOT" --target "$FL" >"$WORK/fl.out" 2>&1; RC=$?
+[ "$RC" = 3 ] && grep -qF 'git add --chmod=+x -- ".harness/hooks/guard-git.py"' "$WORK/fl.out" \
+  || fail "index edge: new script, locked index: the conflict must name git add --chmod=+x ($RC): $(cat "$WORK/fl.out")"
+ok "index entries left alone (unmerged, skip-worktree, intent-to-add, changed during the sync), locked index a conflict naming the remedy, subdirectory target"
 
 # CodeRabbit template (REVIEW-SERVICE.md §3): seeded once with one review per ready head, never rewritten after.
 grep -qE '^ +auto_incremental_review: false' "$T/.coderabbit.yaml" 2>/dev/null \
