@@ -57,8 +57,9 @@ lot when possible (fix everything in one go).
 ## 4. Autonomous Mac sessions
 When the Mac works unattended (screenshots, manual checks, Mac lots), its prompt starts with an
 **autonomy contract** (model: `MAC-SESSIONS.md` of HFRnow):
-- the operator is not watching: **never stop to ask a question**; a needed decision = a short comment on the
-  issue concerned, ending with "Decision needed (operator)", then the next item; all skipped items go in the
+- the operator is not watching: **never stop to ask a question**; a needed decision = a comment on the issue
+  concerned, complete as [ORCHESTRATION](ORCHESTRATION.md#questions-to-the-operator) asks (problem, recommendation,
+  options), ending with "Decision needed (operator)", then the next item; all skipped items go in the
   final report;
 - explicit, bounded pre-authorisations (e.g. writes allowed only between the operator's test accounts);
   everything else is skipped and listed;

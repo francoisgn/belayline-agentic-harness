@@ -130,6 +130,34 @@ Before moving the PR to "Ready for review":
   for one scope key, or a row without date or source. No file, no rule. A child's prompt links the file instead of
   copying the rules. Architecture decisions stay in `docs/adr/`.
 
+### Questions to the operator
+
+The operator comes back to a session after a break, or juggles several: a question must be answerable from where
+they land, without scrolling back up the thread.
+
+- **Ask once, complete, inline**: context, the problem, the agent's recommendation first, the alternatives with their
+  one-line trade-off, and the answer options.
+- **A reminder never cites bare numbers** ("still waiting on #250, #671, #149"). It links **the decision sheet**:
+  an artifact when the session can publish one (e.g. Claude Code: the artifacts tools), else a single comment on the
+  umbrella issue, the PR, or else the issue of the first question. One row per question:
+
+  | Question (title + issue link) | Intent | Problem | Recommendation | Other scenarios | Answer options |
+  |---|---|---|---|---|---|
+  | Readable title, linked: "Export format (#250)" | what the operator wants | what blocks | first, with why | one line each | A / B / other / defer |
+
+- **One open sheet per session, never reused**: a new question joins the open sheet; an answered or deferred row is
+  marked with its answer. Once every row is marked, the sheet is closed: a later question starts a new sheet, never
+  the old one.
+- **Answers are kept on their issues, not on the sheet**: before closing, the agent posts each answer as a comment
+  on its issue (a standing decision is also recorded in `docs/DECISIONS.md`, above). A deferred question keeps or
+  takes the status METHODOLOGY gives it (`needs-decision`, `on-hold`), with a comment saying until when.
+- **Closing = deleting**: the session that published the sheet deletes it (the tool may ask the operator to confirm);
+  if it cannot, it replaces the content with "closed, answers on #n" (a comment sheet: edited the same way).
+- **Files for the operator are delivered**, never given as a path alone: from a cloud session the operator cannot
+  reach the container's disk. Inline when short, else sent into the session (e.g. Claude Code: `SendUserFile`), an
+  artifact, or a pushed branch with its link.
+- Switch it off: record another practice in the "Harness overrides" section of the project's `AGENTS.md`.
+
 ## 5. Lots in parallel
 - One lot = one branch = **one worktree** (`git worktree add ../<project>-<lot> -b lot/<short-name> origin/<integration>`),
   removed at the end (`git worktree remove`), with its build directories.
