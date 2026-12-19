@@ -193,13 +193,13 @@ def describe(a):
 def token_gate(token, file_exists, require):
     """What to do when GH_TOKEN is empty: (exit code, message), or None when the token is there.
     No settings file: nothing to apply, fine. File but no token: an error by default (#165: a green job hid
-    settings that were never applied), a warning when the project applies settings by hand (`require_token: false`)."""
+    settings that were never applied), a warning when the project applies settings by hand (`require-token: false`)."""
     if token:
         return None
     if not file_exists:
         return 0, "Settings file absent and secret REPO_ADMIN_TOKEN missing: nothing to apply."
     msg = ("Secret REPO_ADMIN_TOKEN missing: the settings file is NOT applied "
-           "(docs/ADOPTION.md §Repository settings; `require_token: false` to apply settings by hand)")
+           "(docs/ADOPTION.md §Repository settings; `require-token: false` to apply settings by hand)")
     return (1, f"::error::{msg}") if require else (0, f"::warning::{msg}")
 
 

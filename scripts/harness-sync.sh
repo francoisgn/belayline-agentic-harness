@@ -53,7 +53,7 @@ while [ $# -gt 0 ]; do
     --force) FORCE=1 ;;
     --skip-workflows) SKIP_WF=1 ;;
     --skip-seed) SKIP_SEED=1 ;;
-    -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) awk 'NR > 1 { if ($0 !~ /^#/) exit; sub(/^# ?/, ""); print }' "$0"; exit 0 ;;  # the whole header comment block
     *) die "unknown option: $1" ;;
   esac
   shift
@@ -167,8 +167,8 @@ fi
 #   records 100755 for the blob the index already holds, so no content is staged;
 # - no entry and created by this run: `git add --chmod=+x` stages that file only (no other way to give it an index
 #   mode), unless .gitignore ignores it;
-# - unmerged (stages 1-3): left alone, said; skip-worktree or intent-to-add (rewriting would drop the flag), another
-#   mode (symlink, submodule), or untracked but not created by this run: left alone.
+# - unmerged (stages 1-3): left alone, said; skip-worktree, assume-unchanged or intent-to-add (rewriting would drop the
+#   flag), another mode (symlink, submodule), or untracked but not created by this run: left alone.
 # A git command that fails (a locked index) is a conflict (exit 3), never git's own exit code.
 index_exec() {
   local rel="$1" created="$2" reported="$3" entries err
@@ -205,7 +205,7 @@ index_exec() {
   entries="${entries#100644 }"
   # The remedy keeps the staged blob: `update-index --chmod` and `git add --chmod` would stage the work tree content.
   err="$(git -C "$TARGET" update-index --cacheinfo "100755,${entries%% *},$INDEX_PREFIX$rel" 2>&1)" \
-    || conflict "$rel" "executable bit not recorded in the git index: $(printf '%s\n' "$err" | head -1); once the index is writable, run: git update-index --cacheinfo 100755,${entries%% *},$INDEX_PREFIX$rel (keeps the staged content)"
+    || conflict "$rel" "executable bit not recorded in the git index: $(printf '%s\n' "$err" | head -1); once the index is writable, run: git update-index --cacheinfo \"100755,${entries%% *},$INDEX_PREFIX$rel\" (keeps the staged content)"
 }
 
 # Writes $2 (source or temporary file) to $1 (relative to the target) if it differs, executable when $2 asks for it

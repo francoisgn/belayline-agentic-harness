@@ -931,6 +931,28 @@ class UnclaimSynonymTests(unittest.TestCase):
         self.assertEqual(self.holder(self.c("/claim a.b.c.d"), self.c("/claim e.f.g.h")), "a.b.c.d")
         self.assertEqual(self.holder(self.c("/claim a.b.c.d"), self.c("/unclaim"), self.c("/claim e.f.g.h")), "e.f.g.h")
 
+class FirstLineAnchorTests(unittest.TestCase):
+    """CONVENTIONS §GitHub comments: the claim is the comment's first line; a `/claim` or `/release` further down is ignored (#285)."""
+
+    def holder(self, *comments):
+        h = fm.claim_holder(list(comments))
+        return h
+
+    def c(self, body, assoc="OWNER"):
+        return {"body": body, "author_association": assoc, "created_at": "2026-12-01T00:00:00Z"}
+
+    def test_claim_not_on_the_first_line_is_ignored(self):
+        self.assertIsNone(self.holder(self.c("Context: x\n/claim a.b.c.d")))
+        self.assertEqual(self.holder(self.c("/claim a.b.c.d\nContext: x")), "a.b.c.d")
+
+    def test_release_not_on_the_first_line_is_ignored(self):
+        self.assertEqual(self.holder(self.c("/claim a.b.c.d"), self.c("Done.\n/release")), "a.b.c.d")
+        self.assertEqual(self.holder(self.c("/claim a.b.c.d"), self.c("Done.\n/unclaim a.b.c.d")), "a.b.c.d")
+
+    def test_patterns_are_anchored_at_the_start(self):
+        self.assertTrue(fm.CLAIM_RE.pattern.startswith("^"))
+        self.assertTrue(fm.RELEASE_RE.pattern.startswith("^"))
+
 
 if __name__ == "__main__":
     unittest.main()
