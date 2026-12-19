@@ -283,3 +283,20 @@ class UnclaimSynonymTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CiStateTests(unittest.TestCase):   # #280: the same latest-run rule as merge-gate.py (#249)
+    RED = {"id": 1, "name": "build", "status": "completed", "conclusion": "failure", "check_suite": {"id": 1},
+           "started_at": "2026-12-11T04:10:00Z", "completed_at": "2026-12-11T04:10:05Z"}
+
+    def test_a_failed_run_superseded_by_a_later_green_run_is_green(self):
+        green = dict(self.RED, id=2, conclusion="success", check_suite={"id": 2},
+                     started_at="2026-12-11T04:54:00Z", completed_at="2026-12-11T05:20:00Z")
+        self.assertEqual(st.ci_state([self.RED, green], {}), "green")
+
+    def test_overlapping_runs_of_two_suites_and_a_later_skipped_run_stay_red(self):
+        overlap = dict(self.RED, id=2, conclusion="success", check_suite={"id": 2},
+                       started_at="2026-12-11T04:10:01Z", completed_at="2026-12-11T04:20:00Z")
+        self.assertEqual(st.ci_state([self.RED, overlap], {}), "red")
+        skipped = dict(self.RED, id=3, conclusion="skipped", started_at="2026-12-11T05:00:00Z")
+        self.assertEqual(st.ci_state([self.RED, skipped], {}), "red")
