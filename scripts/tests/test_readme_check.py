@@ -140,6 +140,17 @@ class ReadmeCheckTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             rc.check(self.project(config={"readme": {"badge": False}}))
 
+    def test_unknown_architecture_value_is_refused(self):
+        # "ascii" was read as "excalidraw" and reported a missing Excalidraw diagram (#303)
+        with self.assertRaisesRegex(ValueError, "architecture"):
+            rc.check(self.project(config={"readme": {"architecture": "ascii"}}))
+        self.assertEqual(rc.check(self.project(config={"readme": {"architecture": "any"}})), [])
+
+    def test_images_in_html_comments_are_ignored(self):
+        # a banner slot kept commented until the image exists is not an image (#303)
+        commented = GOOD + '\n<!--\n<img src="docs/assets/header.png" alt="">\n-->\n'
+        self.assertEqual(rc.check(self.project(commented)), [])
+
     def test_images_in_code_blocks_are_ignored(self):
         fenced = GOOD + "\n```markdown\n![](docs/images/example.png)\n```\n"
         self.assertEqual(rc.check(self.project(fenced)), [])
@@ -150,6 +161,16 @@ class ReadmeCheckTests(unittest.TestCase):
         (root / "docs/LOTS.md").write_text("LOT-001\n", encoding="utf-8")
         self.assertEqual(rc.check(root), [])
 
+
+    def test_seeded_template_follows_the_house_style(self):
+        # #303: centred title, linked badges on one centred row, "How it works", a source map
+        text = (ROOT / "templates/README.md.template").read_text(encoding="utf-8")
+        self.assertIn('<h1 align="center">', text)
+        self.assertNotRegex(text, r"(?m)^!\[[^\]]*\]\(https://img\.shields\.io")   # no bare Markdown badge line
+        self.assertIn("## How it works", text)
+        self.assertNotIn("## Architecture", text)
+        self.assertIn("<!-- readme:begin sitemap -->", text)
+        self.assertIn("<!-- readme:end sitemap -->", text)
 
 if __name__ == "__main__":
     unittest.main()

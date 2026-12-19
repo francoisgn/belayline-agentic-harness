@@ -22,6 +22,7 @@ import sys
 
 DEFAULTS = {"badges": True, "image": True, "architecture": "excalidraw", "progress": True, "quickstart": True,
             "contributing": True}
+ARCHITECTURE_VALUES = ("excalidraw", "any", False, True)   # True: the default, Excalidraw
 BADGE_HOSTS = ("img.shields.io", "badgen.net", "badge.fury.io", "/badge.svg", "/badges/")
 IMAGE = re.compile(r"!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
 HTML_IMAGE = re.compile(r"<img\b[^>]*>", re.I)
@@ -46,12 +47,16 @@ def settings(root):
     unknown = sorted(set(custom) - set(DEFAULTS))
     if unknown:
         raise ValueError(f".harness/config.json: unknown `readme` key(s) {unknown} (known: {sorted(DEFAULTS)})")
-    return dict(DEFAULTS, **custom)
+    conf = dict(DEFAULTS, **custom)
+    if conf["architecture"] not in ARCHITECTURE_VALUES:
+        raise ValueError(f".harness/config.json: unknown `readme.architecture` value {conf['architecture']!r} "
+                         f"(known: \"excalidraw\", \"any\", false)")
+    return conf
 
 
 def images(text):
-    """(alt, target) of every image, Markdown or HTML, outside code blocks."""
-    text = re.sub(r"```.*?```", "", text, flags=re.S)
+    """(alt, target) of every image, Markdown or HTML, outside code blocks and HTML comments."""
+    text = re.sub(r"```.*?```|<!--.*?-->", "", text, flags=re.S)
     found = [(alt.strip(), target) for alt, target in IMAGE.findall(text)]
     for tag in HTML_IMAGE.findall(text):
         src = re.search(r"""\bsrc\s*=\s*["']([^"']+)["']""", tag, re.I)
