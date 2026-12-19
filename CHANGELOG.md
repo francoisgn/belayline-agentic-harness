@@ -7,6 +7,157 @@ Pending changes are fragments in [`changelog.d/`](changelog.d/README.md), moved 
 
 ## Unreleased
 
+## 1.0.0 — 2026-12-19
+
+First stable release: from now on, a change that makes a project act needs 2.0.0. What is stable and what is not
+covered: [BRANCHING-RELEASE §Stability from 1.0.0](docs/BRANCHING-RELEASE.md#stability-from-100).
+
+- **Small fixes on the public surface before 1.0.0** (#285)
+  `harness-sync.sh --help` prints the whole header comment block, the exit codes (3 and 4) included, instead of its first
+  29 lines. The `repo-settings.yml` input is now `require-token`, like every other workflow input; `require_token` stays
+  as a deprecated alias (false from either input is effective; nothing breaks). `issue-reconcile.py` anchors `/claim`
+  and `/release` on the comment's first line with `^`, as `flow-metrics.py` and `orch-state.py` do (CONVENTIONS
+  §GitHub comments); a claim whose first line carries more words after the id now counts there too, as in the two
+  others. The `git update-index --cacheinfo` remedy printed by `harness-sync.sh` when the index is locked quotes its
+  argument, so a path with a space can be pasted. `docs/ADOPTION.md` and the #258 entry list the index entries
+  left alone as "unmerged, skip-worktree, assume-unchanged or intent-to-add".
+  **Action**: for the `settings` job of `harness.yml`, write `require-token: false` instead of `require_token: false`
+  once the pinned harness version is the release that lists this entry (an older pin does not know the new input and
+  fails on it); until then `require_token` keeps working, and still does afterwards, deprecated.
+
+- **The adoption guide matches the surface 1.0.0 freezes** (#284)
+  `docs/ADOPTION.md` now lists every `.harness/config.json` key a vendored script reads (`merge_gate.accept_nits`,
+  `status_check`, `override_permission`, `verdict_permission`, `bypass_label`, `no_review_paths`,
+  `review_required_paths`, `ci_health`, `readme`, `compliance`), says that `branch_model` and `language` are read by
+  prose and agents only, and lists `compliance-plan.py`, `readme-check.py`, `diagrams-render.py`, `doc-links.py`,
+  `tests-ran.py` and `repo-settings.py` among what the project receives, with every seeded file. The label reconcile is no longer said "not
+  shipped": `issue-reconcile.yml` ships; the relay carries a commented `reconcile` job (`schedule`, `workflow_dispatch`). The adoption and update
+  commits read `Belayline: adopt <tag>` and `Belayline: update to <tag>`. `SECURITY.md` supports the latest 1.x. A test
+  fails when a config key read by a script or workflow is missing from the guide.
+  **Action**: none.
+
+- **Reviews: security-finding details have a defined place, and the strip fails closed** (#283)
+  The nine `compliance-*` agents answered "GAPS — security finding, detail sent privately" without saying where the
+  detail went, so it could be lost or end up in the public verdict. They now wrap the verdict, `Agent:` line
+  included, between `=====BEGIN VERDICT=====` and `=====END VERDICT=====` and put the detail after the end marker
+  under "Private details", as `adversarial-reviewer` does; the other findings stay in the block. `/compliance-review`
+  posts only the verdict block, posts nothing from an output missing a marker and asks again, and hands the private
+  details to the operator (or SECURITY.md), never to the PR, an issue, a commit or a log; with neither, it stops and
+  writes the detail in no artefact. `docs/REVIEW-ROUNDS.md` §Traceability holds the rule for both paths: the standard
+  adversarial instruction (`docs/ORCHESTRATION.md` §3), `/lot-finish` and `docs/COMPLIANCE.md` (company agents)
+  follow it, and the AI review workflow no longer claims a detail was "sent". A test pins each of these.
+  **Action**: run `scripts/harness-sync.sh`; a project that overrides a compliance agent, or has a company agent,
+  adds the markers and the "Private details" section to it.
+
+- **Merge gate and orchestrator state: overlapping runs, unordered runs, loose verdict headings, indented fences**
+  (#280). Follow-ups of the round-2 review of #273, all on the side that could answer "may merge" too early.
+  A run now supersedes a run of another check suite only when it started after that run ended: two workflows with a
+  job of the same name, fired together, overlap and are both judged (a draft failure, then "Ready", still passes,
+  #249); when a completed run has no `started_at`, every run that ran is judged, in any order. `orch-state.py` judges
+  the same runs as the gate (the rule is shared in `flow-metrics.py`): before, any old failed run showed "CI red" on a
+  PR the gate let through. A verdict heading of another shape (`**Adversarial review — round 2**`, a colon or text
+  after the parenthesis) is read when a line of its block starts with a verdict word (UNREADABLE when the final line
+  is not readable); a bare `**Adversarial review**` label alone is still no verdict. A fence indented 4 spaces or
+  more at top level is an indented code block, as on GitHub (CommonMark), so it no longer hides what follows.
+  `merge_gate.merge_method` stays out of the template's `config.json` (the method is the repository's choice; see
+  ADOPTION).
+  **Action**: give each job that runs on PRs a unique name across workflows (CONVENTIONS §Pull requests); otherwise
+  none.
+
+- **Scripts that write to GitHub declare their JSON body** (#274)
+  `issue-reconcile.py`, `doc-steward.py`, `merge-gate.py`, `orch-state.py` and `repo-settings.py` sent a JSON body
+  without a `Content-Type`, so urllib declared a form type. github.com tolerates it, the agent proxy of a cloud
+  session answers `415 Request bodies must declare Content-Type: application/json`: `issue-reconcile.py --apply`
+  stopped after 68 of 71 changes. They now set `Content-Type: application/json` when, and only when, they send a
+  body. A test builds each script's real request and checks the header with and without a body.
+  **Action**: none (run `scripts/harness-sync.sh` at the next sync to receive the five scripts).
+
+- **The Xcode handoff line is printed only for a project with an Apple target** (#267)
+  The session-start hook printed "Cloud session (Linux): no Xcode build here… handoff to the Mac" in every cloud
+  session, noise for a project with no Apple target. It now prints it only when an `*.xcodeproj`, `*.xcworkspace`,
+  `Package.swift` or `project.yml` exists at the repository root or one level below. A test covers both cases.
+  **Action**: none for a project with an Apple target; a project without one stops seeing the line at the next
+  `scripts/harness-sync.sh` (vendored copy).
+
+- **Reviewer prompts no longer cap the verdict's size** (#266)
+  A prompt audit flagged fixed output sizes as undersized budgets: on a large diff a cap ("under 300 words" in
+  `adversarial-reviewer`, "under 400 words" in the nine `compliance-*` agents, "report in 5 lines" in `/lot-start`)
+  pushes the model to merge or drop findings. The caps are gone; each finding gets what the author needs to act on it
+  and no more, sized by that, never by a count, and the verdict keeps its format. `docs/USAGE.md` §6 documents how to
+  run `/doctor prompt-audit` on the harness (path, read-only flags, git version), and a test fails if a word cap comes
+  back.
+  **Action**: none; wording only. A project that wants a size limit sets it in its own reviewer override.
+
+- **Executable bit recorded in git's index under `core.fileMode=false`** (#258)
+  In a clone with `core.fileMode=false` (the Windows default, also set by some Git GUIs), `chmod +x` never reaches
+  git's index, so a vendored script was committed 100644 and pre-commit's `check-shebang-scripts-are-executable` still
+  failed. `harness-sync.sh` now records 100755 in the index for the scripts it vendors: the mode only for a tracked file
+  (its staged content is kept), `git add --chmod=+x` for a file it has just created; nothing else is staged, and an
+  unmerged, skip-worktree, assume-unchanged or intent-to-add entry is left alone, and so is an entry another git
+  client changed during the sync (re-read just before the write); a locked index is a conflict (exit 3) whose line gives the command to run
+  once the index is writable. Review the update with `git status` and `git diff HEAD`: plain `git diff` leaves out
+  these staged entries (`docs/ADOPTION.md`, `/harness-update`).
+  `--check` reports a vendored script whose index mode is 100644 as `(executable bit in the git index)`. Seeds keep
+  the mode the project gives them.
+  **Action**: on a `core.fileMode=false` clone, run `scripts/harness-sync.sh` and commit: it fixes the index mode of
+  the scripts already vendored. Elsewhere, none.
+
+- **`readme-progress.py` handles lots tracked as one issue** (#256)
+  An epic with no sub-issue used to render as `⚠ no sub-issue` 0/0, so a project with one `type: epic` issue per lot
+  got a useless table. Such an epic is now a leaf lot: its state comes from the issue itself (labels, linked PRs,
+  closed = 🟢 shipped), its progress shows 1/1 or 0/1, and closed lot epics stay listed. An umbrella epic whose
+  sub-issues are all `type: epic` is no longer a row. Epics that have sub-issues are unchanged.
+  **Action**: run `scripts/harness-sync.sh` at the next sync, then `readme-progress.py` to regenerate the block;
+  a project that relied on the `⚠ no sub-issue` row will see its state instead.
+
+- **A user-facing change must be reachable from the product's real entry point** (#250)
+  Three screens of a consumer project passed TDD, two reviews and the merge gate yet could be opened only through a
+  Debug launch argument; an engine test stood in for the UI criterion. METHODOLOGY §2 bis and §2 ter, `/intent`, the
+  feature and task forms and `adversarial-reviewer` now require, for a change to what a user sees or does, a criterion
+  that starts from the real entry point (release build, no debug flag or fixture), a test at each criterion's own
+  level, and "reachable from the real entry point" in the definition of done. A screen and its entry point ship in the
+  same issue; the reviewer reports a missing entry point; before asking the operator to act on a device, the
+  orchestrator checks the path exists on the integration branch (ORCHESTRATION §4). New lesson L93. No UI automation is
+  added to core.
+  **Action**: none for a project with a user interface beyond running the next sync; a project without one writes
+  "Not applicable (<reason>)" in the entry-point criterion, and one that disagrees records the override in its
+  `AGENTS.md` "Harness overrides" section.
+
+- **Merge gate: the latest run of each check decides** (#249). `merge-gate.py` read every check run on the head and
+  reported CI red when any had failed, even when a later run of the same check on the same head had passed. A project
+  whose CI fails a job on purpose while the PR is a draft (CI-BUDGET: no macOS run for a draft) stayed blocked after
+  "Ready". Now a run superseded by a later one of the same check (same app and name; later `started_at`, then higher
+  id) is not judged, cancelled runs included. A `skipped` or `neutral` run never supersedes a run that ran, a run that
+  is not completed is always judged (CI not finished), and a run without `started_at` counts as the latest.
+  Known gap: two workflows with a job of the same name are one check; the later run of the two decides.
+  **Action**: none; a project that kept a local copy of the gate for this can return to the vendored one.
+
+- **Merge gate: works without GraphQL, reads two-part verdicts, opt-in approval through conflict merges** (#243).
+  When GraphQL is refused (sandboxed cloud sessions: HTTP 401/403/404/405/407 or a connection failure that is not a
+  timeout), `merge-gate.py` reads the review threads from REST: a thread counts as answered when the PR's author
+  opened or replied in it, a security thread stays open; before, the line stayed `unchecked` and no PR could pass.
+  Known limit: such a thread stays answered after the reviewer writes again, when the author opened it, or when
+  "security" appears only in a reply. The "may merge" line also prints the REST merge call, with the method of the
+  new key `merge_gate.merge_method` (merge, squash or rebase; unset, `MERGE_METHOD` to replace). Verdicts (gate, dashboard, `orch-state.py`) may be a heading
+  `**Adversarial review (<model>, <id>, round <n>)**` (the parenthesis is required) followed by a final line
+  `APPROVED — head <sha>` or `APPROVED, with nits — head <sha>`; a heading without a readable final line is
+  UNREADABLE and blocks; lines inside code fences no longer count, in either form (a fence closes only on a matching
+  one; an indented code block without a fence is not recognised).
+  New key `merge_gate.approval_survives_base_merges` (default false): a two-parent merge whose merged parent is on the
+  base branch keeps the approval; nothing inside that merge commit is reviewed (a conflict resolution, a file added in
+  it), and an octopus merge still needs a new verdict.
+  **Action**: none. A project that kept a local copy of the gate for these (cloud sessions, two-part verdicts) can
+  return to the vendored one; set `approval_survives_base_merges: true` only if conflict resolutions need no review.
+
+- **Vendored scripts keep their executable bit** (#223)
+  Six scripts of the harness were stored without the executable bit in git, so a project that synced them failed
+  pre-commit's `check-shebang-scripts-are-executable` and could not run `./script.py`. They are now mode 100755, and
+  `harness-sync.sh` makes a vendored file executable when its source is, or starts with `#!`, even if the source lost
+  its modes (archive, `core.fileMode false`), whatever the umask. A test fails when a tracked file with a shebang is
+  not 100755.
+  **Action**: run `scripts/harness-sync.sh` at the next sync: it restores the bit on the scripts already vendored
+  (`--check` lists them as `(executable bit)`); the lock does not change.
+
 ## 0.11.0 — 2026-12-17
 
 - **Internal (harness repository only): CodeRabbit review requested once per ready PR** (#261)
