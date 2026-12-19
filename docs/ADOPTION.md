@@ -264,7 +264,7 @@ Other keys, read by the hooks and the skills (missing: default values):
 `doc-steward.yml` and the relay's `config` job; the merge gate and the other scripts ignore it.
 The sections of the scripts that have their own settings are in their rows above or in their script's row of
 [What the project receives](#what-the-project-receives): `ghas` (`licensed`), `job_timeout` (`exceptions`, `ceiling`),
-`toolchain_parity` (`setup_script`, `tools`), `xcodebuild_signing` (`allow`); each script's docstring has the details.
+`toolchain_parity` (`setup_script`, `tools`, `ignore`), `xcodebuild_signing` (`allow`); each script's docstring has the details.
 
 `.harness/config.json` is a project file (created once): a key added by a new version of the harness does not add
 itself to it; without it, the default applies.

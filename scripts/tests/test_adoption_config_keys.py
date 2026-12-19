@@ -18,9 +18,10 @@ READER_GLOBS = ["scripts/*.py", "scripts/*.sh", "scripts/diagrams/*.py", "plugin
 # Names the readers give to the config or to one of its sections
 GET = re.compile(r"""\b(?:config|cfg|conf|data|c|section|gate|custom|ci)\.get\(\s*["']([a-z_]+)["']""")
 LOADS_GET = re.compile(r"""json\.loads?\([^\n]*\)\.get\(\s*["']([a-z_]+)["']""")   # json.loads(...).get("readme", {})
+SECTION_CONST = re.compile(r"""^SECTION\s*=\s*["']([a-z_]+)["']""", re.M)   # SECTION = "toolchain_parity"
 JQ = re.compile(r"""jq\b[^\n]*?['"]\.([a-z_]+(?:\.[a-z_]+)*)""")
 # Fields of GitHub API objects the same readers fetch with `data.get(...)` / `c.get(...)`: not configuration
-API_FIELDS = {"author_association", "created_at", "in_reply_to_id", "parents", "pulls", "runs", "issues", "milestones"}
+API_FIELDS = {"author_association", "created_at", "in_reply_to_id", "parents", "pulls", "runs", "issues", "milestones", "user"}
 # Keys of a script's own report or internal dict, read with the same `.get`: not configuration (`batch_prefix` is
 # `batches.prefix` copied into the merge gate's settings)
 INTERNAL = {"error", "runs_cut", "url", "mark_done", "open_fold", "batch_prefix"}
@@ -51,7 +52,7 @@ def defaults_keys(text):
 def config_keys():
     found = set()
     for path, text in readers():
-        found |= set(GET.findall(text)) | set(LOADS_GET.findall(text)) | defaults_keys(text)
+        found |= set(GET.findall(text)) | set(LOADS_GET.findall(text)) | set(SECTION_CONST.findall(text)) | defaults_keys(text)
         for dotted in JQ.findall(text):
             found |= set(dotted.split("."))
     return found - API_FIELDS - INTERNAL
@@ -63,7 +64,7 @@ class AdoptionConfigKeys(unittest.TestCase):
                          "badges", "compliance", "integration_branch", "protected_branches"} <= config_keys())
 
     def test_every_key_is_in_adoption(self):
-        missing = sorted(k for k in config_keys() if not re.search(rf"\b{re.escape(k)}\b", ADOPTION))
+        missing = sorted(k for k in config_keys() if not re.search(rf"`[^`\n]*\b{re.escape(k)}\b[^`\n]*`", ADOPTION))
         self.assertEqual(missing, [], "config keys read by a script or workflow but absent from docs/ADOPTION.md")
 
     def test_prose_only_keys_are_said_so(self):
