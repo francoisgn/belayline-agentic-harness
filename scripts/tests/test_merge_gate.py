@@ -203,6 +203,35 @@ class CiTests(unittest.TestCase):
         out = gate(state(check_runs=runs))[1]
         self.assertEqual(line(out, "CI green").split(": ", 1)[1], "red: lint (failure)", out)
 
+    def test_a_skipped_or_neutral_run_never_supersedes_a_run_that_ran(self):   # #249 review B1
+        failed = {"id": 1, "name": "test", "status": "completed", "conclusion": "failure",
+                  "started_at": "2026-12-11T04:10:00Z"}
+        for conclusion in ("skipped", "neutral"):
+            with self.subTest(conclusion=conclusion):
+                later = dict(failed, id=2, conclusion=conclusion, started_at="2026-12-11T05:00:00Z")
+                self.assertIn("red: test (failure)", line(gate(state(check_runs=[failed, later]))[1], "CI green"))
+        running = dict(failed, status="in_progress", conclusion=None)
+        later = dict(failed, id=2, conclusion="skipped", started_at="2026-12-11T05:00:00Z")
+        self.assertIn("not finished: test", line(gate(state(check_runs=[running, later]))[1], "CI green"))
+        only_skipped = [dict(later, id=3), later]
+        self.assertTrue(line(gate(state(check_runs=only_skipped))[1], "CI green").startswith("ok"))
+
+    def test_runs_of_two_apps_with_the_same_name_are_judged_apart(self):   # #249 review B2
+        red = {"id": 1, "name": "build", "status": "completed", "conclusion": "failure",
+               "started_at": "2026-12-11T04:10:00Z", "app": {"id": 15368}}
+        green = dict(red, id=2, conclusion="success", started_at="2026-12-11T04:11:00Z", app={"id": 999})
+        self.assertIn("red: build (failure)", line(gate(state(check_runs=[red, green]))[1], "CI green"))
+
+    def test_a_run_without_started_at_or_not_completed_is_never_taken_as_older(self):   # #249 review B3
+        green = {"id": 5, "name": "tests", "status": "completed", "conclusion": "success",
+                 "started_at": "2026-12-11T04:10:00Z"}
+        queued = {"id": 3, "name": "tests", "status": "queued", "conclusion": None, "started_at": None}
+        self.assertIn("not finished: tests", line(gate(state(check_runs=[green, queued]))[1], "CI green"))
+        red = {"id": 6, "name": "tests", "status": "completed", "conclusion": "failure", "started_at": None}
+        self.assertIn("red: tests (failure)", line(gate(state(check_runs=[green, red]))[1], "CI green"))
+        older_running = dict(queued, status="in_progress", started_at="2026-12-11T04:00:00Z")
+        self.assertIn("not finished: tests", line(gate(state(check_runs=[older_running, green]))[1], "CI green"))
+
     def test_no_check_at_all_on_the_head_is_missing(self):
         self.assertTrue(line(gate(state(check_runs=[]))[1], "CI green").startswith("missing"))
 
