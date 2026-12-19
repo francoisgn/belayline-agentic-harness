@@ -46,9 +46,21 @@ STATUS_PREFIX = "status: "
 
 
 VERDICT_RE = re.compile(r"\*\*(Adversarial|AI|Compliance) review[^*\n]*?:\s*"
-                        r"(APPROVED|CHANGES REQUESTED|COMPLIANT|GAPS|OUT OF SCOPE)")
+                        r"(APPROVED|CHANGES REQUESTED|COMPLIANT|GAPS|OUT OF SCOPE|UNREADABLE)")
+# Two-part form (#243): a heading `**Adversarial review (<model>, <id>, round <n>)**` alone on its line, then a final
+# line `APPROVED — head <sha>` (or another verdict word); a heading without one is UNREADABLE, which blocks.
+# The heading needs its parenthesis: a bare `**Adversarial review**` label is not a verdict.
+HEADING_RE = re.compile(r"\*\*((?:Adversarial|AI|Compliance) review[^*:()\n]*\([^*:\n]*\))\*\*\s*$")
+# `APPROVED — head <sha>`, `APPROVED, with nits — head <sha>`; `head` in any case; a dash other than — – - (or none)
+# is not read: the block is UNREADABLE (fail-closed).
+FINAL_RE = re.compile(r"\**(APPROVED|CHANGES REQUESTED|COMPLIANT|GAPS|OUT OF SCOPE)\**"
+                      r"((?:,[ \t]*with nits?)?(?=\s*[—–-]*\s*(?i:head)\s).*)$")
+# A fence opens with 3+ backticks or tildes (any indent: a fence nested in a list item counts) and closes only on a
+# line of the same character, at least as long, and nothing else (CommonMark): `~~~` inside a backtick block does not
+# close it. An indented code block (4 spaces, no fence) is not recognised: its lines are read like any other.
+FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
 VERDICT_SOURCE = {"Adversarial": "adversarial", "AI": "ai", "Compliance": "compliance"}
-VERDICT_PROBLEMS = ("CHANGES REQUESTED", "GAPS")
+VERDICT_PROBLEMS = ("CHANGES REQUESTED", "GAPS", "UNREADABLE")
 VERDICT_IGNORED = "OUT OF SCOPE"
 # "· unverified: N" at the end of a verdict line: points the reviewer could not check (REVIEW-ROUNDS §Traceability)
 UNVERIFIED_RE = re.compile(r"·\s*unverified:\s*(\d+)\W*$", re.I)
@@ -65,14 +77,50 @@ MIN_QUALITY_SAMPLE = 3
 
 
 def verdict_matches(body):
-    """Harness verdict lines of a comment or review body, in order: one VERDICT_RE match per line.
+    """Harness verdicts of a comment or review body, in order: one VERDICT_RE match each.
 
-    At the start of a line only (possibly a `- ` bullet or a `1. ` item): a quote (`>`) or a table row (`|`) does not
-    count; one body can carry several (consolidation by /compliance-review). `m.string` is the whole line, so
-    UNVERIFIED_RE and HEAD_RE apply to it. Shared with merge-gate.py: the verdict format is parsed in one place.
+    Two forms, at the start of a line only (possibly a `- ` bullet or a `1. ` item); a quote (`>`), a table row (`|`)
+    or a line inside a code fence (``` or ~~~) does not count; one body can carry several (consolidation by
+    /compliance-review):
+    - one line, `**Adversarial review (<model>): APPROVED** — head <sha>`;
+    - a heading alone on its line, `**Adversarial review (<model>, <id>, round <n>)**`, then a final line
+      `APPROVED — head <sha>` before the next heading (the last one wins); without it the verdict is UNREADABLE (#243).
+    The final line may say `APPROVED, with nits — head <sha>` and `head` in any case; `head:` or another dash than
+    — – - leaves the block UNREADABLE (fail-closed). A fence closes only on a matching fence (same character, at least
+    as long). Known gap: a verdict in an indented code block (4 spaces, no fence) still counts.
+    The two-part form is matched as the one line it stands for, so for both `m.string` is a verdict line that
+    UNVERIFIED_RE and HEAD_RE apply to. Shared with merge-gate.py and orch-state.py: the format is parsed in one place.
     """
-    return [m for line in body.splitlines() if not line.lstrip().startswith((">", "|"))
-            for m in [VERDICT_RE.match(re.sub(r"^(?:[-*]|\d+[.)])\s+", "", line.strip()))] if m]
+    lines, fence = [], None
+    for line in body.splitlines():
+        f = FENCE_RE.match(line)
+        if fence is None and f and not (f.group(1)[0] == "`" and "`" in f.group(2)):
+            fence = f.group(1)
+            continue
+        if fence is not None:
+            if f and f.group(1)[0] == fence[0] and len(f.group(1)) >= len(fence) and not f.group(2).strip():
+                fence = None
+            continue
+        if not line.lstrip().startswith((">", "|")):
+            lines.append(re.sub(r"^(?:[-*]|\d+[.)])\s+", "", line.strip()))
+    found, heading, final = [], None, None
+
+    def close():
+        if heading is not None:
+            verdict, rest = (final.group(1), final.group(2)) if final else ("UNREADABLE", "")
+            found.append(VERDICT_RE.match(f"**{heading}: {verdict}**{rest}"))
+    for line in lines:
+        one = VERDICT_RE.match(line)
+        head = None if one else HEADING_RE.match(line)
+        if one or head:
+            close()
+            heading, final = (head.group(1).rstrip(), None) if head else (None, None)
+            if one:
+                found.append(one)
+        elif heading is not None:
+            final = FINAL_RE.match(line) or final
+    close()
+    return found
 
 
 def review_events(pull):

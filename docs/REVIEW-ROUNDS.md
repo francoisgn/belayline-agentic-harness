@@ -36,7 +36,10 @@ checks the change against the **intent**, the second checks the **code** on its 
   Two deltas need **no** new verdict, the merge gate keeps the approval (#233): a merge of the base branch that brings
   nothing but the base's content, and the nits the verdict asks for ("APPROVED, with nits" or a `Nits:` list),
   committed as `nits: <what>` within the bounds, counted over all nit commits (`.harness/config.json` › merge_gate:
-  `nit_max_files` 3, `nit_max_lines` 20, only files of the approved diff).
+  `nit_max_files` 3, `nit_max_lines` 20, only files of the approved diff). Opt-in, `merge_gate.approval_survives_base_merges`
+  (default false, #243): any two-parent merge whose merged parent is on the base branch keeps the approval (a PR
+  never stays blocked by a conflict). Nothing inside that merge commit is reviewed: a conflict resolution, or a file
+  added in it, passes unread.
   Any other **form-only** delta (wording, formatting, links, line wrapping, or nits the reviewer itself asked for) gets a short
   confirmation from the same reviewer, on the delta only, posted as a verdict on the new head with the usual first
   line (`**Adversarial review (<model>): APPROVED** — head <sha>`, or `CHANGES REQUESTED`). Any other delta (code,
@@ -148,8 +151,13 @@ right if **all** verdicts are visible on the PR, above all the first negative on
   including `CHANGES REQUESTED` / `GAPS` (never only the last `APPROVED`); the first line follows the
   format of its source: `**Adversarial review (<model>): APPROVED | CHANGES REQUESTED** — head <sha>`,
   `**Compliance review <framework> (<model>): COMPLIANT | GAPS | OUT OF SCOPE** — head <sha>`, or
-  `**AI review (<model>): …**` for the review service. The dashboard reads it at the start of a line (possibly
-  as a `- ` bullet or a numbered `1. ` item); a `>` quote or a table row does not count;
+  `**AI review (<model>): …**` for the review service. Also read (#243): a heading alone on its line,
+  `**Adversarial review (<model>, <id>, round <n>)**`, then a final line `APPROVED — head <sha>` (or
+  `CHANGES REQUESTED — head <sha>`, `APPROVED, with nits — head <sha>`); the heading needs its parenthesis, and a
+  heading without a readable final line (`head:`, a dash other than — – -) is UNREADABLE and blocks the merge.
+  The dashboard and the gate read both forms at the start of a line (possibly as a `- ` bullet or a numbered `1. `
+  item); a `>` quote, a table row or a line inside a code fence (closed only by a matching fence) does not count;
+  a line in an indented code block (4 spaces, no fence) still does;
 - a review done before the PR is opened is posted as soon as it opens, in order;
 - a claim the reviewer could not check (host blocked, tool missing, page not readable) is listed under
   **Unverified** in the verdict, and the verdict line ends with `· unverified: N`. A verdict whose points are all
@@ -168,7 +176,10 @@ message ([REVIEW-SERVICE](REVIEW-SERVICE.md#5-coderabbit-in-a-harness-project) �
 therefore becomes, on CodeRabbit threads: **one PR-level summary comment** (each finding with its outcome tag and
 commit, §Convergence), then **resolve** the handled threads; a reply **in a thread** only to decline a finding or to
 ask for a decision. The summary does not mention `@coderabbitai` (a mention is another chat message), and findings
-outside the diff go in it too. Other reviewers' threads keep one reply each.
+outside the diff go in it too. Other reviewers' threads keep one reply each. Without GraphQL (a sandboxed cloud
+session) a thread cannot be resolved, and the merge gate, reading threads from REST, sees only who wrote in them: there
+the session replies **in each handled thread** (one short line: outcome tag and commit), or the thread stays open for
+the gate.
 
 ## Recommended CodeRabbit configuration
 Modelled on the two projects (`.coderabbit.yaml`; the harness seeds the review keys, [REVIEW-SERVICE](REVIEW-SERVICE.md#5-coderabbit-in-a-harness-project)

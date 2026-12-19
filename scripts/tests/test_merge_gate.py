@@ -56,6 +56,12 @@ def fake_http(s, fail=()):
     def http(path, payload=None):
         if any(f in path for f in fail):
             raise mg.FetchError(f"{path}: HTTP 503")
+        if path == "/graphql" and "graphql_error" in s:   # #243: (HTTP status or None, timeout?) of a refused call
+            status, timeout = s["graphql_error"]
+            raise mg.FetchError(f"/graphql: {status or 'connection failed'}", status=status, network=status is None,
+                                timeout=timeout)
+        if path.startswith(f"{base}/pulls/12/comments?"):   # #243: review comments, read when GraphQL is refused
+            return s.get("review_comments", []) if path.endswith("page=1") else []
         if path == "/graphql":
             assert payload and payload["variables"]["number"] == 12
             return {"data": {"repository": {"pullRequest": {"reviewThreads": {
@@ -164,6 +170,68 @@ class CiTests(unittest.TestCase):
         row = line(gate(state(status=status))[1], "CI green")
         self.assertTrue(row.startswith("missing") and "ci/legacy" in row, row)
 
+    def test_a_failed_draft_run_superseded_by_a_green_run_of_the_same_check_is_ignored(self):   # #249
+        runs = [{"id": 1, "name": "App build + tests", "status": "completed", "conclusion": "failure",
+                 "started_at": "2026-12-11T04:10:00Z"},
+                {"id": 2, "name": "App build + tests", "status": "completed", "conclusion": "success",
+                 "started_at": "2026-12-11T04:54:00Z"}]
+        code, out = gate(state(check_runs=runs))
+        self.assertEqual(code, 0, out)
+        self.assertTrue(line(out, "CI green").startswith("ok"), out)
+
+    def test_a_cancelled_run_superseded_by_a_later_run_is_ignored(self):   # #249
+        runs = [{"id": 1, "name": "tests", "status": "completed", "conclusion": "cancelled",
+                 "started_at": "2026-12-11T04:10:00Z"},
+                {"id": 2, "name": "tests", "status": "completed", "conclusion": "success",
+                 "started_at": "2026-12-11T04:11:00Z"}]
+        self.assertTrue(line(gate(state(check_runs=runs))[1], "CI green").startswith("ok"))
+
+    def test_the_latest_run_of_a_check_decides_even_when_it_is_red_or_running(self):   # #249
+        older_green = {"id": 1, "name": "tests", "status": "completed", "conclusion": "success",
+                       "started_at": "2026-12-11T04:10:00Z"}
+        later_red = dict(older_green, id=2, conclusion="failure", started_at="2026-12-11T05:00:00Z")
+        out = gate(state(check_runs=[later_red, older_green]))[1]
+        self.assertIn("red: tests (failure)", line(out, "CI green"), out)
+        later_running = dict(older_green, id=3, status="in_progress", conclusion=None, started_at="2026-12-11T05:00:00Z")
+        out = gate(state(check_runs=[older_green, later_running]))[1]
+        self.assertIn("not finished: tests", line(out, "CI green"), out)
+
+    def test_same_start_time_the_higher_id_is_the_later_run_and_other_names_are_judged_alone(self):   # #249
+        runs = [{"id": 7, "name": "tests", "status": "completed", "conclusion": "failure", "started_at": "2026-12-11T04:10:00Z"},
+                {"id": 9, "name": "tests", "status": "completed", "conclusion": "success", "started_at": "2026-12-11T04:10:00Z"},
+                {"id": 8, "name": "lint", "status": "completed", "conclusion": "failure", "started_at": "2026-12-11T04:00:00Z"}]
+        out = gate(state(check_runs=runs))[1]
+        self.assertEqual(line(out, "CI green").split(": ", 1)[1], "red: lint (failure)", out)
+
+    def test_a_skipped_or_neutral_run_never_supersedes_a_run_that_ran(self):   # #249 review B1
+        failed = {"id": 1, "name": "test", "status": "completed", "conclusion": "failure",
+                  "started_at": "2026-12-11T04:10:00Z"}
+        for conclusion in ("skipped", "neutral"):
+            with self.subTest(conclusion=conclusion):
+                later = dict(failed, id=2, conclusion=conclusion, started_at="2026-12-11T05:00:00Z")
+                self.assertIn("red: test (failure)", line(gate(state(check_runs=[failed, later]))[1], "CI green"))
+        running = dict(failed, status="in_progress", conclusion=None)
+        later = dict(failed, id=2, conclusion="skipped", started_at="2026-12-11T05:00:00Z")
+        self.assertIn("not finished: test", line(gate(state(check_runs=[running, later]))[1], "CI green"))
+        only_skipped = [dict(later, id=3), later]
+        self.assertTrue(line(gate(state(check_runs=only_skipped))[1], "CI green").startswith("ok"))
+
+    def test_runs_of_two_apps_with_the_same_name_are_judged_apart(self):   # #249 review B2
+        red = {"id": 1, "name": "build", "status": "completed", "conclusion": "failure",
+               "started_at": "2026-12-11T04:10:00Z", "app": {"id": 15368}}
+        green = dict(red, id=2, conclusion="success", started_at="2026-12-11T04:11:00Z", app={"id": 999})
+        self.assertIn("red: build (failure)", line(gate(state(check_runs=[red, green]))[1], "CI green"))
+
+    def test_a_run_without_started_at_or_not_completed_is_never_taken_as_older(self):   # #249 review B3
+        green = {"id": 5, "name": "tests", "status": "completed", "conclusion": "success",
+                 "started_at": "2026-12-11T04:10:00Z"}
+        queued = {"id": 3, "name": "tests", "status": "queued", "conclusion": None, "started_at": None}
+        self.assertIn("not finished: tests", line(gate(state(check_runs=[green, queued]))[1], "CI green"))
+        red = {"id": 6, "name": "tests", "status": "completed", "conclusion": "failure", "started_at": None}
+        self.assertIn("red: tests (failure)", line(gate(state(check_runs=[green, red]))[1], "CI green"))
+        older_running = dict(queued, status="in_progress", started_at="2026-12-11T04:00:00Z")
+        self.assertIn("not finished: tests", line(gate(state(check_runs=[older_running, green]))[1], "CI green"))
+
     def test_no_check_at_all_on_the_head_is_missing(self):
         self.assertTrue(line(gate(state(check_runs=[]))[1], "CI green").startswith("missing"))
 
@@ -194,6 +262,18 @@ class ApprovalTests(unittest.TestCase):
         ai = {"body": f"**AI review (model-c): APPROVED** — head {HEAD}",
               "created_at": "2026-11-10T10:00:00Z", "user": {"login": "x"}}
         self.assertTrue(line(gate(state(comments=[quoted, ai]))[1], "adversarial review").startswith("missing"))
+
+    def test_heading_verdict_with_a_final_line_naming_the_head_may_merge(self):   # #243
+        body = f"**Adversarial review (model-b, app.orc.rev.12, round 2)**\n\nNo finding.\n\nAPPROVED — head {HEAD}" + FOOTER
+        code, out = gate(state(comments=[dict(approval(), body=body)]))
+        self.assertEqual(code, mg.EXIT_MAY_MERGE, out)
+
+    def test_a_heading_without_a_readable_final_line_blocks_as_unreadable(self):   # #243
+        body = "**Adversarial review (model-b, app.orc.rev.12, round 3)**\n\nAll good." + FOOTER
+        s = state(comments=[approval(), dict(approval(at="2026-11-10T11:00:00Z"), body=body)])
+        code, out = gate(s)
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+        self.assertIn("UNREADABLE", line(out, "adversarial review APPROVED"), out)
 
     def test_approval_without_a_head_is_missing(self):
         bare = {"body": "**Adversarial review (model-b): APPROVED**", "created_at": "2026-11-10T10:00:00Z",
@@ -327,6 +407,73 @@ class ThreadTests(unittest.TestCase):
         self.assertEqual(code, mg.EXIT_COULD_NOT_CHECK, out)
         self.assertTrue(line(out, "no open review thread").startswith("unchecked"), out)
         self.assertNotIn("may merge", out)
+
+
+def review_comment(cid, login, body="Off by one", reply_to=None, path="src/a.py"):
+    c = {"id": cid, "user": {"login": login}, "body": body, "path": path, "html_url": f"https://x/{cid}"}
+    if reply_to:
+        c["in_reply_to_id"] = reply_to
+    return c
+
+
+class ThreadsWithoutGraphQLTests(unittest.TestCase):   # #243: sandboxed sessions are refused GraphQL
+    def refused(self, comments, status=403, timeout=False):
+        s = state(graphql_error=(status, timeout), review_comments=comments)
+        s["pull"]["user"] = {"login": "author"}
+        return gate(s)
+
+    def test_refused_graphql_falls_back_to_rest_and_an_answered_thread_is_ok(self):
+        comments = [review_comment(1, "coderabbitai[bot]"), review_comment(2, "author", "Fixed in abc1234", reply_to=1)]
+        code, out = self.refused(comments)
+        self.assertEqual(code, mg.EXIT_MAY_MERGE, out)
+        row = line(out, "no open review thread")
+        self.assertTrue(row.startswith("ok") and "REST" in row and "resolution" in row, row)
+
+    def test_a_thread_the_pr_author_opened_counts_as_answered(self):
+        self.assertTrue(line(self.refused([review_comment(1, "author", "Note for the reviewer")])[1],
+                             "no open review thread").startswith("ok"))
+
+    def test_a_thread_without_an_answer_from_the_pr_author_is_missing(self):
+        comments = [review_comment(1, "reviewer"), review_comment(2, "reviewer", "Still there", reply_to=1)]
+        code, out = self.refused(comments)
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+        row = line(out, "no open review thread")
+        self.assertTrue(row.startswith("missing") and "src/a.py" in row and "https://x/1" in row, row)
+
+    def test_a_security_thread_stays_open_even_when_answered(self):
+        comments = [review_comment(1, "reviewer", "Security: token logged"),
+                    review_comment(2, "author", "Fixed", reply_to=1)]
+        row = line(self.refused(comments)[1], "no open review thread")
+        self.assertTrue(row.startswith("missing") and "operator decides" in row, row)
+
+    def test_every_refusal_status_and_a_connection_failure_fall_back(self):
+        for status in (401, 403, 404, 405, 407, None):
+            with self.subTest(status=status):
+                self.assertTrue(line(self.refused([], status=status)[1], "no open review thread").startswith("ok"))
+
+    def test_a_timeout_or_a_server_error_is_not_a_refusal_and_stays_unchecked(self):
+        for status, timeout in ((None, True), (502, False)):
+            with self.subTest(status=status, timeout=timeout):
+                code, out = self.refused([], status=status, timeout=timeout)
+                self.assertEqual(code, mg.EXIT_COULD_NOT_CHECK, out)
+                self.assertTrue(line(out, "no open review thread").startswith("unchecked"), out)
+
+    def test_unreadable_rest_comments_after_a_refusal_are_unchecked(self):
+        s = state(graphql_error=(403, False))
+        s["pull"]["user"] = {"login": "author"}
+        code, out = gate(s, fail=("/pulls/12/comments",))
+        self.assertEqual(code, mg.EXIT_COULD_NOT_CHECK, out)
+        self.assertTrue(line(out, "no open review thread").startswith("unchecked"), out)
+
+    def test_may_merge_prints_the_rest_merge_call_with_the_projects_merge_method(self):   # review of #273, nit
+        out = self.refused([])[1]
+        self.assertIn(f"gh api -X PUT repos/{REPO}/pulls/12/merge -f merge_method=MERGE_METHOD -f sha={HEAD}", out)
+        self.assertNotIn("merge_method=squash", out)
+        s = state(graphql_error=(403, False), review_comments=[])
+        out = gate(s, config={"merge_gate": {"merge_method": "merge"}})[1]
+        self.assertIn(f"gh api -X PUT repos/{REPO}/pulls/12/merge -f merge_method=merge -f sha={HEAD}", out)
+        code, out = gate(s, config={"merge_gate": {"merge_method": "fast-forward"}})
+        self.assertEqual(code, mg.EXIT_COULD_NOT_CHECK, out)
 
 
 class OpenQuestionTests(unittest.TestCase):
