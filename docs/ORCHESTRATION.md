@@ -130,6 +130,30 @@ Before moving the PR to "Ready for review":
   for one scope key, or a row without date or source. No file, no rule. A child's prompt links the file instead of
   copying the rules. Architecture decisions stay in `docs/adr/`.
 
+### Questions to the operator
+
+The operator comes back to a session after a break, or juggles several: a question must be answerable from where
+they land, without scrolling back up the thread.
+
+- **Ask once, complete, inline**: context, the problem, the agent's recommendation first, the alternatives with their
+  one-line trade-off, and the answer options.
+- **A reminder never cites bare numbers** ("still waiting on #250, #671, #149"). It links **one decision sheet**: an
+  artifact when the session can publish one (e.g. Claude Code: the artifacts tools), else a single comment on the
+  umbrella issue or the PR. One row per question:
+
+  | Question (title + issue link) | Intent | Problem | Recommendation | Other scenarios | Answer options |
+  |---|---|---|---|---|---|
+  | Readable title, linked: "Export format (#250)" | what the operator wants | what blocks | first, with why | one line each | A / B / other / defer |
+
+- **One sheet per batch, never a growing one**: once every question on it is answered or deferred, the sheet is
+  deleted (a comment: edited to say so); a later question gets a new sheet. A deferred question goes back to its
+  issue (`status: on-hold` or a comment saying until when), not to the next sheet.
+- An answer that is a standing decision is still recorded in `docs/DECISIONS.md` (above); the sheet is not a record.
+- **Files for the operator are delivered**, never given as a path alone: from a cloud session the operator cannot
+  reach the container's disk. Inline when short, else sent into the session (e.g. Claude Code: `SendUserFile`), an
+  artifact, or a pushed branch with its link.
+- Switch it off: record another practice in the "Harness overrides" section of the project's `AGENTS.md`.
+
 ## 5. Lots in parallel
 - One lot = one branch = **one worktree** (`git worktree add ../<project>-<lot> -b lot/<short-name> origin/<integration>`),
   removed at the end (`git worktree remove`), with its build directories.
