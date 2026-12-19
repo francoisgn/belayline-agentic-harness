@@ -55,8 +55,12 @@ Free order after the header. The rest (FAQ, roadmap, credits) belongs to the pro
   title without its `LOT-…` id cannot be named). With a Lots column, `readme-check.py` only **warns** about ids of
   `docs/LOTS.md` that no row names (a planned lot without issue yet); without it (one epic per lot, hand-written
   table) every id is required. The model is chosen by the data: no config key.
-- **Never guessed**: an epic without sub-issue, or an open issue with zero or several `status:` labels, is shown
-  with a ⚠ mark; such an issue's labels do not choose the state.
+- **Single-issue lots**: an epic with no sub-issue is a leaf lot. Its state comes from the issue itself by the same
+  rules, its progress is 1/1 (closed = 🟢 shipped, closed lots stay listed) or 0/1, and there is no ⚠ for the missing
+  sub-issues. An umbrella epic whose sub-issues are all `type: epic` is not a row: its lots are. Epics that have
+  sub-issues are unchanged.
+- **Never guessed**: an open issue with zero or several `status:` labels is shown with a ⚠ mark; such an issue's
+  labels do not choose the state.
 - `--check` writes nothing and exits 1 if the committed block differs from the issues (diff printed). No token or no
   network: nothing is written, and `--check` says "could not check" (exit 2), never "up to date".
 - The **source of truth stays the issue** ([METHODOLOGY](METHODOLOGY.md)): the table is a view of it, regenerated at

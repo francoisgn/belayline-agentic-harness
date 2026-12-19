@@ -91,9 +91,9 @@ class RowsTests(unittest.TestCase):
         self.assertEqual(self.by_issue[6]["state"], "⚪ to do")
         self.assertEqual(self.by_issue[6]["pulls"], [])
 
-    def test_epic_without_sub_issue_is_flagged_not_guessed(self):
-        row = self.by_issue[7]
-        self.assertEqual((row["state"], row["done"], row["total"]), ("⚠ no sub-issue", 0, 0))
+    def test_epic_without_sub_issue_is_a_leaf_lot_with_its_own_state(self):
+        row = self.by_issue[7]   # open, `status: ready`
+        self.assertEqual((row["state"], row["done"], row["total"]), ("⚪ to do", 0, 1))
 
     def test_missing_or_several_status_labels_are_flagged_and_ignored(self):
         # #20 carries `status: claimed` and `status: blocked`: neither is used, the row stays ⚪
@@ -126,6 +126,48 @@ class RowsTests(unittest.TestCase):
             return [{"n": i} for i in range(100)] if path.endswith("page=1") else [{"n": 100}]
         self.assertEqual(len(rp.paged(http, "/x?per_page=100")), 101)
         self.assertEqual(calls, ["/x?per_page=100&page=1", "/x?per_page=100&page=2"])
+
+
+class LeafLotTests(unittest.TestCase):
+    """An epic with no sub-issue is a lot tracked as one issue (#256)."""
+    def lot(self, state="open", labels=("type: epic",), pulls=()):
+        epic = {"number": 50, "title": "LOT-050 Solo", "state": state, "html_url": f"{R}/issues/50",
+                "labels": [{"name": n} for n in labels]}
+        return rp.lot_row(epic, [], list(pulls))
+
+    def test_closed_leaf_is_shipped_one_of_one_without_warning(self):
+        row = self.lot("closed")
+        self.assertEqual((row["state"], row["done"], row["total"]), ("🟢 shipped", 1, 1))
+
+    def test_open_leaf_takes_its_state_from_its_labels(self):
+        for label, state in [("status: claimed", "🔵 in progress"), ("status: blocked", "🔴 blocked"),
+                             ("status: needs-decision", "🔴 blocked"), ("status: on-hold", "⏸ on hold"),
+                             ("status: ready", "⚪ to do")]:
+            with self.subTest(label):
+                row = self.lot(labels=("type: epic", label))
+                self.assertEqual((row["state"], row["done"], row["total"]), (state, 0, 1))
+
+    def test_open_leaf_without_status_label_is_flagged(self):
+        self.assertEqual(self.lot()["state"], "⚪ to do ⚠ #50: no status label")
+
+    def test_open_leaf_with_ready_pull_request_is_in_review(self):
+        pr = {"number": 60, "state": "open", "draft": False, "html_url": f"{R}/pull/60", "body": "Closes #50"}
+        self.assertEqual(self.lot(labels=("type: epic", "status: claimed"), pulls=[pr])["state"], "🟠 in review")
+
+    def test_umbrella_epic_is_not_a_row_but_its_lot_epics_are(self):
+        def issue(n, title, labels):
+            return {"number": n, "title": title, "state": "open", "html_url": f"{R}/issues/{n}",
+                    "labels": [{"name": x} for x in labels]}
+        umbrella = issue(1, "Umbrella", ["type: epic"])
+        lot = issue(2, "LOT-002 A", ["type: epic", "status: ready"])
+        responses = {
+            "/repos/acme/app/issues?labels=type%3A%20epic&state=all&per_page=100&page=1": [umbrella, lot],
+            "/repos/acme/app/pulls?state=all&per_page=100&page=1": [],
+            "/repos/acme/app/issues/1/sub_issues?per_page=100&page=1": [lot],
+            "/repos/acme/app/issues/2/sub_issues?per_page=100&page=1": [],
+        }
+        kind, rows = rp.collect("acme/app", lambda path: responses[path])
+        self.assertEqual((kind, [r["issue"] for r in rows]), ("lot", [2]))
 
 
 class OnHoldTests(unittest.TestCase):
