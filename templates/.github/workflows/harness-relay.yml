@@ -9,7 +9,7 @@ name: Harness relay
 # What it runs, all reusable workflows of the harness reading the project's files on the integration branch:
 #   - issue hygiene on `issues` (and a sweep on `workflow_dispatch`);
 #   - the daily dashboard on `schedule` (and on `workflow_dispatch`);
-#   - the label reconcile from claims on `issue_comment`: disabled until it exists (issue #62), see the `reconcile` job.
+#   - the label reconcile from claims on `issue_comment`: not wired here yet: the reusable `issue-reconcile.yml` ships (schedule, dispatch), see the `reconcile` job.
 # Security (docs/CI-BASELINE.md §2): no project code here; no `pull_request_target`; `permissions: {}` at the top, each
 # job gets only what it needs; one job checks out the integration branch, without a token and running nothing from it,
 # to check that the branch exists and that its .harness/config.json names it; never a PR's code (a comment on a PR runs
@@ -116,15 +116,16 @@ jobs:
     with:
       ref: ${{ needs.config.outputs.branch }}
 
-  # Label reconcile from claims (`/claim`, `/release`, `/unclaim`) and PRs: DISABLED, the harness does not ship it yet (issue #62).
-  # When a harness version has it: uncomment, pin it like the jobs above, extend the `if` of `config`. It must take the
-  # comment through the API, never check out a PR.
+  # Label reconcile from claims (`/claim`, `/release`, `/unclaim`) and PRs: DISABLED: the relay does not call it on `issue_comment` yet.
+  # The reusable `issue-reconcile.yml` ships (it runs on `schedule` and `workflow_dispatch`, never on `issues` events);
+  # to react to a comment, call it from here: uncomment, pin it like the jobs above, extend the `if` of `config`. It must
+  # take the comment through the API, never check out a PR.
   # reconcile:
   #   needs: config
   #   if: needs.config.outputs.relay == 'true' && !github.event.issue.pull_request && contains(fromJSON('["issues", "issue_comment", "schedule"]'), github.event_name)
   #   permissions:
   #     contents: read
   #     issues: write
-  #   uses: <the reconcile workflow of #62, pinned like the jobs above>
+  #   uses: francoisgn/belayline-agentic-harness/.github/workflows/issue-reconcile.yml@<sha> # vX.Y.Z
   #   with:
   #     ref: ${{ needs.config.outputs.branch }}
