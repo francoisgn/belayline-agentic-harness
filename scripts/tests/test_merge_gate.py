@@ -248,17 +248,31 @@ class CiTests(unittest.TestCase):
         after = dict(green, started_at="2026-12-11T04:12:01Z")   # #249: "Ready" after the draft run failed
         self.assertTrue(line(gate(state(check_runs=[red, after]))[1], "CI green").startswith("ok"))
 
-    def test_without_completed_at_or_check_suite_a_run_of_another_suite_is_not_superseded(self):   # #280
+    def test_without_completed_at_a_run_is_not_superseded_and_without_check_suite_the_time_rule_applies(self):   # #280
         red = {"id": 1, "name": "build", "status": "completed", "conclusion": "failure",
                "started_at": "2026-12-11T04:10:00Z", "completed_at": None, "check_suite": {"id": 10}}
         green = dict(red, id=2, conclusion="success", started_at="2026-12-11T05:00:00Z",
                      completed_at="2026-12-11T05:10:00Z", check_suite={"id": 11})
         self.assertIn("red: build (failure)", line(gate(state(check_runs=[red, green]))[1], "CI green"))
-        no_suite = [dict(red, completed_at="2026-12-11T04:20:00Z", check_suite=None),
-                    dict(green, started_at="2026-12-11T04:15:00Z", check_suite=None)]
-        self.assertIn("red: build (failure)", line(gate(state(check_runs=no_suite))[1], "CI green"))
         unparsable = dict(red, completed_at="yesterday")
         self.assertIn("red: build (failure)", line(gate(state(check_runs=[unparsable, green]))[1], "CI green"))
+        # no check suite: judged as two suites, by the time rule
+        no_suite_red = dict(red, completed_at="2026-12-11T04:20:00Z", check_suite=None)
+        overlapping = dict(green, started_at="2026-12-11T04:15:00Z", check_suite=None)
+        self.assertIn("red: build (failure)", line(gate(state(check_runs=[no_suite_red, overlapping]))[1], "CI green"))
+        after = dict(green, started_at="2026-12-11T04:20:01Z", check_suite=None)
+        self.assertTrue(line(gate(state(check_runs=[no_suite_red, after]))[1], "CI green").startswith("ok"))
+
+    def test_a_run_of_another_suite_must_also_start_after_the_earlier_run_started(self):   # #280, review of #288
+        # GitHub reports some runs with completed_at before started_at: such a run is not ended before a run that
+        # started in between
+        red = {"id": 1, "name": "build", "status": "completed", "conclusion": "failure", "check_suite": {"id": 10},
+               "started_at": "2026-12-11T04:10:10Z", "completed_at": "2026-12-11T04:10:00Z"}
+        green = dict(red, id=2, conclusion="success", check_suite={"id": 11},
+                     started_at="2026-12-11T04:10:05Z", completed_at="2026-12-11T04:12:00Z")
+        for runs in ([red, green], [green, red]):
+            with self.subTest(order=[r["id"] for r in runs]):
+                self.assertIn("red: build (failure)", line(gate(state(check_runs=runs))[1], "CI green"))
 
     def test_a_completed_run_without_started_at_never_hides_a_red_run_in_any_order(self):   # #280, review of #273
         for suite in ({"id": 4}, None):

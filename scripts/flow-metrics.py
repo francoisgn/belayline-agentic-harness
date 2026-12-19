@@ -263,11 +263,13 @@ def latest_runs(runs):
       `if:` is false does not hide an earlier failure; only when every run was skipped or neutral does one decide;
     - a run that ran is judged unless a later run that ran supersedes it: in the same check suite (a re-run), the later
       `started_at`, then the higher id; in another check suite (another workflow run: a draft run that failed, then
-      the run of "Ready"), only a run that started strictly after this one's `completed_at`. Two runs that overlap in
-      time are both judged: they may be two workflows with a job of the same name, which the check run cannot tell
-      apart (it does not name its workflow), so a project gives each PR job a unique name (ADOPTION.md);
+      the run of "Ready"), only a run that started strictly after this one's `started_at` and its `completed_at` (GitHub
+      reports some runs with `completed_at` before `started_at`). Two runs that overlap in time are both judged: they
+      may be two workflows with a job of the same name, which the check run cannot tell apart (it does not name its
+      workflow), so a project gives each PR job a unique name (CONVENTIONS.md §Pull requests);
     - when one run that ran has no readable `started_at`, the order is unknown: all the runs that ran are judged;
-      a missing `completed_at` or check suite never lets a run be superseded by another suite.
+      a run without a readable `completed_at` is never superseded by another suite; a run without a check suite is
+      judged as of another suite than every other run (the time rule).
     Fail-closed: data that does not settle the order keeps every run that ran, so a red one stays red."""
     groups = {}
     for r in runs:
@@ -277,10 +279,11 @@ def latest_runs(runs):
         return (r.get("check_suite") or {}).get("id")
 
     def supersedes(later, run):
-        started, ended = _run_time(later.get("started_at")), _run_time(run.get("completed_at"))
+        started, began = _run_time(later.get("started_at")), _run_time(run.get("started_at"))
+        ended = _run_time(run.get("completed_at"))
         if suite(later) is not None and suite(later) == suite(run):
-            return (started, later.get("id") or 0) > (_run_time(run.get("started_at")), run.get("id") or 0)
-        return started is not None and ended is not None and started > ended
+            return (started, later.get("id") or 0) > (began, run.get("id") or 0)
+        return None not in (started, began, ended) and started > ended and started > began
 
     chosen = []
     for items in groups.values():
