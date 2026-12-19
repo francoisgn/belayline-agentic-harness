@@ -48,7 +48,7 @@ its own assessment domain: check that the diff does not let a clear-text PAN lea
 `**Compliance review PCI (<model>): COMPLIANT | GAPS | OUT OF SCOPE** — head <sha>`
 
 Numbered findings: **High / Medium / Low**, `file:line`, requirement + source (standard, number), risk, proposed
-fix. Then a **Verified** list, then **To be confirmed by the QSA**. Under 400 words. A security flaw: only
+fix. Then a **Verified** list, then **To be confirmed by the QSA**. One or two lines per finding; do not restate the diff. A security flaw: only
 "GAPS — security finding, detail sent privately".
 
 ## Sources

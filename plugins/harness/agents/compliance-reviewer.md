@@ -28,5 +28,5 @@ Identifier: the one given on the first line of the prompt (`<project>.<orchestra
 `**Compliance review <framework> (<model>): COMPLIANT | GAPS | OUT OF SCOPE** — head <sha> — spec <path> v<spec-version>`
 
 Numbered findings: **High / Medium / Low**, `file:line`, requirement + source (from the spec), risk, proposed fix.
-Then **Verified**, **To be confirmed by <confirmed_by>**, and if needed **Spec to complete**. Under 400 words. A
+Then **Verified**, **To be confirmed by <confirmed_by>**, and if needed **Spec to complete**. One or two lines per finding; do not restate the diff. A
 security flaw: only "GAPS — security finding, detail sent privately".

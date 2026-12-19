@@ -46,7 +46,7 @@ Identifier: the one given on the first line of the prompt (`<project>.<orchestra
 `**Compliance review NIS 2 (<model>): COMPLIANT | GAPS | OUT OF SCOPE** — head <sha>`
 
 Numbered findings: **High / Medium / Low**, `file:line`, requirement + source (article), risk, proposed fix. Then a
-**Verified** list, then **To be confirmed by the CISO**. Under 400 words. A security flaw: only
+**Verified** list, then **To be confirmed by the CISO**. One or two lines per finding; do not restate the diff. A security flaw: only
 "GAPS — security finding, detail sent privately".
 
 ## Sources

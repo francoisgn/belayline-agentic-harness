@@ -97,3 +97,23 @@ git clone --depth 1 --branch v0.11.0 https://github.com/francoisgn/belayline-age
 2. First lot: `docs/LOTS.md` (plan) and the project's ADR 0001 (architecture), produced by a frontier-tier `plan`
    agent and reviewed by another model.
 3. Enable `security` from the first commit of code: a secret or a vulnerable dependency costs less early.
+
+## 6. Auditing the harness prompts
+
+`/doctor prompt-audit` (Claude Code) flags prompt patterns that hobble a model: all-caps boosters, generic "double-check
+your work", reasoning scaffolds, standing orders to delegate, and **undersized budgets** (a fixed output size, such as
+a word cap, that makes the model cut needed content). It audits only what the session loads: run bare, it reads
+`CLAUDE.md`, `AGENTS.md` and user-level skills, not the plugin, and reports "clean". Give it the path:
+
+```sh
+claude -p "/doctor prompt-audit plugins/harness" --permission-mode plan \
+  --disallowedTools "Edit Write NotebookEdit" --no-session-persistence
+```
+
+- Path: `plugins/harness` in the harness repository, `.harness` or `.claude` in a consumer project.
+- Read-only, in a dedicated worktree: the flags above forbid edits; `git status` must be empty afterwards.
+- On the main checkout with git 2.45 or later the audit orders passages with `git blame`; in a worktree or with an
+  older git it skips that step.
+- Reviewer prompts (`adversarial-reviewer`, `compliance-*`) size a verdict by finding ("one or two lines per
+  finding"), never by a word count; `scripts/tests/test_prompt_word_caps.py` fails if a cap comes back. The audit only
+  flags a security check, it never rewrites one.
