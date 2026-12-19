@@ -180,7 +180,7 @@ right if **all** verdicts are visible on the PR, above all the first negative on
   operator in the session (or through the project's SECURITY.md channel), never in a PR, an issue, a commit or a log.
   If either marker is missing, post nothing from that output and ask the reviewer to answer again. With neither an
   operator nor a SECURITY.md channel, stop, keep the detail out of every written artefact (child report, handoff,
-  commit message) and return only "security finding, detail sent privately";
+  commit message) and return only "security finding, detail withheld";
 - never rewrite or delete a past verdict to "clean up" the PR.
 
 A PR merged with no traced verdict is reported separately (🟠) and leaves the ratio.

@@ -12,7 +12,7 @@ AGENTS = ["compliance-" + n for n in
 BEGIN, END, PRIVATE = "=====BEGIN VERDICT=====", "=====END VERDICT=====", '"Private details"'
 FAIL_CLOSED = "if either marker is missing, post nothing from that output and ask the reviewer to answer again"
 NO_OPERATOR = ("keep the detail out of every written artefact (child report, handoff, commit message) and return only "
-               '"security finding, detail sent privately"')
+               '"security finding, detail withheld"')
 STEP4 = (f"Post each verdict on the PR: only the text between `{BEGIN}` and `{END}`, stripped of anything after it; "
          f"{FAIL_CLOSED}. The {PRIVATE} of a security finding go to the operator (or the project's SECURITY.md "
          "channel), never in the PR, an issue, a commit or a log; without either, stop, " + NO_OPERATOR
@@ -47,6 +47,8 @@ class CompliancePrivateDetailsTests(unittest.TestCase):
     def test_review_rounds_is_the_single_rule(self):
         text = read("docs/REVIEW-ROUNDS.md")
         for needle in (BEGIN, END, PRIVATE, "the author posts only the text between the markers", NO_OPERATOR,
+                       "operator in the session (or through the project's SECURITY.md channel), never in a PR, an issue, "
+                       "a commit or a log.",
                        "word for word (the text between the verdict markers, see the security point below)"):
             self.assertIn(needle, text)
         self.assertIn(FAIL_CLOSED, text.lower())
@@ -67,7 +69,7 @@ class CompliancePrivateDetailsTests(unittest.TestCase):
         self.assertIn("Post on the PR only its verdict block, nothing if a marker is missing (REVIEW-ROUNDS "
                       "§Traceability).", finish)
         ci = read(".github/workflows/ai-review.yml")
-        self.assertIn('detail withheld; ask the operator', ci)
+        self.assertIn('detail withheld; re-run the review in a session', ci)
         self.assertNotIn("sent privately", ci)
         self.assertNotIn("details sent", ci)
 
