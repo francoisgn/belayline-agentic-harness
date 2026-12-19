@@ -364,11 +364,40 @@ class HeadingVerdictTests(unittest.TestCase):   # #243: a heading, then a final 
                 f"**Adversarial review (m): CHANGES REQUESTED** — head {SHA}")   # "```text" does not close
         self.assertEqual(self.parsed(body), [("Adversarial", "CHANGES REQUESTED", SHA)])
 
-    def test_a_heading_needs_its_parenthesis(self):   # review of #273, N4
+    def test_a_bare_heading_label_alone_is_no_verdict(self):   # review of #273, N4
         self.assertEqual(self.parsed("**Adversarial review**\nSee below."), [])
         self.assertEqual(self.parsed("**Compliance review GDPR**"), [])
         self.assertEqual(self.parsed(f"**Compliance review GDPR (opus)**\nGAPS — head {SHA}"),
                          [("Compliance", "GAPS", SHA)])
+
+    def test_a_heading_without_parenthesis_counts_when_a_readable_final_line_follows(self):   # #280
+        for heading in ("**Adversarial review — round 2**", "**Adversarial review (m, round 2: fixes)**",
+                        "**Adversarial review (m, id, round 2) — follow-up**", "**Adversarial review**"):
+            with self.subTest(heading=heading):
+                self.assertEqual(self.parsed(f"{heading}\n\nOne blocker.\n\nCHANGES REQUESTED — head {SHA}"),
+                                 [("Adversarial", "CHANGES REQUESTED", SHA)])
+                self.assertEqual(self.parsed(f"{heading}\nSee below."), [])   # a label alone stays no verdict (N4)
+                # a verdict word the final-line grammar does not read: fail-closed, as for a heading with parenthesis
+                self.assertEqual(self.parsed(f"{heading}\nCHANGES REQUESTED — head: {SHA}"),
+                                 [("Adversarial", "UNREADABLE", None)])
+        p = pull(1)
+        p["comments"] = [comment("c", f"**Adversarial review (m): APPROVED** — head {SHA}"),
+                         comment("c", f"**Adversarial review — round 2**\nCHANGES REQUESTED — head {SHA}")]
+        self.assertEqual([e["problem"] for e in fm.review_events(p)], [False, True])
+
+    def test_a_fence_indented_four_spaces_at_top_level_is_an_indented_code_block(self):   # #280, CommonMark
+        body = (f"**Adversarial review (m): APPROVED** — head {SHA}\n    ```\n"
+                f"**Adversarial review (m): CHANGES REQUESTED** — head {SHA}")
+        self.assertEqual([v for _, v, _ in self.parsed(body)], ["APPROVED", "CHANGES REQUESTED"])
+        body = (f"```\n    ```\n**Adversarial review (m): APPROVED** — head 1234567\n```\n"
+                f"**Adversarial review (m): CHANGES REQUESTED** — head {SHA}")   # "    ```" does not close it
+        self.assertEqual(self.parsed(body), [("Adversarial", "CHANGES REQUESTED", SHA)])
+        body = (f"   ~~~\n**Adversarial review (m): APPROVED** — head 1234567\n   ~~~\n"
+                f"**Adversarial review (m): CHANGES REQUESTED** — head {SHA}")   # 3 spaces: still a fence
+        self.assertEqual(self.parsed(body), [("Adversarial", "CHANGES REQUESTED", SHA)])
+        body = (f"- item\n  - nested\n\n    ```\n    **Adversarial review (m): APPROVED** — head 1234567\n"
+                f"    ```\n**Adversarial review (m): CHANGES REQUESTED** — head {SHA}")   # a fence inside a list item
+        self.assertEqual(self.parsed(body), [("Adversarial", "CHANGES REQUESTED", SHA)])
 
     def test_the_final_line_takes_with_nits_and_any_case_of_head_but_no_unknown_dash(self):   # review of #273, N5
         for final in (f"APPROVED, with nits — head {SHA}", f"APPROVED — HEAD {SHA}", f"APPROVED, with nit - Head {SHA}"):

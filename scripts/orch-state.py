@@ -141,9 +141,10 @@ def claim_holder(comments):
 
 
 def ci_state(runs, combined):
-    """green, red, pending or none, from the check runs and the combined commit status of one sha."""
+    """green, red, pending or none, from the check runs and the combined commit status of one sha. Only the runs that
+    decide are judged, as by the merge gate: a run superseded by a later run of the same check is not (#249, #280)."""
     red = pending = False
-    for r in runs:
+    for r in flow.latest_runs(runs):
         if r.get("status") != "completed":
             pending = True
         elif r.get("conclusion") not in CI_OK:

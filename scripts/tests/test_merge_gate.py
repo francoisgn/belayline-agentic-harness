@@ -172,18 +172,18 @@ class CiTests(unittest.TestCase):
 
     def test_a_failed_draft_run_superseded_by_a_green_run_of_the_same_check_is_ignored(self):   # #249
         runs = [{"id": 1, "name": "App build + tests", "status": "completed", "conclusion": "failure",
-                 "started_at": "2026-12-11T04:10:00Z"},
+                 "started_at": "2026-12-11T04:10:00Z", "completed_at": "2026-12-11T04:10:05Z", "check_suite": {"id": 1}},
                 {"id": 2, "name": "App build + tests", "status": "completed", "conclusion": "success",
-                 "started_at": "2026-12-11T04:54:00Z"}]
+                 "started_at": "2026-12-11T04:54:00Z", "completed_at": "2026-12-11T05:20:00Z", "check_suite": {"id": 2}}]
         code, out = gate(state(check_runs=runs))
         self.assertEqual(code, 0, out)
         self.assertTrue(line(out, "CI green").startswith("ok"), out)
 
     def test_a_cancelled_run_superseded_by_a_later_run_is_ignored(self):   # #249
         runs = [{"id": 1, "name": "tests", "status": "completed", "conclusion": "cancelled",
-                 "started_at": "2026-12-11T04:10:00Z"},
+                 "started_at": "2026-12-11T04:10:00Z", "completed_at": "2026-12-11T04:10:30Z"},
                 {"id": 2, "name": "tests", "status": "completed", "conclusion": "success",
-                 "started_at": "2026-12-11T04:11:00Z"}]
+                 "started_at": "2026-12-11T04:11:00Z", "completed_at": "2026-12-11T04:15:00Z"}]
         self.assertTrue(line(gate(state(check_runs=runs))[1], "CI green").startswith("ok"))
 
     def test_the_latest_run_of_a_check_decides_even_when_it_is_red_or_running(self):   # #249
@@ -197,8 +197,11 @@ class CiTests(unittest.TestCase):
         self.assertIn("not finished: tests", line(out, "CI green"), out)
 
     def test_same_start_time_the_higher_id_is_the_later_run_and_other_names_are_judged_alone(self):   # #249
-        runs = [{"id": 7, "name": "tests", "status": "completed", "conclusion": "failure", "started_at": "2026-12-11T04:10:00Z"},
-                {"id": 9, "name": "tests", "status": "completed", "conclusion": "success", "started_at": "2026-12-11T04:10:00Z"},
+        # a re-run in the same check suite: the higher id is the later attempt, whatever the times say
+        runs = [{"id": 7, "name": "tests", "status": "completed", "conclusion": "failure", "started_at": "2026-12-11T04:10:00Z",
+                 "check_suite": {"id": 3}},
+                {"id": 9, "name": "tests", "status": "completed", "conclusion": "success", "started_at": "2026-12-11T04:10:00Z",
+                 "check_suite": {"id": 3}},
                 {"id": 8, "name": "lint", "status": "completed", "conclusion": "failure", "started_at": "2026-12-11T04:00:00Z"}]
         out = gate(state(check_runs=runs))[1]
         self.assertEqual(line(out, "CI green").split(": ", 1)[1], "red: lint (failure)", out)
@@ -232,11 +235,55 @@ class CiTests(unittest.TestCase):
         older_running = dict(queued, status="in_progress", started_at="2026-12-11T04:00:00Z")
         self.assertIn("not finished: tests", line(gate(state(check_runs=[older_running, green]))[1], "CI green"))
 
+    def test_runs_of_two_check_suites_that_overlap_in_time_are_both_judged(self):   # #280, review of #273 B2
+        red = {"id": 1, "name": "build", "status": "completed", "conclusion": "failure", "check_suite": {"id": 10},
+               "started_at": "2026-12-11T04:10:00Z", "completed_at": "2026-12-11T04:12:00Z"}
+        green = dict(red, id=2, conclusion="success", check_suite={"id": 11},
+                     started_at="2026-12-11T04:10:05Z", completed_at="2026-12-11T04:13:00Z")
+        for runs in ([red, green], [green, red]):
+            with self.subTest(order=[r["id"] for r in runs]):
+                self.assertIn("red: build (failure)", line(gate(state(check_runs=runs))[1], "CI green"))
+        same_second = dict(green, started_at=red["completed_at"])   # started when the red one ended: not after it
+        self.assertIn("red: build (failure)", line(gate(state(check_runs=[red, same_second]))[1], "CI green"))
+        after = dict(green, started_at="2026-12-11T04:12:01Z")   # #249: "Ready" after the draft run failed
+        self.assertTrue(line(gate(state(check_runs=[red, after]))[1], "CI green").startswith("ok"))
+
+    def test_without_completed_at_or_check_suite_a_run_of_another_suite_is_not_superseded(self):   # #280
+        red = {"id": 1, "name": "build", "status": "completed", "conclusion": "failure",
+               "started_at": "2026-12-11T04:10:00Z", "completed_at": None, "check_suite": {"id": 10}}
+        green = dict(red, id=2, conclusion="success", started_at="2026-12-11T05:00:00Z",
+                     completed_at="2026-12-11T05:10:00Z", check_suite={"id": 11})
+        self.assertIn("red: build (failure)", line(gate(state(check_runs=[red, green]))[1], "CI green"))
+        no_suite = [dict(red, completed_at="2026-12-11T04:20:00Z", check_suite=None),
+                    dict(green, started_at="2026-12-11T04:15:00Z", check_suite=None)]
+        self.assertIn("red: build (failure)", line(gate(state(check_runs=no_suite))[1], "CI green"))
+        unparsable = dict(red, completed_at="yesterday")
+        self.assertIn("red: build (failure)", line(gate(state(check_runs=[unparsable, green]))[1], "CI green"))
+
+    def test_a_completed_run_without_started_at_never_hides_a_red_run_in_any_order(self):   # #280, review of #273
+        for suite in ({"id": 4}, None):
+            for green_id, red_id in ((1, 2), (2, 1)):
+                with self.subTest(suite=suite, green_id=green_id):
+                    green = {"id": green_id, "name": "tests", "status": "completed", "conclusion": "success",
+                             "started_at": None, "completed_at": "2026-12-11T04:20:00Z", "check_suite": suite}
+                    red = {"id": red_id, "name": "tests", "status": "completed", "conclusion": "failure",
+                           "started_at": "2026-12-11T04:10:00Z", "completed_at": "2026-12-11T04:11:00Z",
+                           "check_suite": suite}
+                    for runs in ([green, red], [red, green]):
+                        self.assertIn("red: tests (failure)", line(gate(state(check_runs=runs))[1], "CI green"))
+
     def test_no_check_at_all_on_the_head_is_missing(self):
         self.assertTrue(line(gate(state(check_runs=[]))[1], "CI green").startswith("missing"))
 
 
 class ApprovalTests(unittest.TestCase):
+    def test_a_negative_verdict_under_a_heading_without_parenthesis_blocks_an_earlier_approval(self):   # #280
+        later = {"body": f"**Adversarial review — round 2**\n\nA blocker.\n\nCHANGES REQUESTED — head {HEAD[:7]}" + FOOTER,
+                 "created_at": "2026-11-10T11:00:00Z", "user": {"login": "operator"}}
+        code, out = gate(state(comments=[approval(), later]))
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+        self.assertIn("latest verdict is CHANGES REQUESTED", line(out, "adversarial review"))
+
     def test_approval_on_an_older_sha_is_a_stale_approval(self):
         code, out = gate(state(comments=[approval(sha=OLD)]))
         self.assertEqual(code, mg.EXIT_NOT_READY)
@@ -475,6 +522,13 @@ class ThreadsWithoutGraphQLTests(unittest.TestCase):   # #243: sandboxed session
         code, out = gate(s, config={"merge_gate": {"merge_method": "fast-forward"}})
         self.assertEqual(code, mg.EXIT_COULD_NOT_CHECK, out)
 
+
+    def test_the_template_leaves_merge_method_unset_and_adoption_says_why(self):   # #280, review of #273 point 4
+        template = json.loads((ROOT / "templates" / ".harness" / "config.json").read_text(encoding="utf-8"))
+        self.assertNotIn("merge_method", template["merge_gate"])   # "" is refused: there is no neutral value to seed
+        row = next(r for r in (ROOT / "docs" / "ADOPTION.md").read_text(encoding="utf-8").splitlines()
+                   if r.startswith("| `merge_gate.merge_method`"))
+        self.assertIn("not seeded", row.lower())
 
 class OpenQuestionTests(unittest.TestCase):
     def test_unanswered_question_in_the_body_is_missing(self):
