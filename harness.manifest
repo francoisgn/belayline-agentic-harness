@@ -51,6 +51,8 @@ copy      scripts/diagrams/render.py                  .harness/scripts/diagrams-
 copy      scripts/doc-links.py                        .harness/scripts/doc-links.py
 # Doc steward: "anything to fold?" decision, docs PR body, weekly audit issues (doc-steward.yml, STEWARDS.md §2)
 copy      scripts/doc-steward.py                      .harness/scripts/doc-steward.py
+# Messages API engine (`engine: api` of doc-steward.yml and ai-review.yml, without Claude Code); imports doc-steward.py, its neighbour
+copy      scripts/claude-api.py                       .harness/scripts/claude-api.py
 # Operator decisions file: at most one decision in force per scope key (docs-security.yml; off when docs/DECISIONS.md is absent)
 copy      scripts/decisions-check.py                  .harness/scripts/decisions-check.py
 # Every workflow job that runs steps has timeout-minutes (docs-security.yml, CI-BASELINE.md §2 invariant 4)
