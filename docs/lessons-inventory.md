@@ -128,7 +128,7 @@ of that check; **Overlap** a row or rule it duplicates or is a special case of (
 | L92 | partly | Dashboard already flags runs queued with zero jobs (#101); the response stays judgment | None new | |
 | L93 | no | Whether a user can reach a change is judgment (needs the product's entry point); the wording is checked by `test_entry_point.py` | | |
 
-Count check: yes 7 (L50, L52, L59, L64, L72, L74, L83); partly 41; no 41; total 89.
+Count check: yes 7 (L50, L52, L59, L64, L72, L74, L83); partly 41; no 42; total 90.
 
 ## 2. Context cost per session
 

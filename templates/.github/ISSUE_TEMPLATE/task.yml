@@ -23,7 +23,7 @@ body:
     id: scope
     attributes:
       label: Scope and acceptance criteria
-      description: 'What is in, what is out, how we will know it is done. A user-facing change has one criterion that starts from the product''s real entry point (release build, no debug flag or fixture) and names the path; "Not applicable (<reason>)" with no user interface.'
+      description: 'What is in, what is out, how we will know it is done. A user-facing change has one criterion that starts from the product''s real entry point (release build, no debug flag or fixture) and names the path, and is reachable from it when done; "Not applicable (<reason>)" with no user interface.'
     validations:
       required: true
   - type: textarea

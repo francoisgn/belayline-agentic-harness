@@ -62,8 +62,9 @@ An agent does not guess an intent: it reads it. Every work issue carries:
 | `### Success in production` | The signal that shows it works for users, and the expected noise that is not alarming; "Not applicable (<reason>)" for a library, docs, internal tooling | Thread reloads per session up, no rise in 5xx on `/thread`; a few timeouts on slow networks are expected |
 | `### Out of scope`, `### Sources` | What is not done; where the facts come from | — |
 
-**A screen, command or endpoint a client consumes ships with the entry point that exposes it, in the same issue**
-(menu item, route, flag, link). A "wire it later" issue is refused at triage, or the lot is not done (§5).
+**A screen, command or endpoint a client consumes ships with the entry point that exposes it** (menu item, route,
+flag, link): in the same issue, or in the same lot or batch that reaches the integration branch with it, never a later
+one. A "wire it later" issue is refused at triage, or the lot is not done.
 
 One of these sections is missing and it needs a product decision → `status: needs-decision` with the exact
 question; do not code. The issue steward ([STEWARDS](STEWARDS.md) §1) keeps the queue ready.
@@ -205,8 +206,7 @@ spanning several layers must be split into lots.
 - **Unblock when closing**: whoever closes a lot lists the lots that depended on it, checks that no other
   prerequisite blocks them (screenshot, ADR, decision), replaces `status: blocked` with `status: ready` and comments
   "Unblocked by #PR". Otherwise say what still blocks.
-- **Screen and entry point are one lot**: a lot that adds a screen, command or endpoint for a client also adds the
-  way to reach it (§2 bis); splitting them leaves a feature nobody can open.
+- **Screen and entry point** reach the integration branch together (§2 bis).
 - Parallel lots that write the same section of a shared doc: create the common heading first, each lot adds only
   its sub-section (LESSONS L41).
 

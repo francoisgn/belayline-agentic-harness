@@ -2,6 +2,7 @@
 criterion is tested at its own level, a screen ships with its entry point, and the reviewer reports a missing one.
 The rules are prose, so these tests only check that the wording is present where an agent reads it."""
 import pathlib
+import re
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -18,7 +19,7 @@ class EntryPointWordingTests(unittest.TestCase):
         section = text.split("## 2 bis.", 1)[1].split("## 2 ter.", 1)[0]
         self.assertIn("real entry point", section)
         self.assertIn("reachable from the product's real entry point", section)
-        self.assertIn("same issue", section)
+        self.assertIn("same issue, or in the same lot or batch", section)
         self.assertIn("wire it later", section)
 
     def test_methodology_tests_each_criterion_at_its_own_level(self):
@@ -28,11 +29,12 @@ class EntryPointWordingTests(unittest.TestCase):
 
     def test_methodology_keeps_screen_and_entry_point_in_one_lot(self):
         lots = read("docs/METHODOLOGY.md").split("## 5. Lots", 1)[1].split("## 6.", 1)[0]
-        self.assertIn("Screen and entry point are one lot", lots)
+        self.assertIn("Screen and entry point** reach the integration branch together (§2 bis)", lots)
 
     def test_intent_skill_carries_the_rules(self):
         skill = read("plugins/harness/skills/intent/SKILL.md")
-        for phrase in ("real entry point", "own level", "reachable from the product's real entry point", "wire it later"):
+        for phrase in ("real entry point", "own level", "reachable from the product's real entry point", "wire it later",
+                       "same lot or batch"):
             self.assertIn(phrase, skill)
 
     def test_forms_carry_the_rules(self):
@@ -41,6 +43,14 @@ class EntryPointWordingTests(unittest.TestCase):
             self.assertIn("real entry point", text, form)
             self.assertIn("own level", text, form)
         self.assertIn("reachable from the product's real entry point", read(f"{FORMS}/feature.yml"))
+        self.assertIn("reachable from it when done", read(f"{FORMS}/task.yml"))
+
+    def test_inventory_count_check_matches_the_summary(self):
+        text = (ROOT / "docs/lessons-inventory.md").read_text(encoding="utf-8")
+        rows = len(re.findall(r"^\| L\d+ \|", text.split("## 1.", 1)[1].split("Count check", 1)[0], re.M))
+        total = re.search(r"Count check:.*total (\d+)", text).group(1)
+        self.assertEqual(int(total), rows)
+        self.assertIn(f"**{rows} `judgment` rows**", text)
 
     def test_reviewer_reports_a_missing_entry_point(self):
         text = read("plugins/harness/agents/adversarial-reviewer.md")
