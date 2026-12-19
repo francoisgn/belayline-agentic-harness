@@ -154,6 +154,34 @@ class LeafLotTests(unittest.TestCase):
         pr = {"number": 60, "state": "open", "draft": False, "html_url": f"{R}/pull/60", "body": "Closes #50"}
         self.assertEqual(self.lot(labels=("type: epic", "status: claimed"), pulls=[pr])["state"], "🟠 in review")
 
+    def collect_rows(self, epics, subs):
+        responses = {"/repos/acme/app/issues?labels=type%3A%20epic&state=all&per_page=100&page=1": epics,
+                     "/repos/acme/app/pulls?state=all&per_page=100&page=1": []}
+        for n in [e["number"] for e in epics]:
+            responses[f"/repos/acme/app/issues/{n}/sub_issues?per_page=100&page=1"] = subs.get(n, [])
+        return rp.collect("acme/app", lambda path: responses[path])[1]
+
+    @staticmethod
+    def mk(n, title="LOT-0 x", state="open", labels=("type: epic",), reason=None):
+        return {"number": n, "title": title, "state": state, "state_reason": reason, "html_url": f"{R}/issues/{n}",
+                "labels": [{"name": x} for x in labels]}
+
+    def test_leaf_closed_not_planned_or_duplicate_is_not_a_row_but_completed_is_shipped(self):
+        epics = [self.mk(1, state="closed", reason="not_planned"), self.mk(2, state="closed", reason="duplicate"),
+                 self.mk(3, state="closed", reason="completed")]
+        rows = self.collect_rows(epics, {})
+        self.assertEqual([(r["issue"], r["state"]) for r in rows], [(3, "🟢 shipped")])
+
+    def test_mixed_epic_with_epic_and_plain_sub_issues_stays_a_row(self):
+        lot, plain = self.mk(2, "LOT-002 A"), self.mk(3, "task", labels=("status: ready",))
+        rows = self.collect_rows([self.mk(1, "Mixed"), lot], {1: [lot, plain]})
+        self.assertEqual([r["issue"] for r in rows], [1, 2])
+
+    def test_nested_umbrellas_are_skipped_down_to_the_lots(self):
+        top, mid, lot = self.mk(1, "Top"), self.mk(2, "Mid"), self.mk(3, "LOT-003 A", labels=("type: epic", "status: ready"))
+        rows = self.collect_rows([top, mid, lot], {1: [mid], 2: [lot]})
+        self.assertEqual([r["issue"] for r in rows], [3])
+
     def test_umbrella_epic_is_not_a_row_but_its_lot_epics_are(self):
         def issue(n, title, labels):
             return {"number": n, "title": title, "state": "open", "html_url": f"{R}/issues/{n}",

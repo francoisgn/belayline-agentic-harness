@@ -16,7 +16,7 @@ Lot state, first rule that applies (open issues with zero or several `status:` l
   ⚪ to do        otherwise
 An epic with no sub-issue is a leaf lot (a project that tracks each lot as one issue): its state comes from the issue
 itself by the same rules, its progress is 1/1 (closed = 🟢 shipped) or 0/1, and there is no ⚠ for the missing sub-issues.
-An umbrella epic, whose sub-issues are all `type: epic` themselves, is not a row: its lots are.
+A leaf epic closed as not planned or duplicate is not a row (it never shipped). An umbrella epic, whose sub-issues are all `type: epic` themselves, is not a row: its lots are.
 Lots column: the `LOT-…` ids found at the start of the sub-issues' titles, so the block names every lot a milestone-like
 epic holds (readme-check.py requires each id of docs/LOTS.md in the block); the column is absent when none has one.
 A PR belongs to a lot when its body names the epic or one of its sub-issues on an issue line (Closes/Fixes/Resolves/Refs
@@ -181,6 +181,8 @@ def collect(repo, http):
         subs = paged(http, f"/repos/{repo}/issues/{epic['number']}/sub_issues?per_page={PER_PAGE}")
         if subs and all(EPIC_LABEL in _labels(s) for s in subs):
             continue   # umbrella epic: its sub-issues are lots, listed on their own
+        if not subs and epic["state"] == "closed" and epic.get("state_reason") in ("not_planned", "duplicate"):
+            continue   # abandoned, never shipped: neither 🟢 nor a lot to do
         rows.append(lot_row(epic, subs, pulls))
     return "lot", rows
 

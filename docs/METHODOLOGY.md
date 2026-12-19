@@ -153,7 +153,7 @@ counts the issues per status.
 
 `lesson` (proposal for the lessons table) exists only in the harness repository's own `.github/labels.local.json`.
 
-A milestone is a GitHub milestone. A lot is a `type: epic` issue with sub-issues and `LOT-NNN` in its title.
+A milestone is a GitHub milestone. A lot is a `type: epic` issue with `LOT-NNN` in its title, with sub-issues or, for a small lot, none (a single-issue lot).
 Umbrellas carry only `type: epic`, their `status:` and a priority. Add a label to the file **before** using it.
 `issue-hygiene.yml` reports (a single comment, kept up to date) the missing axis.
 
