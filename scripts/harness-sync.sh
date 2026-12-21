@@ -268,7 +268,11 @@ do_block() {
   local src="$1" rel="$2" id="$3" tpl="${4:-}" dest="$TARGET/$2" begin end base out nb ne legacy
   begin="<!-- harness:begin $id -->"
   end="<!-- harness:end $id -->"
-  { printf '%s\n' "$begin"; sed "s/{{HARNESS_VERSION}}/$VERSION/g" "$SRC/$src"; printf '%s\n' "$end"; } >"$WORK/block"
+  # {{COMPLIANCE_REVIEW}}: the `/compliance-review` skill is listed only when it is vendored (#299).
+  local cr=""
+  # shellcheck disable=SC2016 # literal backticks (Markdown), nothing to expand
+  if grep -qxF skill "$WORK/compliance-keep"; then cr='`/compliance-review`, '; fi
+  { printf '%s\n' "$begin"; sed -e "s/{{HARNESS_VERSION}}/$VERSION/g" -e "s|{{COMPLIANCE_REVIEW}}|$cr|g" "$SRC/$src"; printf '%s\n' "$end"; } >"$WORK/block"
   base="$WORK/base" out="$WORK/out"
   if [ -f "$dest" ]; then cp "$dest" "$base"
   elif [ -n "$tpl" ] && [ "$SKIP_SEED" = 0 ]; then cp "$SRC/$tpl" "$base"
