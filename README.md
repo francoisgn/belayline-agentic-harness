@@ -44,7 +44,7 @@ a stronger model. Each building block can be kept, replaced or extended.
 ![Six steps: fetch, sync, configure, work, steer, update, with a new version looping from update back to sync; any coding agent; every building block replaceable](docs/diagrams/leverage.svg)
 
 ```bash
-git clone --depth 1 --branch v0.11.0 https://github.com/francoisgn/belayline-agentic-harness.git ../belayline
+git clone --depth 1 --branch v1.0.0 https://github.com/francoisgn/belayline-agentic-harness.git ../belayline
 ../belayline/scripts/harness-sync.sh --target . --dry-run   # look before writing
 ../belayline/scripts/harness-sync.sh --target .
 ```
@@ -91,19 +91,26 @@ Knowledge flows both ways: propose a lesson born in your project through the "Le
 
 ## Status
 
+🟢 in service and, from 1.0.0, stable; 🟠 not covered by the 1.0 stability promise
+([BRANCHING-RELEASE](docs/BRANCHING-RELEASE.md#stability-from-100)).
+
 <!-- harness:begin progress -->
 | Capability | Status | Where |
 |---|---|---|
-| Method, conventions, lessons, branches, CI budget | 🟢 in service | `docs/` |
+| Method, conventions, lessons, branches, CI budget | 🟢 in service (the wording of the docs may change) | `docs/` |
 | Vendoring, plugin, label and hygiene workflows | 🟢 in service, tested in CI | `scripts/harness-sync.sh`, `.github/workflows/` |
 | Intent, TDD, FinOps, stewards, agent naming | 🟢 0.2.0 | METHODOLOGY, FINOPS, STEWARDS, ORCHESTRATION §7 |
-| Flow dashboard, ratio of PRs with a problem | 🟢 tested offline; 🟠 first real run to observe | `flow-metrics.py`, `flow-report.yml` |
-| Friction KPIs per PR and their bottlenecks (opt-in) | 🟢 tested offline; 🟠 first real run to observe | `pr-kpis.py`, FINOPS §4 |
+| Merge gate, verdict lines, claims | 🟢 tested in CI | `merge-gate.py`, `merge-gate.yml`, CONVENTIONS §Pull requests |
+| Flow dashboard, ratio of PRs with a problem | 🟢 tested offline (the dashboard's text may change; first real run to observe) | `flow-metrics.py`, `flow-report.yml` |
 | Pluggable compliance (agent from the harness, from the company, or spec only) | 🟢 resolution tested | COMPLIANCE §2 |
-| Built-in compliance agents | 🟠 foundation: "(to verify)" identifiers to confirm against the official texts | `plugins/harness/agents/compliance-*.md` |
-| Security pipeline, AI review, repository settings "as code" | 🟠 to validate on a first project | `security.yml`, `ai-review.yml`, `repo-settings.yml` |
-| Living README: badges, Excalidraw diagram, lot progress, Contributing | 🟢 checked in CI; 🟠 to validate on a first project | [README-STANDARD](docs/README-STANDARD.md), `readme-check.py`, `/readme-update` |
+| Security pipeline, repository settings "as code" | 🟢 stable contract, tested offline; field validation on a first project pending | `security.yml`, `repo-settings.yml` |
+| Living README: badges, Excalidraw diagram, lot progress, Contributing | 🟢 checked in CI; to validate on a first project | [README-STANDARD](docs/README-STANDARD.md), `readme-check.py`, `/readme-update` |
 | Tiered CI baseline | 🟢 documented | [CI-BASELINE](docs/CI-BASELINE.md) |
+| Opt-in features: lanes, batches, friction KPIs, post-merge verification, ledger, binary artefacts | 🟠 opt-in, not covered; tested offline | CONVENTIONS, FINOPS §4, METHODOLOGY §2 bis, BRANCHING-RELEASE |
+| Built-in compliance agents | 🟠 not covered: "(to verify)" identifiers to confirm against the official texts (#289) | `plugins/harness/agents/compliance-*.md` |
+| Host handoff (Mac, `needs: host`) | 🟠 not covered: to be generalised (#279) | [MAC-HANDOFF](docs/MAC-HANDOFF.md) |
+| AI review service, CodeRabbit, keyless auth | 🟠 not covered: to validate on a first project; CodeRabbit opt-in workflow to do (#251) | `ai-review.yml`, [REVIEW-SERVICE](docs/REVIEW-SERVICE.md) |
+| Coding agents other than Claude Code | 🟠 not covered: not verified | `AGENTS.md` block |
 <!-- harness:end progress -->
 
 ## Contents
@@ -161,7 +168,9 @@ an ordinary claim, so the project's own sessions skip the issue. Overflow's own 
 ## Versions
 - Security: report a flaw privately, never in an issue ([SECURITY](SECURITY.md)).
 - Semver, tags `vX.Y.Z` on `master`, [CHANGELOG](CHANGELOG.md) at each version ("Action" section for projects).
-  Before 1.0.0, a MINOR may break: the CHANGELOG says so.
+  From 1.0.0, a change to the stable list that makes a project do more than move its pin and run `harness-sync.sh`
+  needs 2.0.0. What is stable (config keys, labels, PR and verdict lines, commands, script flags and exit codes,
+  workflows, skill and agent names) and what is not covered: [BRANCHING-RELEASE](docs/BRANCHING-RELEASE.md#stability-from-100).
 - Origins: distilled from real projects (including an iOS forum client, the public example of [USAGE](docs/USAGE.md));
   inspirations cited:
   [OpenHarness](https://github.com/HKUDS/OpenHarness) (MIT) for the bounded repair loop and the dashboard

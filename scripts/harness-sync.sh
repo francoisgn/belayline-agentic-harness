@@ -34,6 +34,7 @@
 # or a `!` line is only reported.
 # Exit codes: 0 = ok; 1 = --check found drift; 2 = usage or error; 3 = conflicts (files left as they are);
 # 4 = first adoption stopped, nothing written: the integration branch is not the default branch.
+# Exit code 3 also covers an executable bit that could not be recorded in the git index (git's message shown).
 # Bash 3.2 compatible (macOS); python3 only for the jsonmerge mode and to read .harness/config.json.
 set -euo pipefail
 
@@ -52,7 +53,7 @@ while [ $# -gt 0 ]; do
     --force) FORCE=1 ;;
     --skip-workflows) SKIP_WF=1 ;;
     --skip-seed) SKIP_SEED=1 ;;
-    -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) awk 'NR > 1 { if ($0 !~ /^#/) exit; sub(/^# ?/, ""); print }' "$0"; exit 0 ;;  # the whole header comment block
     *) die "unknown option: $1" ;;
   esac
   shift
@@ -150,24 +151,86 @@ wants_exec() {
   [ -x "$1" ] || [ "$(LC_ALL=C head -c 2 "$1" 2>/dev/null | LC_ALL=C tr -d '\000')" = '#!' ]
 }
 
+# With core.fileMode=false (Windows default, some Git GUIs), `chmod` never reaches git's index: `git add` records 100644
+# and pre-commit's check-shebang-scripts-are-executable reads the index (#258). The sync then records the bit there.
+# INDEX_PREFIX: the target's path in the repository (--cacheinfo paths are relative to its root, not to the target).
+INDEX_EXEC=0 INDEX_PREFIX=""
+if [ "$(git -C "$TARGET" rev-parse --is-inside-work-tree 2>/dev/null)" = true ] \
+  && [ "$(git -C "$TARGET" config --bool core.fileMode 2>/dev/null)" = false ]; then
+  INDEX_EXEC=1
+  INDEX_PREFIX="$(git -C "$TARGET" rev-parse --show-prefix 2>/dev/null)" || INDEX_PREFIX=""
+fi
+
+# Executable script $1 (relative to the target) in the index of a core.fileMode=false clone. $2 = 1 if put() just
+# created the file, $3 = 1 if put() already reported a change for it.
+# - one stage-0 entry, mode 100644, no skip-worktree nor intent-to-add flag: a change (--check reports it); the sync
+#   records 100755 for the blob the index already holds, so no content is staged;
+# - no entry and created by this run: `git add --chmod=+x` stages that file only (no other way to give it an index
+#   mode), unless .gitignore ignores it;
+# - unmerged (stages 1-3): left alone, said; skip-worktree, assume-unchanged or intent-to-add (rewriting would drop the
+#   flag), another mode (symlink, submodule), or untracked but not created by this run: left alone.
+# A git command that fails (a locked index) is a conflict (exit 3), never git's own exit code.
+index_exec() {
+  local rel="$1" created="$2" reported="$3" entries err
+  [ "$INDEX_EXEC" = 1 ] || return 0
+  entries="$(git -C "$TARGET" ls-files -s -- "$rel" 2>/dev/null)" || entries=""
+  if [ -z "$entries" ]; then
+    if [ "$created" = 1 ] && [ "$MODE" = apply ] && ! git -C "$TARGET" check-ignore -q -- "$rel" 2>/dev/null; then
+      err="$(git -C "$TARGET" add --chmod=+x -- "$rel" 2>&1)" \
+        || conflict "$rel" "executable bit not recorded in the git index: $(printf '%s\n' "$err" | head -1); once the index is writable, run in the target: git add --chmod=+x -- \"$rel\""
+    fi
+    return 0
+  fi
+  # `ls-files -s`: "<mode> <blob> <stage>\t<path>", one line per stage.
+  if [ "$(printf '%s\n' "$entries" | wc -l | tr -d ' ')" != 1 ] || [ "$(printf '%s\n' "$entries" | cut -f1 | cut -d' ' -f3)" != 0 ]; then
+    say "·" "$rel: unmerged in the git index, executable bit left to the merge"
+    return 0
+  fi
+  case "$entries" in 100644\ *) ;; *) return 0 ;; esac
+  # `ls-files -v`: H = plain entry (not S skip-worktree, h assume-unchanged...); diff-files A = intent-to-add.
+  case "$(git -C "$TARGET" ls-files -v -- "$rel" 2>/dev/null)" in H\ *) ;; *) return 0 ;; esac
+  [ -z "$(git -C "$TARGET" diff-files --name-only --diff-filter=A -- "$rel" 2>/dev/null)" ] || return 0
+  if [ "$reported" = 0 ]; then
+    CHANGES=$((CHANGES + 1))
+    say "~" "$rel (executable bit in the git index)"
+  fi
+  [ "$MODE" = apply ] || return 0
+  # Another git client may have staged the file since the first read: the write would put back the earlier blob.
+  # Re-read just before it and leave a changed entry alone (git has no compare-and-swap on the index, so a window of
+  # one command remains).
+  if [ "$(git -C "$TARGET" ls-files -s -- "$rel" 2>/dev/null)" != "$entries" ]; then
+    conflict "$rel" "index entry changed during the sync, executable bit not recorded; re-run the sync"
+    return 0
+  fi
+  entries="${entries#100644 }"
+  # The remedy keeps the staged blob: `update-index --chmod` and `git add --chmod` would stage the work tree content.
+  err="$(git -C "$TARGET" update-index --cacheinfo "100755,${entries%% *},$INDEX_PREFIX$rel" 2>&1)" \
+    || conflict "$rel" "executable bit not recorded in the git index: $(printf '%s\n' "$err" | head -1); once the index is writable, run: git update-index --cacheinfo \"100755,${entries%% *},$INDEX_PREFIX$rel\" (keeps the staged content)"
+}
+
 # Writes $2 (source or temporary file) to $1 (relative to the target) if it differs, executable when $2 asks for it
-# (wants_exec). Same content but the bit missing: a change too, so --check reports it and the sync repairs it.
+# (wants_exec). Same content but the bit missing: a change too, so --check reports it and the sync repairs it; same
+# for the index mode under core.fileMode=false (index_exec).
 put() {
-  local rel="$1" content="$2" dest="$TARGET/$1" exec_bit=0
+  local rel="$1" content="$2" dest="$TARGET/$1" exec_bit=0 created=0
   if wants_exec "$content"; then exec_bit=1; fi
   if [ -f "$dest" ] && cmp -s "$content" "$dest"; then
-    if [ "$exec_bit" = 0 ] || [ -x "$dest" ]; then return 0; fi
+    [ "$exec_bit" = 1 ] || return 0
+    if [ -x "$dest" ]; then index_exec "$rel" 0 0; return 0; fi
     CHANGES=$((CHANGES + 1))
     say "~" "$rel (executable bit)"
     if [ "$MODE" = apply ]; then chmod a+x "$dest"; fi
+    index_exec "$rel" 0 1
     return 0
   fi
   CHANGES=$((CHANGES + 1))
-  if [ -f "$dest" ]; then say "~" "$rel"; else say "+" "$rel"; fi
-  [ "$MODE" = apply ] || return 0
-  mkdir -p "$(dirname "$dest")"
-  cp "$content" "$dest"
-  if [ "$exec_bit" = 1 ]; then chmod a+x "$dest"; fi
+  if [ -f "$dest" ]; then say "~" "$rel"; else say "+" "$rel"; created=1; fi
+  if [ "$MODE" = apply ]; then
+    mkdir -p "$(dirname "$dest")"
+    cp "$content" "$dest"
+    if [ "$exec_bit" = 1 ]; then chmod a+x "$dest"; fi
+  fi
+  if [ "$exec_bit" = 1 ]; then index_exec "$rel" "$created" 1; fi
 }
 
 conflict() { CONFLICTS=$((CONFLICTS + 1)); say "!" "$1: $2"; }

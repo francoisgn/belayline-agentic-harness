@@ -88,7 +88,7 @@ those of `anthropics/claude-code-action`
      pull-requests: write
      issues: read
      id-token: write
-   uses: francoisgn/belayline-agentic-harness/.github/workflows/ai-review.yml@v0.11.0   # or later
+   uses: francoisgn/belayline-agentic-harness/.github/workflows/ai-review.yml@v1.0.0   # or later
    with:
      anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
      anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
@@ -113,14 +113,14 @@ Claude API but not for Claude Code, e.g. a promotional "API credit" valid for th
 Playground and managed agents: with it, the action fails with `400 billing_error` ("Credit balance is too low") while a
 plain Messages call with the same key or federated token succeeds (observed on 2026-12-17 on an organisation holding such credit; the credit's own terms list the products it
 covers). For that case both workflows take the input `engine: api` (default
-`claude-code`, unchanged), which replaces Claude Code by direct calls to `POST /v1/messages`
+`claude-code`, unchanged), which replaces Claude Code (harness 1.1.0 or later) by direct calls to `POST /v1/messages`
 (`.harness/scripts/claude-api.py`, standard library, `anthropic-version: 2026-10-21`,
 [API versions](https://platform.claude.com/docs/en/api/versioning)):
 
 | | `claude-code` (default) | `api` |
 |---|---|---|
 | Credentials | `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` or federation | `ANTHROPIC_API_KEY` (`x-api-key`) or federation (the step exchanges the OIDC token itself, [token exchange](https://platform.claude.com/docs/en/manage-claude/wif-reference#token-exchange-request); JWT and token masked, never on a command line). `CLAUDE_CODE_OAUTH_TOKEN` alone → skipped with a notice |
-| Review | an agent that reads the repository, incremental after its first review | one call over the diff (`base...head`, truncated past 150 kB and then said so), the rules (`CLAUDE.md`, `AGENTS.md`, `ESSENTIALS.md`, `LESSONS.md`, project instructions) and the script **read from the base branch**, never from the PR head; one comment per head (hidden marker `belayline-ai-review head=<sha>`, a re-run posts nothing), same format, the verdict line names the model the API reports |
+| Review | an agent that reads the repository, incremental after its first review | one call over the diff (`base...head`, truncated past 150 kB and then said so), the rules (`CLAUDE.md`, `AGENTS.md`, `ESSENTIALS.md`, `LESSONS.md`, project instructions) and the script **read from the base branch**, never from the PR head; one comment per head (hidden marker `belayline-ai-review head=<sha>`, a re-run posts nothing), same format; the workflow writes the verdict line itself (model the API reports, reviewed head) and refuses a reply holding a second one |
 | Doc steward | an agent edits the named files | one call per file a `Docs:` line names (at most 10 per pass, 48 kB each): the file, then per PR its title, body and diff excerpt (truncated). The reply is `NO_CHANGE`, `UNPLACED: <reason>` or the whole file between two marker lines carrying a per-run nonce; it is written to that path only (relative, `.md`, existing regular file, no symlink, never `.github/`, `.harness/`, `.git/`) and never run. A truncated reply, any other text, or a file shrunk by more than half is not applied |
 | Failure | the step fails | a warning, never a red run: no review comment; the steward lists every file not updated as unplaced in its docs PR. A refusal (billing, credential, permission, model) or an outage after one retry stops the pass |
 | Cost | turns of the agent | tokens of the calls, bounded (steward: 400k tokens and 18 minutes of calls per pass); each call's `usage` in the job summary |

@@ -6,8 +6,8 @@ name: Repository settings (reusable)
 #   - `apply: false` (scheduled): drift check; fails if someone changed a setting by hand.
 # Secret REPO_ADMIN_TOKEN: fine-grained token limited to THIS repository, "Administration: read and write" (+ "Metadata:
 # read"). Missing while the settings file exists → the job FAILS (a green job hid settings never applied, #165),
-# on push, manual run and the weekly drift check alike; `require_token: false` turns it into a warning (settings
-# applied by hand on purpose).
+# on push, manual run and the weekly drift check alike; `require-token: false` turns it into a warning (settings applied by
+# hand on purpose). `require_token` is its deprecated alias (#285): false from either input is effective.
 on:
   workflow_call:
     inputs:
@@ -20,7 +20,12 @@ on:
       script:
         type: string
         default: ".harness/scripts/repo-settings.py"
+      require-token:
+        description: "false: a missing REPO_ADMIN_TOKEN is a warning, not a failure (settings applied by hand)"
+        type: boolean
+        default: true
       require_token:
+        description: "Deprecated alias of require-token (#285), kept so existing callers do not break; false from either input wins"
         type: boolean
         default: true
     secrets:
@@ -48,8 +53,11 @@ jobs:
           APPLY: ${{ inputs.apply }}
           FILE: ${{ inputs.file }}
           SCRIPT: ${{ inputs.script }}
-          REQUIRE_TOKEN: ${{ inputs.require_token }}
+          REQUIRE_TOKEN: ${{ inputs.require-token }}
+          REQUIRE_TOKEN_DEPRECATED: ${{ inputs.require_token }}
         run: |
+          # `require_token` is the deprecated alias of `require-token`: false from either one is effective.
+          if [ "$REQUIRE_TOKEN_DEPRECATED" = "false" ]; then REQUIRE_TOKEN=false; fi
           if [ "$APPLY" = "true" ]; then
             python3 "$SCRIPT" --repo "$GITHUB_REPOSITORY" --file "$FILE" --require-token "$REQUIRE_TOKEN" --apply
           else

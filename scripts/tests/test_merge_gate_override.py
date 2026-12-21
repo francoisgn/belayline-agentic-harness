@@ -205,6 +205,55 @@ class AfterApprovalTests(unittest.TestCase):
         self.assertEqual(code, mg.EXIT_NOT_READY, out)
 
 
+class ApprovalAfterBaseMergeTests(unittest.TestCase):   # #243 point 2, opt-in (operator decision 2026-12-10)
+    ON = {"merge_gate": {"approval_survives_base_merges": True}}
+
+    def conflict_merge(self, on_base="behind"):
+        """A base merge after the approval whose conflict was resolved: app/a.py is unlike the base's version."""
+        s = state(commits=[commit(OLD, [BASE_SHA], "feat"), commit(HEAD, [OLD, MAIN], "Merge main into feat")],
+                  on_base={MAIN: on_base})
+        s["compare"].update({f"{OLD}...{HEAD}": [pr_file("app/a.py", "resolved")],
+                             f"{OLD}...{MAIN}": [pr_file("app/a.py", "theirs")]})
+        return s
+
+    def test_off_by_default_a_resolved_conflict_needs_a_new_verdict(self):
+        code, out = gate(self.conflict_merge())
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+        self.assertIn("unlike the base", base.line(out, APPROVAL))
+
+    def test_on_a_merge_whose_parent_is_on_the_base_keeps_the_approval_conflicts_resolved_or_not(self):
+        for status in ("behind", "identical"):
+            with self.subTest(on_base=status):
+                code, out = gate(self.conflict_merge(status), config=self.ON)
+                self.assertEqual(code, mg.EXIT_MAY_MERGE, out)
+                self.assertIn("1 base merge", base.line(out, APPROVAL))
+                self.assertIn("approval_survives_base_merges", base.line(out, APPROVAL))
+
+    def test_on_a_merge_of_a_branch_that_is_not_on_the_base_still_needs_a_new_verdict(self):
+        code, out = gate(self.conflict_merge("ahead"), config=self.ON)
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+        self.assertIn("not on main", base.line(out, APPROVAL))
+
+    def test_on_a_code_commit_after_the_merge_still_needs_a_new_verdict(self):
+        s = self.conflict_merge()
+        s["commits"] = [commit(OLD, [BASE_SHA], "feat"), commit(MID, [OLD, MAIN], "Merge main"), commit(HEAD, [MID], "fix: more")]
+        code, out = gate(s, config=self.ON)
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+        self.assertIn("stale approval", base.line(out, APPROVAL))
+
+    def test_on_an_octopus_merge_needs_a_new_verdict(self):   # review of #273, N3: exactly two parents
+        s = self.conflict_merge()
+        s["commits"][-1] = commit(HEAD, [OLD, MAIN, MID], "Merge main and topic into feat")
+        s["on_base"][MID] = "ahead"
+        code, out = gate(s, config=self.ON)
+        self.assertEqual(code, mg.EXIT_NOT_READY, out)
+        self.assertIn("3 parents", base.line(out, APPROVAL))
+
+    def test_on_but_base_merges_switched_off_the_approval_stays_exact(self):
+        cfg = {"merge_gate": {"approval_survives_base_merges": True, "accept_base_merges": False}}
+        self.assertEqual(gate(self.conflict_merge(), config=cfg)[0], mg.EXIT_NOT_READY)
+
+
 class OverrideTests(unittest.TestCase):
     def blocked(self, *comments):
         return state(comments=[verdict(sha=HEAD, text="CHANGES REQUESTED"), *comments])

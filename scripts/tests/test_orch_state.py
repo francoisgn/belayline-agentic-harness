@@ -280,6 +280,45 @@ class UnclaimSynonymTests(unittest.TestCase):
         self.assertEqual(self.holder(self.c("/claim a.b.c.d"), self.c("/claim e.f.g.h")), "a.b.c.d")
         self.assertEqual(self.holder(self.c("/claim a.b.c.d"), self.c("/unclaim"), self.c("/claim e.f.g.h")), "e.f.g.h")
 
+class FirstLineAnchorTests(unittest.TestCase):
+    """CONVENTIONS §GitHub comments: the claim is the comment's first line; a `/claim` or `/release` further down is ignored (#285)."""
+
+    def holder(self, *comments):
+        h = st.claim_holder(list(comments))
+        return h and h[0]
+
+    def c(self, body, assoc="OWNER"):
+        return {"body": body, "author_association": assoc, "created_at": "2026-12-01T00:00:00Z"}
+
+    def test_claim_not_on_the_first_line_is_ignored(self):
+        self.assertIsNone(self.holder(self.c("Context: x\n/claim a.b.c.d")))
+        self.assertEqual(self.holder(self.c("/claim a.b.c.d\nContext: x")), "a.b.c.d")
+
+    def test_release_not_on_the_first_line_is_ignored(self):
+        self.assertEqual(self.holder(self.c("/claim a.b.c.d"), self.c("Done.\n/release")), "a.b.c.d")
+        self.assertEqual(self.holder(self.c("/claim a.b.c.d"), self.c("Done.\n/unclaim a.b.c.d")), "a.b.c.d")
+
+    def test_patterns_are_anchored_at_the_start(self):
+        self.assertTrue(st.CLAIM_RE.pattern.startswith("^"))
+        self.assertTrue(st.RELEASE_RE.pattern.startswith("^"))
+
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CiStateTests(unittest.TestCase):   # #280: the same latest-run rule as merge-gate.py (#249)
+    RED = {"id": 1, "name": "build", "status": "completed", "conclusion": "failure", "check_suite": {"id": 1},
+           "started_at": "2026-12-11T04:10:00Z", "completed_at": "2026-12-11T04:10:05Z"}
+
+    def test_a_failed_run_superseded_by_a_later_green_run_is_green(self):
+        green = dict(self.RED, id=2, conclusion="success", check_suite={"id": 2},
+                     started_at="2026-12-11T04:54:00Z", completed_at="2026-12-11T05:20:00Z")
+        self.assertEqual(st.ci_state([self.RED, green], {}), "green")
+
+    def test_overlapping_runs_of_two_suites_and_a_later_skipped_run_stay_red(self):
+        overlap = dict(self.RED, id=2, conclusion="success", check_suite={"id": 2},
+                       started_at="2026-12-11T04:10:01Z", completed_at="2026-12-11T04:20:00Z")
+        self.assertEqual(st.ci_state([self.RED, overlap], {}), "red")
+        skipped = dict(self.RED, id=3, conclusion="skipped", started_at="2026-12-11T05:00:00Z")
+        self.assertEqual(st.ci_state([self.RED, skipped], {}), "red")
