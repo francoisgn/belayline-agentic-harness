@@ -42,10 +42,17 @@
      `harness-sync.sh --skip-seed`, and it has to — seed mode is all-or-nothing and would also re-create every
      other project file you deleted or never took (`README.md`, `CONTRIBUTING.md`, `docs/DECISIONS.md`, the
      architecture diagrams, `.github/repo-settings.json`…). The repository variable `HARNESS_SYNC_WORKFLOWS` only
-     lets that sync rewrite the `@vX.Y.Z` references of the workflow files you already have; its PR names what it
-     left alone (🟠 notes), including this missing file. To have the script do the copy, run it yourself:
-     `scripts/harness-sync.sh --source <clone of the harness> --target .` (no `--skip-seed`). Check that
-     `.github/workflows/harness-pr.yml` exists before you start step 2.
+     lets that sync rewrite the `@vX.Y.Z` references of the workflow files you already have.
+     **Nothing in your repository will tell you any of this**: the sync PR's 🟠 notes that name a missing
+     `harness-pr.yml` are printed by your own `harness-sync.yml`, itself a seeded file, so an adopter on 1.0.0 runs
+     the 1.0.0 body and gets a silent sync PR. This entry is the warning. (From a `harness-sync.yml` taken at 1.1.0
+     or later the notes do appear; to get them, replace that file's `Open the draft PR` step with the template's.)
+     To have the script do the copy, run it yourself, from a clone of the harness:
+     `<clone>/scripts/harness-sync.sh --target .` (or `--ref v1.1.0`), with no `--skip-seed` — that is the same
+     run as `/harness-update` and as ADOPTION's manual update, and it also re-creates **every** other seeded file
+     you deleted or never took, with the same all-or-nothing cost. To keep those out, list them under `exclude` in
+     `.harness/config.json` before the run. Check that `.github/workflows/harness-pr.yml` exists before you start
+     step 2.
   2. In your own `harness.yml` — a seeded project file the sync never rewrites:
      - remove `edited`, `labeled`, `unlabeled` and `closed` from the `types:` of its `pull_request` trigger,
        leaving `[opened, reopened, synchronize, ready_for_review]`, and remove the `issue_comment` and
@@ -61,6 +68,6 @@
   `merge-gate.yml`'s concurrency group with `cancel-in-progress`, so one of them shows up cancelled. The copied
   `pr` also carries the template's model-A `flow` value, not yours, until you bring your `with:` across.
   Step 1 without the file copy (references only) changes nothing you can see: your `harness.yml` still carries the
-  metadata actions, so the bug stays exactly as it was — the sync PR's 🟠 notes are what tell you what is still
-  owed. Step 2 without the file is the worst of the three: no PR hygiene and no merge gate run at all, so no
+  metadata actions, so the bug stays exactly as it was — and, as above, no sync PR of yours says so. Step 2
+  without the file is the worst of the three: no PR hygiene and no merge gate run at all, so no
   `merge-gate` status is posted on any PR and, where you made that status a required check, every merge is blocked.

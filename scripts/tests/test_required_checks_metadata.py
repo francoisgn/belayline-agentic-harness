@@ -36,8 +36,9 @@ I2  A caller job in any `pull_request`-triggered workflow must not mention the a
     after the fact and can never be a check. Every other shape is reported, negative or positive, whatever it is
     written with: the parser does not enumerate guard shapes, it refuses any mention it cannot prove harmless.
 I3  The shape of the template is pinned: `harness.yml` carries no metadata action — on `pull_request` or on
-    `pull_request_target` — and no `issue_comment` or `workflow_run` trigger either, the two template files share
-    no job key (CONVENTIONS.md § Pull requests), and each caller is in the file that matches its trigger needs.
+    `pull_request_target` — and its events are an ALLOW-list of the five it has (`push`, `issues`, `schedule`,
+    `pull_request`, `workflow_dispatch`), so any other event, PR-reachable or not, fails closed; the two template
+    files share no job key (CONVENTIONS.md § Pull requests), and each caller is in the file that matches its trigger needs.
     This is also the cost lock: with no metadata run of `harness.yml` there is no scan and no paid AI review to pay
     for on a label.
 
@@ -515,14 +516,20 @@ class RequiredChecksMetadata(unittest.TestCase):
                          "harness.yml owns the required checks: no metadata action in its `pull_request` types, or "
                          "a label pays for a full scan and a paid AI review, and decides them (#313). "
                          "`pull_request_target` counts: its types are read and unioned in.")
-        # X5 of review round 3: a comment or a finished CI run must start no run of the workflow that owns the
-        # required contexts either. Each is a new check suite of that workflow, published with the caller jobs
-        # skipped by their own `github.event_name == 'pull_request'`; `workflow_run` is on GitHub's PR-evaluated
-        # list through its head, and ADOPTION's promotion bullet states the exposure of `issues` and `schedule`
-        # on the assumption that these two are not there. `pull_request_target` is locked out for the same reason
-        # as the metadata actions (X1). `issues` stays: the `issue` job of harness.yml is what it is for.
-        self.assertEqual(trigger_names(harness) & {"issue_comment", "workflow_run", "pull_request_target"},
-                         set(), "those events belong to harness-pr.yml: harness.yml is started by code (#313)")
+        # X5 of review round 3, tightened in round 4 (finding 6): an ALLOW-list, not a deny-list of three. Any
+        # event not named here is a new check suite of the workflow that owns the required contexts, published
+        # with the caller jobs skipped by their own `github.event_name == 'pull_request'` — so it can take a
+        # context away or hand it a green `skipped`. A deny-list let `pull_request_review`,
+        # `pull_request_review_comment`, `deployment_status` and `check_suite` through, all of them reachable
+        # from a PR. These five are what the template has, and they are the budget too: `pull_request` with code
+        # actions only (asserted above), `push` on the labels/settings paths, `issues` (the `issue` job, what the
+        # file is for), `schedule` and `workflow_dispatch`. Adding a sixth is a deliberate act: state why here.
+        self.assertLessEqual(
+            trigger_names(harness), {"push", "issues", "schedule", "pull_request", "workflow_dispatch"},
+            "harness.yml owns the required checks and is started by code only (#313): every other event — "
+            "`issue_comment`, `workflow_run`, `pull_request_target`, `pull_request_review`, `deployment_status`, "
+            "`check_suite` … — opens a check suite of this workflow that a PR's metadata can reach. Put the job "
+            "in harness-pr.yml, which produces no required context.")
         self.assertIn("issue_comment", trigger_names(harness_pr),
                       "the merge gate is re-run by a verdict comment: that trigger lives in harness-pr.yml")
         self.assertTrue(ACTIONS <= pull_request_types(harness_pr),

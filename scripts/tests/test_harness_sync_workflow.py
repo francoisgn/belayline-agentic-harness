@@ -6,7 +6,13 @@ runs a step without `shell:` (`bash -e {0}`), with stubs of `git`, `gh` and `har
 - an open PR of this repository from the branch is a no-op, found by head branch whatever the repository's PR count; a fork's PR is ignored (#299); a closed PR is kept for the
   schedule and re-offered by hand, a merged one (reverted) is re-offered, both from a fresh branch (#299);
 - a branch without PR gets its PR, with no new commit nor push, and a body that does not claim this run's log (#299);
-- no branch and no PR: commit, push, PR.
+- no branch and no PR: commit, push, PR;
+- the two 🟠 notes of #313 over a target's `.github/workflows/`: the missing-`harness-pr.yml` note, which fires only
+  where a `harness.yml` exists, and the "#313 not applied" note, over every shape of a `pull_request` `types:` the
+  awk must read (inline, scalar, block list indented or at the indent of `types:`, flow mapping on one line, on the
+  `on:` line or over two, `pull_request_target`, quoted, indented by four, CRLF) and the shapes it must stay quiet
+  on (an `issues:` types list, `branches: [types-closed]`, a comment naming the actions, and this harness's own
+  templates). Neutralising either condition in the template turns them red.
 """
 import json
 import os
@@ -237,6 +243,74 @@ class WorkflowTest(unittest.TestCase):
             self.assertIn(word, self.calls())
         self.assertIn("sync-output", self.body())
         self.assertIn("Conflicts", self.body())
+
+    # --- the two 🟠 notes of #313 (review round 4, finding 4) -----------------------------------------------------
+
+    def workflows(self, harness=None, harness_pr=None):
+        """Write the target's `.github/workflows/` as the body script will read it (cwd = self.work)."""
+        d = self.work / ".github" / "workflows"
+        d.mkdir(parents=True, exist_ok=True)
+        for name, text in (("harness.yml", harness), ("harness-pr.yml", harness_pr)):
+            p = d / name
+            if text is None:
+                p.unlink(missing_ok=True)
+            else:
+                p.write_bytes(text if isinstance(text, bytes) else text.encode())
+
+    CODE_ONLY = "on:\n  pull_request:\n    types: [opened, reopened, synchronize, ready_for_review]\n"
+    MISSING = "`.github/workflows/harness-pr.yml` is missing"
+    NOT_APPLIED = "#313 not applied"
+
+    def note_body(self, **files):
+        self.workflows(**files)
+        self.run_step("Open the draft PR", STUB_PR_JSON="[]")
+        return self.body()
+
+    def test_missing_harness_pr_note_fires_only_with_a_harness_yml(self):
+        # It fires on a project that has harness.yml without harness-pr.yml…
+        self.assertIn(self.MISSING, self.note_body(harness=self.CODE_ONLY))
+        # …not once the file is there…
+        self.assertNotIn(self.MISSING, self.note_body(harness=self.CODE_ONLY, harness_pr="on: {}\n"))
+        # …and not on a project that uses neither (nit of round 4: no harness.yml, nothing is owed).
+        self.assertNotIn(self.MISSING, self.note_body())
+
+    def test_313_note_fires_on_every_shape_of_a_metadata_trigger(self):
+        shapes = {
+            "inline list": "on:\n  pull_request:\n    types: [opened, edited]\n",
+            "block list indented": "on:\n  pull_request:\n    types:\n      - opened\n      - labeled\n",
+            "block list at the indent of types:": "on:\n  pull_request:\n    types:\n    - unlabeled\n",
+            "scalar": "on:\n  pull_request:\n    types: closed\n",
+            "flow mapping": "on:\n  pull_request: {types: [opened, edited]}\n",
+            "flow mapping on the `on:` line": "on: {pull_request: {types: [opened, labeled]}}\n",
+            "flow mapping over two lines": "on: {pull_request: {types: [\n  opened, edited]}}\n",
+            "pull_request_target": self.CODE_ONLY + "  pull_request_target:\n    types: [labeled]\n",
+            "quoted": "on:\n  pull_request:\n    \"types\": ['opened', 'edited']\n",
+            "indented by four": "on:\n    pull_request:\n        types: [edited]\n",
+            "CRLF": "on:\r\n  pull_request:\r\n    types: [opened, edited]\r\n",
+            "CRLF, block list at the indent of types:": "on:\r\n  pull_request:\r\n    types:\r\n    - closed\r\n",
+        }
+        for name, text in shapes.items():
+            with self.subTest(shape=name):
+                self.assertIn(self.NOT_APPLIED, self.note_body(harness=text, harness_pr="on: {}\n"))
+
+    def test_313_note_stays_quiet_on_a_harness_yml_that_took_the_fix(self):
+        quiet = {
+            "the template's own trigger": self.CODE_ONLY,
+            "flow mapping, code actions only": "on: {pull_request: {types: [opened, synchronize]}}\n",
+            # The metadata actions of OTHER triggers are not the rule: only `pull_request` decides a PR's checks.
+            "issues types": self.CODE_ONLY + "  issues:\n    types: [opened, edited, labeled, closed]\n",
+            "a branch filter that reads like a type": "on:\n  pull_request:\n    branches: [types-closed]\n    types: [opened]\n",
+            "a comment naming the actions": "on:\n  pull_request:\n    types: [opened]  # not edited, labeled\n",
+        }
+        for name, text in quiet.items():
+            with self.subTest(shape=name):
+                self.assertNotIn(self.NOT_APPLIED, self.note_body(harness=text, harness_pr="on: {}\n"))
+
+    def test_the_real_template_of_this_harness_trips_neither_note(self):
+        templates = WORKFLOW.parent
+        self.assertNotIn(self.NOT_APPLIED, self.note_body(
+            harness=(templates / "harness.yml").read_text(),
+            harness_pr=(templates / "harness-pr.yml").read_text()))
 
 
 if __name__ == "__main__":

@@ -144,12 +144,18 @@ left to be discovered in the diff. The rule it breaks stays in force for every l
   shape measured for the fix published that context as `skipped`, which GitHub counts as successful, and so would
   have turned a red or still-running security scan green on a label. The harness refuses that for its own gate
   (`flow-metrics.py`, `latest_runs`, #249/#280) and would not ship it here. 1.0.0 was one day old. What it costs
-  an adopter is both steps of this release's **Action** in the CHANGELOG, and no sync performs either of them:
-  **copying `harness-pr.yml` into `.github/workflows/` by hand** (the weekly sync always runs with
-  `--skip-seed`, so it never creates a seeded file, whatever `HARNESS_SYNC_WORKFLOWS` is set to), then editing
+  an adopter is both steps of this release's **Action** in the CHANGELOG, and no *automatic* sync performs either
+  of them: **copying `harness-pr.yml` into `.github/workflows/` by hand** (the weekly sync always runs with
+  `--skip-seed`, so it never creates a seeded file, whatever `HARNESS_SYNC_WORKFLOWS` is set to; a local run of
+  `harness-sync.sh` without that flag does create it, along with every other seeded file the project deleted,
+  unless they are listed under `exclude` in `.harness/config.json`), then editing
   their own seeded `harness.yml` to cut its trigger down and move three jobs out. Done apart, each half
   misbehaves: the copy alone makes `pr` and `gate` run twice, the edit alone leaves the project with no PR
-  hygiene and no merge gate at all.
+  hygiene and no merge gate at all. The adopter is not warned by their own repository either: the 🟠 notes that
+  name the missing file are printed by `harness-sync.yml`, itself a seeded file, so a project on 1.0.0 runs the
+  1.0.0 body — the CHANGELOG entry is the only warning. At release, the `@vX.Y.Z` references of
+  `templates/.github/workflows/harness-pr.yml` move with those of the other templates: a copy still calling
+  `pr-hygiene.yml@v1.0.0` has neither the caller guard nor the inner one.
 
 ## Binary artefacts
 Heavy delivery outputs that are not code (store visuals, videos, signed builds, PDFs) never go in git, even on a
