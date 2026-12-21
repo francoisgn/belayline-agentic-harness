@@ -12,7 +12,7 @@ lot costs a few lines per PR.
 
 | # | Item | Rule | Checked |
 |---|---|---|---|
-| 1 | **Header** | Title, then the **technology badges** (language, framework, platform, CI, licence), then one sentence: what the product does, for whom | at least one badge before the first `##` |
+| 1 | **Header** | Banner (`docs/assets/header.png`, once it exists), centred title, one sentence: what the product does, for whom, the licence line, then the **technology badges** (language, framework, platform, CI, licence) on one centred row | at least one badge before the first `##` |
 | 2 | **Image** | A screenshot or an image of the product in use, with alt text | one image other than badges; alt present; local file present |
 | 3 | **Architecture** | A diagram of what is delivered: `docs/diagrams/architecture.svg`, `.excalidraw` source versioned next to it | `.svg` image + `.excalidraw` of the same name |
 | 4 | **Progress** | A table, one row per lot (or milestone), between the markers `harness:begin progress` / `harness:end progress` | markers, table, every `LOT-…` of `docs/LOTS.md` cited |
@@ -24,7 +24,10 @@ Free order after the header. The rest (FAQ, roadmap, credits) belongs to the pro
 ## 2. Technology badges
 
 - One badge per component **actually used**, read from the project's manifests, version included. No decorative
-  badge, no more than one line.
+  badge, no more than one line: one centred `<p align="center">` row, at most 8 badges, never bare Markdown badges
+  one per line.
+- Every badge **links to its evidence**: the workflow, the manifest, the licence file. A badge without a link is
+  decoration.
 - Format: `https://img.shields.io/badge/<name>-<version>-<colour>?logo=<slug>&logoColor=white` (slugs:
   simpleicons.org).
 - A **status** badge (CI, latest version, coverage) points to a live source (GitHub workflow badge,
@@ -128,6 +131,10 @@ In `.harness/config.json`; absent = everything on.
             "quickstart": true, "contributing": true }
 ```
 
-- A key set to `false` switches the item off. `"architecture": "any"` accepts any image or a Mermaid block.
+- A key set to `false` switches the item off. `"architecture": "any"` accepts any image or a Mermaid block; any
+  other value than `"excalidraw"` (or `true`), `"any"` or `false` is refused, `null` and `""` included (a typo would otherwise check the wrong thing).
+- The seeded `README.md` also carries the reader's layout: a commented banner slot, `## How it works` (the diagram,
+  then the same facts as text, for agents that do not see images) and a `## Source map` between
+  `<!-- readme:begin sitemap -->` markers. They are suggestions, not checked.
 - `"readme": false` switches everything off (configuration repository, internal library without lots).
 - A README already in place is not replaced: `readme-check.py` lists the gaps, the project chooses which to close.
