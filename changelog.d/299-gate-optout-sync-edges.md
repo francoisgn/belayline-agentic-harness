@@ -7,7 +7,10 @@
   fresh `chore/harness-sync-<tag>-<run id>` branch; when the branch exists without a PR, the PR body says an earlier
   run built it and no longer claims this run's log. The `CLAUDE.md` block lists `/compliance-review` only when the
   skill is vendored (`compliance` is not `[]`).
-  **Action**: for the template `harness-sync.yml`, no action under a pinned version: run `harness-sync.sh` with
-  `HARNESS_SYNC_WORKFLOWS=true` (or copy the file) to get the change. For the `CLAUDE.md` block, run
+  **Action**: for the template `harness-sync.yml`, and for the `merge-gate.yml@vX.Y.Z` pin in `harness.yml` that
+  carries the opt-out fix, no action under a pinned version: run `harness-sync.sh` with `HARNESS_SYNC_WORKFLOWS=true`
+  (it updates both files under `.github/workflows/`, or copy them) to get the changes. For the `CLAUDE.md` block, run
   `harness-sync.sh`: the block is rewritten. A project that set `merge_gate.status_check: false` and saw the status
-  anyway will now see it off; one that relied on the (ignored) `false` must remove it.
+  anyway will now see it off. If that project also lists `merge-gate` in the required checks of its ruleset or branch
+  protection, **every merge will be blocked** (the required status is no longer posted): remove `merge-gate` from the
+  required checks, or set the key back to `true`.
