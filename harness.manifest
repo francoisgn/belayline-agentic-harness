@@ -107,8 +107,12 @@ seed      templates/docs/diagrams/architecture.json        docs/diagrams/archite
 seed      templates/docs/diagrams/architecture.svg         docs/diagrams/architecture.svg
 seed      templates/docs/diagrams/architecture.excalidraw  docs/diagrams/architecture.excalidraw
 seed      templates/.github/workflows/harness.yml       .github/workflows/harness.yml
+# Text and label events of a PR (#313): harness.yml must not run on them, or a metadata run supersedes the suite that
+# produced the required checks. Seeded beside it; an existing copy is the project's, like harness.yml itself.
+seed      templates/.github/workflows/harness-pr-meta.yml .github/workflows/harness-pr-meta.yml
 seed      templates/.github/workflows/harness-sync.yml  .github/workflows/harness-sync.yml
 refbump   -                                           .github/workflows/harness.yml
+refbump   -                                           .github/workflows/harness-pr-meta.yml
 # Relay for a project whose integration branch is not the default branch (docs/ADOPTION.md): it belongs on the
 # DEFAULT branch, so it is never created here; a copy kept on the integration branch gets its references pinned.
 refbump   -                                           .github/workflows/harness-relay.yml

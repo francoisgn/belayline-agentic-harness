@@ -1,0 +1,54 @@
+name: Harness PR metadata
+
+# Companion of harness.yml for the events that change only a PR's TEXT or its LABELS (#313). Project file: adapt it
+# freely; harness-sync.sh only rewrites the `@…` references below (refbump mode), like any action.
+#
+# Why a second file. GitHub judges a required check against the latest run of the workflow that produces it, and each
+# run is a new check suite. When `edited`, `labeled` and `unlabeled` were triggers of harness.yml, every title, body
+# or label change started a run where the `docs`, `security`, `rules` and `review` jobs skip themselves (they have
+# nothing to re-check: the code did not move). A skipped caller job creates no nested check run, so their contexts
+# read "Expected — waiting for status to be reported" and the PR stayed `blocked` with everything green. Those three
+# actions therefore live here, in a workflow that produces no required check; harness.yml keeps the code events
+# (`opened`, `reopened`, `synchronize`, `ready_for_review`, `closed`) and its suite stays the latest one.
+#
+# The jobs below are the ones of harness.yml that must react to text and labels, with the SAME names, so a given PR
+# keeps one `pr / …` and one `gate / …` check whatever the event; only one of the two files runs on any one event.
+# Their inputs are copied from harness.yml: keep them in step (as harness-relay.yml does for `issue` and `flow`).
+# Budget: Linux jobs of a few seconds (1 min billed each); nothing on macOS.
+on:
+  pull_request:
+    types: [edited, labeled, unlabeled]   # text and labels only: never a required check here
+
+permissions: {}
+
+jobs:
+  # PR hygiene: flow, `Closes #n`, ledger section and `Docs:` line — all read from the body, so an edit must re-run it.
+  # Open PRs only: a label set on a merged PR (`ledger: done` by the steward) must not run the hygiene again.
+  pr:
+    if: github.event.pull_request.state == 'open'
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    uses: francoisgn/belayline-agentic-harness/.github/workflows/pr-hygiene.yml@v1.0.0
+    with:
+      # ↓ copied from harness.yml, keep in step
+      flow: "beta:develop beta:hotfix/* master:beta master:hotfix/*"
+      ledger-label: ""
+      # integration-branch: "develop"
+      # lanes: true
+      # roadmap-file: docs/ROADMAP.md
+      # batch-prefix: "batch/"
+
+  # Merge gate: the verdicts, the issue line and the labels it reads can all change without a push, so it re-runs here
+  # too. It publishes the `merge-gate` commit status, not a check run: a status is never superseded by a later suite.
+  gate:
+    permissions:
+      contents: read
+      statuses: write
+      pull-requests: read
+      issues: write
+      checks: read
+    uses: francoisgn/belayline-agentic-harness/.github/workflows/merge-gate.yml@v1.0.0
+    # with:
+    #   ref: develop   # the integration branch, when it is not the default branch

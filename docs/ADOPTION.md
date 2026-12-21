@@ -36,7 +36,7 @@ Why this mechanism (vendoring + plugin + reusable workflows) and its limits: [AD
 | `.harness/lanes/` (`labels.json`, `drift.yml`, `ROADMAP.md`) | copy | Harness: lanes, drift brief, milestone gates; inert until the project opts in ([below](#optional-lanes-drift-brief-milestone-gates)) |
 | `.claude/settings.json` | merge | Project; the harness only **adds** its two hooks if they are missing |
 | `CLAUDE.md`, `AGENTS.md` | marked block | Project, except the block `<!-- harness:begin harness -->…<!-- harness:end harness -->` |
-| `.harness/config.json`, `.github/labels.local.json`, `.github/repo-settings.json`, `.github/pull_request_template.md`, `.github/ISSUE_TEMPLATE/config.yml`, `.github/ISSUE_TEMPLATE/feedback.yml`, `.github/ISSUE_TEMPLATE/bug.yml`, `.github/ISSUE_TEMPLATE/feature.yml`, `.github/ISSUE_TEMPLATE/task.yml`, `docs/lots/TEMPLATE.md`, `docs/compliance/TEMPLATE.md`, `docs/DECISIONS.md`, `.markdownlint-cli2.jsonc`, `.coderabbit.yaml`, `scripts/local-check.sh`, `README.md`, `CONTRIBUTING.md`, `docs/diagrams/architecture.json`, `docs/diagrams/architecture.svg`, `docs/diagrams/architecture.excalidraw`, `.github/workflows/harness.yml`, `.github/workflows/harness-sync.yml` | seed | Project: created if missing, never rewritten (except the `@vX.Y.Z` references of `harness.yml`) |
+| `.harness/config.json`, `.github/labels.local.json`, `.github/repo-settings.json`, `.github/pull_request_template.md`, `.github/ISSUE_TEMPLATE/config.yml`, `.github/ISSUE_TEMPLATE/feedback.yml`, `.github/ISSUE_TEMPLATE/bug.yml`, `.github/ISSUE_TEMPLATE/feature.yml`, `.github/ISSUE_TEMPLATE/task.yml`, `docs/lots/TEMPLATE.md`, `docs/compliance/TEMPLATE.md`, `docs/DECISIONS.md`, `.markdownlint-cli2.jsonc`, `.coderabbit.yaml`, `scripts/local-check.sh`, `README.md`, `CONTRIBUTING.md`, `docs/diagrams/architecture.json`, `docs/diagrams/architecture.svg`, `docs/diagrams/architecture.excalidraw`, `.github/workflows/harness.yml`, `.github/workflows/harness-pr-meta.yml`, `.github/workflows/harness-sync.yml` | seed | Project: created if missing, never rewritten (except the `@vX.Y.Z` references of `harness.yml` and `harness-pr-meta.yml`) |
 | `.gitignore` | one line added | Project: the sync adds `**/.claude/settings.local.json` once at the end (created if missing); a tracked file or a `!` line is only reported |
 | `.harness/VERSION`, `.harness/lock` | generated | Version, harness commit, checksums of the copied files |
 | `.github/workflows/harness-relay.yml` | refbump only | Project, **on the default branch**, only when it is not the integration branch: never created by the sync, which only pins the references of a copy kept on the integration branch ([below](#integration-branch-that-is-not-the-default-branch)) |
@@ -86,6 +86,8 @@ to the session; on the Mac: `gh auth login && gh auth setup-git`).
      and its workflow if it duplicates the `labels` job of `harness.yml`.
    - `.github/workflows/harness.yml`: `push` branch, `flow` (model A or empty), jobs `docs`, `security`, `review` and `steward`
      to enable only if the project does not already have the equivalent; the `flow` job (dashboard) is on by default.
+   - `.github/workflows/harness-pr-meta.yml`: the same `pr` and `gate` inputs as `harness.yml` (it runs those two jobs
+     on `edited`, `labeled` and `unlabeled`, which `harness.yml` must never carry: [required checks](#repository-settings-as-code)).
    - `.harness/config.json` → `compliance`: compliance frameworks whose reviewers are run ([COMPLIANCE](COMPLIANCE.md)). Delete the workflows it replaces (e.g. `branch-flow.yml`).
    - **Repository identity** ([CONVENTIONS](CONVENTIONS.md) §Repository identity): in `.github/repo-settings.json`,
      replace the template's description with one sentence and fill `topics` (5 to 15 keywords); a banner
@@ -336,6 +338,15 @@ script `.harness/scripts/repo-settings.py`) applies it at merge:
 - Required checks: the name of a direct job of a workflow triggered by `pull_request` (the check of a reusable
   workflow's job is called `caller / called`). A wrong name would block every PR: `check-framework.py` verifies it
   for the harness, not for a project's template (verify by hand before adding one).
+- **A required context must come from a workflow that PR metadata events do not trigger** (#313). GitHub judges a
+  required context against the latest run of the workflow that produces it, and each run is a new check suite: if
+  `edited`, `labeled` or `unlabeled` start the workflow that carries `docs`, `security`, `rules` or `review`, those
+  jobs skip themselves there (the code did not move), create no nested check run, and the contexts fall back to
+  "Expected — waiting for status to be reported" — the PR stays `blocked` with everything green. That is why the
+  template keeps those three actions in `harness-pr-meta.yml`, which produces no required check, and why a job you
+  mean to require belongs in `harness.yml` (or a file of your own) with code events only. Immediate workaround on a
+  PR already stuck: convert it to draft, then "Ready for review" again — a re-run of the metadata run does not help,
+  it stays the latest. `scripts/tests/test_required_checks_metadata.py` checks the templates for this shape.
 - **Merge gate as a required check** (opt-in, #236): once the `gate` job of `harness.yml` sets the status
   `merge-gate` on your PRs ([CONVENTIONS](CONVENTIONS.md) §Pull requests, merge procedure), add this rule to the
   `rules` of the ruleset of the integration branch, or the entry to the `required_status_checks` it already has:
