@@ -78,7 +78,8 @@ SHRINK = 0.5              # a reply shorter than half the file is a deletion, no
 REMOVED_SHARE, REMOVED_MIN, NET_REMOVED = 0.2, 5, 20   # lines removed by an update above which it is listed to be checked
 RETRY_STATUSES = {408, 429, 500, 502, 503, 504, 529}
 FATAL_STATUSES = {401, 403, 404}
-FATAL_TYPES = {"billing_error", "authentication_error", "permission_error", "not_found_error"}
+FATAL_TYPES = {"billing_error", "authentication_error", "permission_error", "not_found_error",
+               "redirect_refused"}
 RETRY_WAIT_MAX = 30
 REVIEW_MARKER = "<!-- belayline-ai-review head={sha} -->"
 VERDICT = re.compile(r"\*\*AI review \([^)\n]*\): *(APPROVED|CHANGES REQUESTED)\b([^\n]*)")
@@ -185,6 +186,16 @@ def error_of(data):
     return "unknown_error", str(err or "")[:300]
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """urllib would send the credentials again to wherever a 3xx points: it is an error here."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+OPENER = urllib.request.build_opener(NoRedirect)
+
+
 def post_json(url, headers, payload):
     """POST JSON (GET when `payload` is None); returns (status, parsed body, response headers). No usable answer
     (network, timeout, a 200 that is not JSON): status 0."""
@@ -193,9 +204,11 @@ def post_json(url, headers, payload):
         headers = {**headers, "content-type": "application/json"}
     req = urllib.request.Request(url, data=data, method="GET" if data is None else "POST", headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=CALL_TIMEOUT if url == MESSAGES_URL else AUTH_TIMEOUT) as resp:
+        with OPENER.open(req, timeout=CALL_TIMEOUT if url == MESSAGES_URL else AUTH_TIMEOUT) as resp:
             return resp.status, json.loads(resp.read().decode("utf-8")), dict(resp.headers)
     except urllib.error.HTTPError as e:
+        if 300 <= e.code < 400:
+            return e.code, {"error": {"type": "redirect_refused", "message": "redirect not followed"}}, {}
         try:
             body = json.loads(e.read().decode("utf-8"))
         except (OSError, ValueError, http.client.HTTPException):

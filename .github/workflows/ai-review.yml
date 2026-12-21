@@ -195,23 +195,25 @@ jobs:
           set +e -uo pipefail   # +e: Actions starts bash with -e, which would end the step before its warning
           # Never a red run, never a comment on failure: a warning (the check is never required).
           D="$RUNNER_TEMP/claude-api"; mkdir -p "$D"
-          # Script and rules from the base branch: the PR under review cannot change its reviewer
+          # Script and rules from the base branch: the PR under review cannot change its reviewer. Full ref name: a tag
+          # named origin/<base> would win over the short one
+          BASE="refs/remotes/origin/$BASE_REF"
           for f in "$SCRIPT" "$(dirname "$SCRIPT")/doc-steward.py"; do
-            if ! git show "origin/$BASE_REF:$f" >"$D/$(basename "$f")" 2>/dev/null; then
+            if ! git show "$BASE:$f" >"$D/$(basename "$f")" 2>/dev/null; then
               echo "::warning::AI review (engine api): $f is not on $BASE_REF (run the harness sync): no review."; exit 0
             fi
           done
           ARGS=()
           for f in CLAUDE.md AGENTS.md .harness/docs/ESSENTIALS.md .harness/docs/LESSONS.md "$PROMPT_FILE"; do
             out="$D/rules-$(printf '%s' "$f" | tr '/' '_')"
-            if git show "origin/$BASE_REF:$f" >"$out" 2>/dev/null; then ARGS+=(--instructions "$out"); fi
+            if git show "$BASE:$f" >"$out" 2>/dev/null; then ARGS+=(--instructions "$out"); fi
           done
-          LANGUAGE=$(git show "origin/$BASE_REF:.harness/config.json" 2>/dev/null | jq -r '.language // empty' 2>/dev/null || true)
+          LANGUAGE=$(git show "$BASE:.harness/config.json" 2>/dev/null | jq -r '.language // empty' 2>/dev/null || true)
           # The PR's own .gitattributes (`* -diff`) must not hide its changes: info/attributes wins over it. Git then
           # decides by content, so a real binary stays one line; `--text` would fill the size cap with its bytes.
           ATTRIBUTES=$(git rev-parse --git-path info/attributes)
           if ! { mkdir -p "$(dirname "$ATTRIBUTES")" && printf '* !diff\n' >"$ATTRIBUTES"; } \
-              || ! git diff --no-ext-diff --no-textconv "origin/$BASE_REF...HEAD" >"$D/pr.diff"; then
+              || ! git diff --no-ext-diff --no-textconv "$BASE...HEAD" >"$D/pr.diff"; then
             echo "::warning::AI review (engine api): no diff against origin/$BASE_REF: no review."; exit 0
           fi
           # Keyless (REVIEW-SERVICE.md §4): the script requests the GitHub OIDC token and exchanges it itself
