@@ -285,7 +285,7 @@ class CheckFrameworkTests(unittest.TestCase):
 
     def test_block_skill_list_must_match_the_plugin(self):
         p = self.tmp / "templates/CLAUDE.md.block"
-        p.write_text(p.read_text().replace(", `/lesson-propose`", "", 1))
+        p.write_text(p.read_text().replace("`/lesson-propose`, ", "", 1))
         self.assertIn("lesson-propose", run(self.tmp).stdout)
         shutil.rmtree(self.tmp / "plugins/harness/skills/status-report")
         self.assertIn("status-report", run(self.tmp).stdout)

@@ -350,11 +350,17 @@ c5 '[]'
 ! grep -q . < <(find "$T5/.claude/agents" -name 'compliance-*') && ! skill5 && [ -f "$T5/.claude/agents/adversarial-reviewer.md" ] \
   && [ -f "$T5/.harness/scripts/compliance-plan.py" ] || fail "compliance: [] must vendor no compliance agent nor skill"
 ! grep -q 'compliance-gdpr' "$T5/.harness/lock" || fail "compliance: a gated agent recorded in the lock"
+# The managed block lists /compliance-review only when the skill is vendored (#299).
+blk5() { grep -qF "\`/compliance-review\`" "$T5/CLAUDE.md"; }
+! blk5 && grep -qF "\`/status-report\`, \`/lesson-propose\`, \`/harness-update\`" "$T5/CLAUDE.md" \
+  || fail "compliance: CLAUDE.md block must not list /compliance-review when compliance is []"
 c5 '["gdpr", {"id": "pci", "agent": ".claude/agents/acme-pci.md"}, {"id": "nis2", "enabled": false}]'
 [ "$(run5)" = 0 ] || fail "compliance: enable gdpr: $(cat "$WORK/out")"
 has5 gdpr && skill5 && ! has5 pci && ! has5 nis2 && ! has5 reviewer && ! has5 soc2 \
   || fail "compliance: only gdpr and the skill expected ($(find "$T5/.claude/agents" -name 'compliance-*' | tr '\n' ' '))"
 grep -q 'compliance-gdpr.md' "$T5/.harness/lock" || fail "compliance: enabled agent not recorded in the lock"
+blk5 && grep -qF "\`/status-report\`, \`/compliance-review\`, \`/lesson-propose\`" "$T5/CLAUDE.md" \
+  || fail "compliance: CLAUDE.md block must list /compliance-review once the skill is vendored"
 c5 '["gdpr", {"id": "soc2"}, {"id": "dora", "spec": "docs/compliance/dora.md"}]'
 [ "$(run5)" = 0 ] && has5 gdpr && has5 soc2 && has5 reviewer || fail "compliance: object id or spec entry not vendored"
 [ "$(run5 --check)" = 0 ] || fail "compliance: --check after enabling: $(cat "$WORK/out")"
@@ -367,6 +373,7 @@ c5 '[{"id": "dora", "spec": "docs/compliance/dora.md"}]'
 grep -q 'compliance-soc2.md: .*compliance' "$WORK/out" || fail "compliance: the report must say compliance is not enabled"
 c5 '[]'
 [ "$(run5)" = 0 ] && ! skill5 && ! has5 reviewer && has5 soc2 || fail "compliance: skill and reviewer not removed, or project copy lost"
+! blk5 || fail "compliance: CLAUDE.md block still lists /compliance-review once the skill is removed"
 [ "$(run5)" = 0 ] && grep -q 'Up to date' "$WORK/out" || fail "compliance: not idempotent once disabled"
 c5 '"gdpr"'
 [ "$(run5 --check)" = 2 ] || fail "compliance: a non-list compliance must be a usage error (2)"
