@@ -30,9 +30,7 @@ Detail and promotions: [BRANCHING-RELEASE](BRANCHING-RELEASE.md).
 
 ## Pull requests
 - Opened **as a draft** from the first push (nothing costly runs), moved to "Ready for review" when everything is
-  finished, reviewed, compiled. **Finish the body (and the labels) before Ready**: on a project whose `harness.yml`
-  still carries the `edited`, `labeled` and `unlabeled` triggers, editing them afterwards starts a run where the
-  required jobs skip themselves and takes their checks away (#313, see the merge procedure below).
+  finished, reviewed, compiled.
 - **Title** in the style of the previous PRs: `Area: summary (#n)`, `Review 0.6.0 (3): …`, `LOT-012: …`.
 - **Body**, short, in this order (template `templates/.github/pull_request_template.md`):
   1. `LOT-XXX` for a lot PR;
@@ -59,12 +57,13 @@ Detail and promotions: [BRANCHING-RELEASE](BRANCHING-RELEASE.md).
   `mergeable_state` with the list of required checks, not with the reviews: GitHub shows the missing one as
   "Expected — waiting for status to be reported" (`gh api repos/<o>/<r>/commits/<sha>/check-runs` lists what the
   head actually has). The usual cause: the title, the body or a label was edited after "Ready for review", on a
-  project whose `harness.yml` still runs on `edited` / `labeled` / `unlabeled`; that run skips the `docs`,
-  `security`, `rules` and `review` jobs, creates no check run for them, and supersedes the green run. Re-running
-  either run does not help (the metadata run stays the latest). **Workaround**: convert the PR to draft, then
-  "Ready for review" again, which starts a full run. **Fix**: move those three actions to `harness-pr-meta.yml`
-  ([ADOPTION](ADOPTION.md#repository-settings-as-code)). Suspect approvals only once the required contexts are all
-  present.
+  project whose `harness.yml` skips its `docs`, `security`, `rules` or `review` **caller** job on those actions; a
+  skipped caller publishes no `caller / called` check run, and that run, being the latest of the workflow,
+  supersedes the green one. Re-running either run does not help (the metadata run stays the latest).
+  **Workaround**: convert the PR to draft, then "Ready for review" again, which starts a full run. **Fix**: never
+  guard a caller job on `github.event.action` — let it run and skip the job *inside* the reusable workflow, which
+  still publishes the check run as `skipped` ([ADOPTION](ADOPTION.md#repository-settings-as-code)). Suspect
+  approvals only once the required contexts are all present.
 - **Merge procedure** (whoever merges): run the gate, `python3 .harness/scripts/merge-gate.py <pr>` (read-only; `ok`
   / `missing` per line: draft, mergeable, CI green on the head, adversarial APPROVED naming the head (only a verdict
   or a report whose author has `merge_gate.verdict_permission`, default write, counts), open threads,

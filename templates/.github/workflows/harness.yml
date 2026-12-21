@@ -6,8 +6,11 @@ name: Harness
 # Budget: Linux jobs of a few seconds (1 min billed each); nothing on macOS.
 # `issues` events only trigger the copy of this file present on the repository's default branch.
 # Integration branch that is not the default branch: harness-relay.yml on the default branch runs `issue` and `flow`.
-# A PR's text and labels (`edited`, `labeled`, `unlabeled`) are handled by harness-pr-meta.yml, never here: every job
-# that produces a required check must live in a workflow those events do not start (#313, ADOPTION.md).
+# #313: no job below is skipped on an ACTION of `pull_request` (`edited`, `labeled`, `unlabeled`, `closed`). A caller
+# job skipped by an `if:` publishes no nested check run, and that run, being the latest of this workflow, takes the
+# required `docs / …` and `security / …` contexts away ("Expected — waiting for status to be reported"). The reusable
+# workflows skip their own job instead, which still publishes the check run as `skipped` — successful for GitHub and
+# free of runner time. Keep it that way for any job of yours that produces a required check (ADOPTION.md).
 on:
   push:
     branches: [develop]   # ← the project's default branch
@@ -20,10 +23,7 @@ on:
     - cron: "17 5 * * *"   # daily dashboard
     - cron: "47 5 * * 1"   # weekly: settings drift, security (CVE without a commit), doc audit, if those jobs are enabled
   pull_request:
-    # Code events only (`closed`: doc steward). `edited`, `labeled` and `unlabeled` belong to harness-pr-meta.yml:
-    # a run of THIS file where the required jobs skip themselves would supersede the green one and leave their
-    # contexts "Expected — waiting for status to be reported" (#313).
-    types: [opened, reopened, synchronize, ready_for_review, closed]
+    types: [opened, edited, reopened, synchronize, ready_for_review, labeled, unlabeled, closed]   # labels: ledger check; closed: doc steward
   issue_comment:   # merge gate: a verdict or a `/merge-override` on a PR re-runs the gate (default-branch copy only)
     types: [created, edited, deleted]
   # Merge gate: uncomment and list the project's CI workflows, otherwise the `merge-gate` status stays "pending" after
@@ -54,8 +54,9 @@ jobs:
     uses: francoisgn/belayline-agentic-harness/.github/workflows/issue-hygiene.yml@v1.0.0
 
   pr:
-    # Open PRs only: a label set on a merged PR (`ledger: done` by the steward) must not run the hygiene again.
-    if: github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.pull_request.state == 'open'
+    # Open PRs only (a label set on a merged PR must not run the hygiene again): that guard is inside pr-hygiene.yml,
+    # not here, so the check run exists on every PR event (#313).
+    if: github.event_name == 'pull_request'
     permissions:
       contents: read
       issues: write
@@ -84,7 +85,8 @@ jobs:
   # for the reason. Off: `.harness/config.json` › merge_gate.status_check: false. Integration branch that is not the
   # default branch: `ref: <integration branch>` (the gate is read from there, never from the PR's head).
   gate:
-    if: (github.event_name == 'pull_request' && (github.event.action != 'closed' || github.event.pull_request.merged)) || (github.event_name == 'issue_comment' && github.event.issue.pull_request) || github.event_name == 'workflow_run'
+    # The merged-only rule for a `closed` PR is inside merge-gate.yml, not here (#313).
+    if: github.event_name == 'pull_request' || (github.event_name == 'issue_comment' && github.event.issue.pull_request) || github.event_name == 'workflow_run'
     permissions:
       contents: read
       statuses: write
@@ -121,14 +123,14 @@ jobs:
 
   # Docs + security baseline, if the project does not have it already (otherwise delete these jobs: do not pay twice).
   # docs:
-  #   if: github.event_name == 'pull_request' && !contains(fromJSON('["edited", "labeled", "unlabeled", "closed"]'), github.event.action)
+  #   if: github.event_name == 'pull_request'   # #313: never skip the caller on an action; the called workflow skips its own job
   #   permissions:
   #     contents: read
   #   uses: francoisgn/belayline-agentic-harness/.github/workflows/docs-security.yml@v1.0.0
   #   with:
   #     gitleaks: false   # already in the security job
   # security:   # SAST (Semgrep) + SCA (Trivy) + secrets (gitleaks), CI-BUDGET.md §3
-  #   if: (github.event_name == 'pull_request' && !contains(fromJSON('["edited", "labeled", "unlabeled", "closed"]'), github.event.action)) || (github.event_name == 'schedule' && github.event.schedule == '47 5 * * 1')
+  #   if: github.event_name == 'pull_request' || (github.event_name == 'schedule' && github.event.schedule == '47 5 * * 1')   # #313: no action guard here
   #   permissions:
   #     contents: read
   #   uses: francoisgn/belayline-agentic-harness/.github/workflows/security.yml@v1.0.0
@@ -139,7 +141,7 @@ jobs:
   # Rules check (ADOPTION.md §Plugging a step): the project's mechanical rules in stele.md, checked by stele on the
   # PR's changed files; without stele.md, a notice and green.
   # rules:
-  #   if: github.event_name == 'pull_request' && !contains(fromJSON('["edited", "labeled", "unlabeled", "closed"]'), github.event.action)
+  #   if: github.event_name == 'pull_request'   # #313: never skip the caller on an action; the called workflow skips its own job
   #   permissions:
   #     contents: read
   #   uses: francoisgn/belayline-agentic-harness/.github/workflows/rules-check.yml@v1.0.0
@@ -148,7 +150,7 @@ jobs:
   # Keyless instead (REVIEW-SERVICE.md §Keyless auth (WIF)): drop `secrets:` and pass the `anthropic_*` inputs from
   # repository variables (the workspace one only for a rule enabled for several workspaces); `id-token: write` stays.
   # review:
-  #   if: github.event_name == 'pull_request' && !contains(fromJSON('["edited", "labeled", "unlabeled", "closed"]'), github.event.action)
+  #   if: github.event_name == 'pull_request'   # #313: never skip the caller on an action; the called workflow skips its own job
   #   permissions:
   #     contents: read
   #     pull-requests: write

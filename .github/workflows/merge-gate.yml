@@ -40,6 +40,9 @@ permissions:
 jobs:
   gate:
     name: Merge gate
+    # A closed PR is recorded only when it was merged. Guard here, not on the caller job, so a `closed` event
+    # still publishes `caller / Merge gate` (skipped = successful) rather than nothing (#313).
+    if: github.event_name != 'pull_request' || github.event.action != 'closed' || github.event.pull_request.merged
     runs-on: ubuntu-latest
     timeout-minutes: 5
     concurrency:

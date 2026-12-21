@@ -57,7 +57,15 @@ permissions:
 jobs:
   scan:
     name: Docs · gitleaks · workflows
-    if: github.event.pull_request.draft != true
+    # Only a PR's text, its labels or its state changed (`edited`, `labeled`, `unlabeled`, `closed`): nothing to
+    # re-check, the code did not move. The skip belongs HERE, in the called workflow, never on the caller job of
+    # harness.yml: a job skipped by an `if:` still publishes its check run (conclusion `skipped`, which GitHub counts
+    # as successful), while a skipped CALLER job publishes no nested check run at all and a required `caller / called`
+    # context falls back to "Expected — waiting for status to be reported" (#313, ADOPTION.md §Repository settings).
+    if: >-
+      github.event.pull_request.draft != true
+      && !(github.event_name == 'pull_request'
+      && contains(fromJSON('["edited", "labeled", "unlabeled", "closed"]'), github.event.action))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

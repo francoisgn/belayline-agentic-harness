@@ -120,7 +120,7 @@ jobs:
             echo "Update of the [Belayline](https://github.com/${HARNESS_REPO}) harness to \`$TAG\`: see the harness CHANGELOG for details."
             echo
             if [ "$STATUS" = 3 ]; then echo "🟠 **Conflicts**: harness files modified locally were left as they are (log below)."; echo; fi
-            if [ "$SYNC_WORKFLOWS" != "true" ]; then echo "🟠 Files under \`.github/workflows/\` not touched: update the \`@$TAG\` references of \`harness.yml\` by hand."; echo; fi
+            if [ "$SYNC_WORKFLOWS" != "true" ]; then echo "🟠 Files under \`.github/workflows/\` not touched (\`--skip-workflows\`): update the \`@$TAG\` references of \`harness.yml\` by hand, or this PR brings none of the reusable workflows' fixes. Set the repository variable \`HARNESS_SYNC_WORKFLOWS\` to \`true\` to have the sync do it."; echo; fi
             echo '```'; sed 's/`//g' "$RUNNER_TEMP/sync.log"; echo '```'
             echo
             echo "Direct-PR: automatic update of the harness (tooling, nothing visible: no \`### Ledger\` section)."
