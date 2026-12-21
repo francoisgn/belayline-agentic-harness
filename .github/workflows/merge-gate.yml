@@ -69,7 +69,7 @@ jobs:
         run: |
           if [ -z "$PR" ]; then echo "::notice::no pull request for this event (e.g. a run of a fork's PR): gate skipped"; exit 0; fi
           if [ ! -f "$SCRIPT" ]; then echo "::notice::$SCRIPT not vendored on this branch: gate skipped"; exit 0; fi
-          if [ -f "$CONFIG" ] && [ "$(jq -r '.merge_gate.status_check // true' "$CONFIG")" = "false" ]; then
+          if [ -f "$CONFIG" ] && [ "$(jq -r '.merge_gate.status_check | if . == false then "false" else "true" end' "$CONFIG")" = "false" ]; then
             echo "::notice::merge_gate.status_check is false: gate skipped"; exit 0
           fi
           args=("$PR" --repo "$GITHUB_REPOSITORY" --config "$CONFIG" --ignore-check "gate / Merge gate" --ignore-check "Merge gate")

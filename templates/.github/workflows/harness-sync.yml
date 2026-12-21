@@ -93,21 +93,37 @@ jobs:
           STATUS: ${{ steps.sync.outputs.status }}
           GH_TOKEN: ${{ env.TOKEN }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
           BASE=$(jq -r '.integration_branch // empty' .harness/config.json 2>/dev/null || true)
           BASE=${BASE:-$DEFAULT_BRANCH}
           BRANCH="chore/harness-sync-$TAG"
-          # Any PR from the branch (open, closed or merged) means the operator has this version in hand: no new PR.
-          PR_STATE=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state all --json state --jq '.[0].state // ""')
-          if [ "$PR_STATE" = "OPEN" ]; then
+          # Only PRs from a branch of THIS repository count (a fork's PR from a same-named branch says nothing about this
+          # repository). The name may carry a `-<run id>` suffix: a re-offer, below. `v1.0.1-` never matches `v1.0.10`.
+          gh pr list --repo "$GITHUB_REPOSITORY" --state all --limit 100 \
+            --json state,headRefName,isCrossRepository > "$RUNNER_TEMP/prs.json"
+          PRS=$(jq -c --arg b "$BRANCH" '[.[] | select(.isCrossRepository == false and (.headRefName == $b or (.headRefName | startswith($b + "-"))))]' "$RUNNER_TEMP/prs.json")
+          if [ "$(jq 'map(select(.state == "OPEN")) | length' <<<"$PRS")" -gt 0 ]; then
             echo "::notice::A PR from $BRANCH is already open."; exit 0
-          elif [ -n "$PR_STATE" ]; then
-            echo "::notice::A PR from $BRANCH was already $PR_STATE: no new PR for $TAG."; exit 0
           fi
-          # No PR. Branch already there = an earlier run pushed it and `gh pr create` failed: create the PR, no new push.
-          if git ls-remote --exit-code --heads "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$BRANCH" >/dev/null; then
-            echo "::notice::$BRANCH exists without a PR: creating it (the body below comes from this run's log)."
+          # Only an OPEN PR acknowledges the tag for good. A MERGED PR whose tag is not in .harness/VERSION was reverted: the
+          # tag is offered again. A PR CLOSED without merge is a refusal, kept for the weekly schedule (no new PR every Monday)
+          # but not for a manual run, which is an explicit request. Either way the new PR comes from a fresh branch.
+          REOFFER=false
+          if [ "$(jq 'length' <<<"$PRS")" -gt 0 ]; then
+            if [ "$(jq 'map(select(.state == "CLOSED")) | length' <<<"$PRS")" -gt 0 ] && [ "${EVENT_NAME:-}" != "workflow_dispatch" ]; then
+              echo "::notice::A PR from $BRANCH was closed without merge: no new PR for $TAG (run this workflow by hand to offer it again)."; exit 0
+            fi
+            REOFFER=true
+            BRANCH="$BRANCH-$GITHUB_RUN_ID"
+            echo "::notice::An earlier PR for $TAG was closed or reverted: offering it again from $BRANCH."
+          fi
+          # No open PR. Branch already there = an earlier run pushed it and `gh pr create` failed: create the PR, no new push.
+          RETRY=false
+          if [ "$REOFFER" = false ] && git ls-remote --exit-code --heads "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$BRANCH" >/dev/null; then
+            RETRY=true
+            echo "::notice::$BRANCH exists without a PR: creating it (an earlier run built it; this run's log is not put in the body)."
           else
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -119,9 +135,15 @@ jobs:
           {
             echo "Update of the [Belayline](https://github.com/${HARNESS_REPO}) harness to \`$TAG\`: see the harness CHANGELOG for details."
             echo
-            if [ "$STATUS" = 3 ]; then echo "🟠 **Conflicts**: harness files modified locally were left as they are (log below)."; echo; fi
-            if [ "$SYNC_WORKFLOWS" != "true" ]; then echo "🟠 Files under \`.github/workflows/\` not touched: update the \`@$TAG\` references of \`harness.yml\` by hand."; echo; fi
-            echo '```'; sed 's/`//g' "$RUNNER_TEMP/sync.log"; echo '```'
+            if [ "$RETRY" = true ]; then
+              # The branch comes from an earlier run: this run's sync result (conflicts, skipped workflows, log) describes
+              # a different working tree, so none of it is reported here.
+              echo "🟠 This branch was pushed by an earlier run whose pull request could not be created. This PR was opened by a later run and does not reproduce that run's sync log: the diff of the PR is the source of truth. Re-run \`harness-sync.sh\` at \`$TAG\` to see the report."
+            else
+              if [ "$STATUS" = 3 ]; then echo "🟠 **Conflicts**: harness files modified locally were left as they are (log below)."; echo; fi
+              if [ "$SYNC_WORKFLOWS" != "true" ]; then echo "🟠 Files under \`.github/workflows/\` not touched: update the \`@$TAG\` references of \`harness.yml\` by hand."; echo; fi
+              echo '```'; sed 's/`//g' "$RUNNER_TEMP/sync.log"; echo '```'
+            fi
             echo
             echo "Direct-PR: automatic update of the harness (tooling, nothing visible: no \`### Ledger\` section)."
           } > "$RUNNER_TEMP/body.md"
