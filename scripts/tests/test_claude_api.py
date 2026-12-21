@@ -758,6 +758,22 @@ class RunBlockTests(unittest.TestCase):
                 self.assertIn("::warning::Doc steward (engine api)", log)
                 self.assertIn("#12: docs/USAGE.md: not updated:", unplaced)
 
+    def test_failure_with_nothing_folded_is_not_red_and_listed_in_the_summary(self):
+        env = self.start("nothing-folded", {})
+        env["ACTIONS_ID_TOKEN_REQUEST_URL"] = ""
+        summary = self.runner / "collect-summary.md"
+        (self.runner / "pending.json").write_text(json.dumps(
+            {"docs": [{"number": 12, "files": ["docs/USAGE.md"]}], "ledger": []}), encoding="utf-8")
+        (self.runner / "fold.log").write_text("", encoding="utf-8")   # no contested.jsonl: no fold command ran
+        head = self.git("rev-parse", "HEAD")
+        env = {**env, "SCRIPT": ".harness/scripts/doc-steward.py", "BASE_SHA": head, "BEFORE_AGENT": head,
+               "GITHUB_STEP_SUMMARY": str(summary)}
+        for marker in ("(engine api, Messages API)", "id: collect"):
+            code, log = self.bash("doc-steward.yml", marker, env)
+            self.assertEqual(code, 0, log)
+        self.assertIn("changed=false", (self.runner / "out").read_text(encoding="utf-8"))
+        self.assertIn("#12: docs/USAGE.md: not updated:", summary.read_text(encoding="utf-8"))
+
     def test_steward_without_script_or_id_token_warns_and_lists(self):
         env = self.start("no-id", {})
         env["ACTIONS_ID_TOKEN_REQUEST_URL"] = ""

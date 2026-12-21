@@ -339,6 +339,8 @@ jobs:
           SCRIPT: ${{ inputs.script }}
         run: |
           set +e -uo pipefail   # +e: Actions starts bash with -e, which would end the step before its warning
+          # Optional reports exist, maybe empty: `collect` prints both under `set -e` when nothing changed
+          touch "$RUNNER_TEMP/contested.jsonl" .steward-unplaced.md
           # Never a red run (the merge is done): a failure is a warning, and every file not updated is listed as
           # unplaced in the docs PR (or the job summary), never dropped. Keyless (REVIEW-SERVICE.md §4): the script
           # requests the GitHub OIDC token and exchanges it itself, because a pass can outlive one token.
