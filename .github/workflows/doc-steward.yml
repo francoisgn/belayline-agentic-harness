@@ -331,16 +331,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           # Federation set → the key is not used, as for the action
           ANTHROPIC_API_KEY: ${{ inputs.anthropic_federation_rule_id == '' && secrets.ANTHROPIC_API_KEY || '' }}
-          FEDERATION_RULE: ${{ inputs.anthropic_federation_rule_id }}
-          ORGANIZATION: ${{ inputs.anthropic_organization_id }}
-          WORKSPACE: ${{ inputs.anthropic_workspace_id }}
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ inputs.anthropic_federation_rule_id }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ inputs.anthropic_organization_id }}
+          ANTHROPIC_WORKSPACE_ID: ${{ inputs.anthropic_workspace_id }}
           MODEL: ${{ inputs.model }}
           PROMPT_FILE: ${{ inputs.prompt-file }}
           SCRIPT: ${{ inputs.script }}
         run: |
-          set -uo pipefail
+          set +e -uo pipefail   # +e: Actions starts bash with -e, which would end the step before its warning
           # Never a red run (the merge is done): a failure is a warning, and every file not updated is listed as
-          # unplaced in the docs PR (or the job summary), never dropped.
+          # unplaced in the docs PR (or the job summary), never dropped. Keyless (REVIEW-SERVICE.md §4): the script
+          # requests the GitHub OIDC token and exchanges it itself, because a pass can outlive one token.
           unplace_all() {
             jq -r --arg why "$1" '.docs[] | .number as $n | .files[] | "#\($n): \(.): not updated: \($why)"' \
               "$RUNNER_TEMP/pending.json" >>.steward-unplaced.md
@@ -348,30 +349,8 @@ jobs:
           }
           API="$(dirname "$SCRIPT")/claude-api.py"
           if [ ! -f "$API" ]; then unplace_all "$API not vendored (run the harness sync)"; exit 0; fi
-          TOKEN=""
-          if [ -n "$FEDERATION_RULE" ]; then
-            unset ANTHROPIC_API_KEY
-            # Keyless (REVIEW-SERVICE.md §4), as ai-review.yml: GitHub OIDC token (audience https://api.anthropic.com,
-            # the action's default) → POST /v1/oauth/token (jwt-bearer) → short-lived token. Both masked, passed
-            # through stdin or env, never on a command line.
-            if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then unplace_all "no OIDC token (the caller job needs id-token: write)"; exit 0; fi
-            JWT=$(curl -sS --fail -H @<(printf 'Authorization: bearer %s\n' "$ACTIONS_ID_TOKEN_REQUEST_TOKEN") \
-              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https%3A%2F%2Fapi.anthropic.com" | jq -r '.value // empty')
-            if [ -z "$JWT" ]; then unplace_all "GitHub OIDC token request failed"; exit 0; fi
-            echo "::add-mask::$JWT"
-            CODE=$(JWT="$JWT" jq -n '{grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: env.JWT,
-                federation_rule_id: env.FEDERATION_RULE, organization_id: env.ORGANIZATION}
-                + (if env.WORKSPACE != "" then {workspace_id: env.WORKSPACE} else {} end)' \
-              | curl -sS -o "$RUNNER_TEMP/wif.json" -w '%{http_code}' -X POST https://api.anthropic.com/v1/oauth/token \
-                  -H 'content-type: application/json' --data-binary @-) || CODE=000
-            TOKEN=$(jq -r '.access_token // empty' "$RUNNER_TEMP/wif.json" 2>/dev/null)
-            [ -z "$TOKEN" ] || echo "::add-mask::$TOKEN"
-            ERR=$(jq -c '.error // empty' "$RUNNER_TEMP/wif.json" 2>/dev/null)
-            rm -f "$RUNNER_TEMP/wif.json"
-            if [ "$CODE" != 200 ] || [ -z "$TOKEN" ]; then unplace_all "token exchange refused (HTTP $CODE $ERR; Console › authentication history)"; exit 0; fi
-          fi
           rc=0
-          ANTHROPIC_AUTH_TOKEN="$TOKEN" python3 "$API" steward --pending "$RUNNER_TEMP/pending.json" \
+          python3 "$API" steward --pending "$RUNNER_TEMP/pending.json" \
             --repo "$GITHUB_REPOSITORY" --model "$MODEL" --instructions "$PROMPT_FILE" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
           if [ "$rc" -eq 2 ]; then unplace_all "nothing done by claude-api.py (see the log)"; fi
           if [ "$rc" -eq 3 ]; then echo "::warning::Doc steward (engine api): the Messages API refused or was unavailable (billing, credential, model, outage: see the log); the files not updated are listed as unplaced."; fi

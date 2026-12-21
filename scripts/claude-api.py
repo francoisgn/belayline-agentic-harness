@@ -10,7 +10,7 @@ Subcommands, called by doc-steward.yml and ai-review.yml when the caller sets `e
            the file, then per PR naming it its title, body and diff excerpt, all truncated (PR text is untrusted data).
            The reply is `NO_CHANGE`, `UNPLACED: <reason>`, or the whole updated file between two marker lines that
            carry a per-run nonce; anything else, a truncated reply or one that shrinks the file by more than half is
-           not applied. A reply is written to that one path only: relative, `.md`, an existing regular file (no
+           not applied; an update that removes many lines is applied and listed to be checked. A reply is written to that one path only: relative, `.md`, an existing regular file (no
            symlink on the way), never under `.github/`, `.harness/` or `.git/`. Nothing of the reply is ever run.
            What is not updated is appended to the unplaced file (`#<n>: <file>: <why>`), never dropped.
   review   one call over the PR diff (truncated, then said so); posts ONE PR comment in the review service's format,
@@ -18,9 +18,12 @@ Subcommands, called by doc-steward.yml and ai-review.yml when the caller sets `e
            already exists (hidden marker), so a re-run never posts twice and no past verdict is rewritten.
 Caps (flags, defaults below): files per pass, file size, body and diff excerpt per PR, output tokens per call, total
 tokens and seconds of calls per pass. Each call's `usage` goes to the summary (`--summary`, the job summary in the workflows).
-Credentials (env, exactly one): ANTHROPIC_API_KEY (header x-api-key) or ANTHROPIC_AUTH_TOKEN (Authorization: Bearer,
-the short-lived token of a workload identity federation exchange). CLAUDE_CODE_OAUTH_TOKEN is a Claude Code
-credential: not used here. GitHub: GH_TOKEN (or GITHUB_TOKEN), read (steward) or pull-requests: write (review).
+Credentials (env, exactly one): ANTHROPIC_API_KEY (header x-api-key), or keyless workload identity federation:
+ANTHROPIC_FEDERATION_RULE_ID + ANTHROPIC_ORGANIZATION_ID (+ ANTHROPIC_WORKSPACE_ID), in a GitHub job with `id-token:
+write`. The script then exchanges a GitHub OIDC token for a short-lived Anthropic token at the first call, and again,
+each time from a new OIDC token (one is accepted once), before it expires or once after a 401: a pass may outlive it.
+Both tokens are masked in the job log. CLAUDE_CODE_OAUTH_TOKEN is a Claude Code credential: not used here.
+GitHub: GH_TOKEN (or GITHUB_TOKEN), read (steward) or pull-requests: write (review).
 Usage: claude-api.py steward --pending f --repo o/r --model m [--root .] [--instructions f] [--unplaced f]
                              [--summary f] [--max-files 10] [--max-file-bytes 48000] [--token-budget 400000]
                              [--time-budget 1080]
@@ -29,9 +32,12 @@ Exit codes: 0 done (what was not updated is listed); 2 nothing done: no credenti
 refused (credential, billing, permission, model) or stayed unavailable after one retry: the run stops there, what
 remains is listed as not updated. The workflows turn 2 and 3 into a warning, never a red run.
 API: POST https://api.anthropic.com/v1/messages, `anthropic-version: 2026-10-21`
-(platform.claude.com/docs/en/api/versioning); errors: platform.claude.com/docs/en/api/errors.
+(platform.claude.com/docs/en/api/versioning); errors: platform.claude.com/docs/en/api/errors. Token exchange: POST
+/v1/oauth/token (platform.claude.com/docs/en/manage-claude/wif-reference).
 """
 import argparse
+import difflib
+import http.client
 import importlib.util
 import json
 import os
@@ -51,6 +57,8 @@ _spec.loader.exec_module(_ds)
 FetchError, FOOTER = _ds.FetchError, _ds.FOOTER
 
 MESSAGES_URL = "https://api.anthropic.com/v1/messages"
+TOKEN_URL = "https://api.anthropic.com/v1/oauth/token"
+OIDC_AUDIENCE = "https://api.anthropic.com"   # the default of anthropics/claude-code-action
 API_VERSION = "2026-10-21"
 MAX_FILES = 10            # files per steward pass: a pass of 20 PRs must not become 20 long calls
 MAX_FILE_BYTES = 48_000   # about 12k tokens: the whole file comes back in one reply, under MAX_TOKENS
@@ -58,12 +66,16 @@ MAX_TOKENS = 20_000       # per reply; under the 21,333 above which the SDKs ref
 TOKEN_BUDGET = 400_000    # input + output tokens per pass, all calls together
 TIME_BUDGET = 1080         # seconds of calls per pass: the job has 30 minutes, a call may take CALL_TIMEOUT more
 CALL_TIMEOUT = 480        # seconds per HTTP call (20k output tokens take a few minutes)
+AUTH_TIMEOUT = 30         # seconds per request of the token exchange
+AUTH_RETRY_WAIT = 2       # seconds before the one retry of an exchange that got no answer or a 5xx
+TOKEN_MARGIN = 60         # renew a federated token this many seconds before it expires
 MAX_BODY_CHARS = 6_000    # PR body excerpt
 MAX_PATCH_CHARS = 8_000   # one file's patch in the diff excerpt
 MAX_DIFF_CHARS = 30_000   # diff excerpt per PR (steward)
 MAX_REVIEW_DIFF = 150_000  # diff given to the review (about 40k tokens)
 MAX_DIFF_PAGES = 3        # pages of `pulls/{n}/files` read (300 files)
 SHRINK = 0.5              # a reply shorter than half the file is a deletion, not an update
+REMOVED_SHARE, REMOVED_MIN, NET_REMOVED = 0.2, 5, 20   # lines removed by an update above which it is listed to be checked
 RETRY_STATUSES = {408, 429, 500, 502, 503, 504, 529}
 FATAL_STATUSES = {401, 403, 404}
 FATAL_TYPES = {"billing_error", "authentication_error", "permission_error", "not_found_error"}
@@ -71,7 +83,12 @@ RETRY_WAIT_MAX = 30
 REVIEW_MARKER = "<!-- belayline-ai-review head={sha} -->"
 VERDICT = re.compile(r"\*\*AI review \([^)\n]*\): *(APPROVED|CHANGES REQUESTED)\b([^\n]*)")
 UNVERIFIED = re.compile(r"unverified: *(\d+)")
-OTHER_VERDICT = re.compile(r"\breview\b[^\n]*\([^\n]*\)[^\n]*(\*\*|:)|\b(APPROVED|COMPLIANT)\b[^\n]*\bhead\b", re.I)
+# A line of the reply's body that the harness would read as a verdict (VERDICT_RE, HEADING_RE, LOOSE_HEADING_RE and
+# FINAL_RE of flow-metrics.py, on purpose a little wider), or one of its hidden markers
+OTHER_VERDICT = re.compile(r"\*\*\W*(?:Adversarial|AI|Compliance)\s+review", re.I)
+FINAL_LINE = re.compile(r"^\W*(?:APPROVED|CHANGES REQUESTED|COMPLIANT|GAPS|OUT OF SCOPE)\b.*\bhead\b", re.I)
+HIDDEN_MARKER = re.compile(r"<!--\s*(?:belayline-|harness:)", re.I)
+BINARY_FILE = re.compile(r"^Binary files (.*) differ$", re.M)   # column 0: a line of a hunk starts with +, - or a space
 REVIEW_AUTHOR = "github-actions[bot]"   # who posts with the job's GITHUB_TOKEN: nobody else's marker counts
 EXCLUDED_TOP = (".github", ".harness", ".git")
 
@@ -84,51 +101,130 @@ class ApiError(Exception):
         self.status, self.kind, self.fatal = status, kind, fatal
 
 
-def credential_headers(env):
-    """Auth headers from the environment: exactly one of ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN; else ValueError."""
-    key, token = (env.get("ANTHROPIC_API_KEY") or "").strip(), (env.get("ANTHROPIC_AUTH_TOKEN") or "").strip()
-    if key and token:
-        raise ValueError("both ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN are set: pass one")
-    if key:
-        return {"x-api-key": key}
-    if token:
-        return {"authorization": f"Bearer {token}"}
-    raise ValueError("no ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN (CLAUDE_CODE_OAUTH_TOKEN is not used by this engine)")
+class Credential:
+    """Auth headers for each request, from the environment: ANTHROPIC_API_KEY, or a federated token renewed on time.
+    ValueError when neither, both, or half of the federation settings are there."""
+
+    def __init__(self, env, post, out, sleep=time.sleep, clock=time.monotonic):
+        def get(name):
+            return (env.get(name) or "").strip()
+        self.key, self.post, self.out, self.sleep, self.clock = get("ANTHROPIC_API_KEY"), post, out, sleep, clock
+        self.rule, self.organization = get("ANTHROPIC_FEDERATION_RULE_ID"), get("ANTHROPIC_ORGANIZATION_ID")
+        self.workspace, self.actions = get("ANTHROPIC_WORKSPACE_ID"), get("GITHUB_ACTIONS") == "true"
+        self.oidc_url, self.oidc_token = get("ACTIONS_ID_TOKEN_REQUEST_URL"), get("ACTIONS_ID_TOKEN_REQUEST_TOKEN")
+        self.token, self.expires = "", 0.0
+        self.federated = bool(self.rule or self.organization)
+        if self.key and self.federated:
+            raise ValueError("both ANTHROPIC_API_KEY and the federation settings are set: pass one")
+        if self.federated and not (self.rule and self.organization):
+            raise ValueError("federation needs ANTHROPIC_FEDERATION_RULE_ID and ANTHROPIC_ORGANIZATION_ID")
+        if self.federated and not (self.oidc_url and self.oidc_token):
+            raise ValueError("no GitHub OIDC token to request: the caller job needs `id-token: write`")
+        if not self.key and not self.federated:
+            raise ValueError("no ANTHROPIC_API_KEY and no federation settings (CLAUDE_CODE_OAUTH_TOKEN is not used by "
+                             "this engine)")
+
+    def headers(self):
+        if self.key:
+            return {"x-api-key": self.key}
+        if not self.token or self.clock() >= self.expires - TOKEN_MARGIN:
+            self.renew()
+        return {"authorization": f"Bearer {self.token}"}
+
+    def secret(self, value):
+        """A token read from a response, masked in the job log before anything else is printed."""
+        value = value if isinstance(value, str) else ""
+        if not re.fullmatch(r"[\x21-\x7e]+", value):
+            return ""
+        if self.actions:
+            print(f"::add-mask::{value}", file=self.out, flush=True)
+        return value
+
+    def renew(self):
+        for attempt in (1, 2):
+            status, step, message = self.exchange()
+            if self.token:
+                return
+            if attempt == 1 and (status == 0 or status in RETRY_STATUSES):
+                self.sleep(AUTH_RETRY_WAIT)
+                continue
+            raise ApiError(status, "keyless_auth", f"{step}: {message}", fatal=True)
+
+    def exchange(self):
+        """One exchange from a new OIDC token; sets `token` (or empties it) and returns (status, step, message)."""
+        self.token, step = "", "GitHub OIDC token request"
+        joint = "&" if "?" in self.oidc_url else "?"
+        status, data, _ = self.post(self.oidc_url + joint + "audience=" + urllib.parse.quote(OIDC_AUDIENCE, safe=""),
+                                    {"authorization": f"Bearer {self.oidc_token}"}, None)
+        jwt = self.secret(data.get("value")) if status == 200 and isinstance(data, dict) else ""
+        if not jwt:
+            return status, step, error_of(data)[1] or "no token in the answer"
+        step = "token exchange (reason in the Console, authentication history)"
+        payload = {"grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer", "assertion": jwt,
+                   "federation_rule_id": self.rule, "organization_id": self.organization}
+        if self.workspace:
+            payload["workspace_id"] = self.workspace
+        asked = self.clock()
+        status, data, _ = self.post(TOKEN_URL, {}, payload)
+        self.token = self.secret(data.get("access_token")) if status == 200 and isinstance(data, dict) else ""
+        if not self.token:
+            return status, step, error_of(data)[1] or "no token in the answer"
+        try:
+            life = float(data.get("expires_in"))
+        except (TypeError, ValueError):
+            life = 300.0
+        self.expires = asked + life
+        return status, step, ""
 
 
-def post_json(url, headers, payload, timeout=CALL_TIMEOUT):
-    """POST JSON; returns (status, parsed body or {}, response headers). Network errors: status 0."""
-    req = urllib.request.Request(url, data=json.dumps(payload).encode(), method="POST",
-                                 headers={**headers, "content-type": "application/json"})
+def error_of(data):
+    """(type, message) of an API error body, whatever its shape."""
+    err = data.get("error") if isinstance(data, dict) else None
+    if isinstance(err, dict):
+        return str(err.get("type") or "unknown_error"), " ".join(str(err.get("message") or "").split())[:300]
+    return "unknown_error", str(err or "")[:300]
+
+
+def post_json(url, headers, payload):
+    """POST JSON (GET when `payload` is None); returns (status, parsed body, response headers). No usable answer
+    (network, timeout, a 200 that is not JSON): status 0."""
+    data = None if payload is None else json.dumps(payload).encode()
+    if data is not None:
+        headers = {**headers, "content-type": "application/json"}
+    req = urllib.request.Request(url, data=data, method="GET" if data is None else "POST", headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.status, json.loads(resp.read().decode("utf-8") or "{}"), dict(resp.headers)
+        with urllib.request.urlopen(req, timeout=CALL_TIMEOUT if url == MESSAGES_URL else AUTH_TIMEOUT) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8")), dict(resp.headers)
     except urllib.error.HTTPError as e:
         try:
-            data = json.loads(e.read().decode("utf-8") or "{}")
-        except ValueError:
-            data = {}
-        return e.code, data, dict(e.headers or {})
-    except (urllib.error.URLError, OSError, ValueError) as e:
+            body = json.loads(e.read().decode("utf-8"))
+        except (OSError, ValueError, http.client.HTTPException):
+            body = {}
+        return e.code, body, dict(e.headers or {})
+    except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as e:
         return 0, {"error": {"type": "network_error", "message": str(e)}}, {}
 
 
 def messages(post, auth, model, system, user, max_tokens, sleep=time.sleep, may_retry=lambda: True):
-    """One Messages call, retried once on 408/429/5xx/529 or a network error (when `may_retry()`: time left).
-    Returns the response JSON; ApiError otherwise."""
+    """One Messages call, retried once on 408/429/5xx/529 or a network error (when `may_retry()`: time left), and once
+    with a new token on a 401 under federation. `auth` is a Credential, asked again at each attempt. Returns the response JSON; ApiError otherwise."""
     payload = {"model": model, "max_tokens": max_tokens, "system": system,
                "messages": [{"role": "user", "content": user}]}
-    headers = {**auth, "anthropic-version": API_VERSION}
-    for attempt in (1, 2):
-        status, data, resp_headers = post(MESSAGES_URL, headers, payload)
+    retried = renewed = False
+    while True:
+        status, data, resp_headers = post(MESSAGES_URL, {**auth.headers(), "anthropic-version": API_VERSION}, payload)
         if status == 200 and isinstance(data, dict) and data.get("type") == "message":
             return data
-        err = (data or {}).get("error") or {} if isinstance(data, dict) else {}
-        kind, message = err.get("type") or "unknown_error", (err.get("message") or "")[:300]
+        kind, message = error_of(data)
         if status == 200:
             kind, message = "invalid_response", "not a message object"
+        if status == 401 and auth.federated and not renewed:
+            renewed = True
+            auth.renew()
+            continue
         retry = status == 0 or status in RETRY_STATUSES or kind == "overloaded_error"
-        if retry and attempt == 1 and may_retry():
+        if retry and not retried and may_retry():
+            retried = True
             try:
                 wait = float(resp_headers.get("retry-after") or resp_headers.get("Retry-After") or 10)
             except ValueError:
@@ -136,7 +232,6 @@ def messages(post, auth, model, system, user, max_tokens, sleep=time.sleep, may_
             sleep(min(max(wait, 1), RETRY_WAIT_MAX))
             continue
         raise ApiError(status, kind, message, fatal=retry or status in FATAL_STATUSES or kind in FATAL_TYPES)
-    raise AssertionError("unreachable")
 
 
 def reply_text(data):
@@ -234,6 +329,28 @@ def judge(original, new, max_bytes):
     return None
 
 
+def line_changes(old, new):
+    """(removed, added) line counts between two texts, as a diff counts them."""
+    a, b = old.splitlines(), new.splitlines()
+    ops = [op for op in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes() if op[0] != "equal"]
+    return sum(i2 - i1 for _, i1, i2, _, _ in ops), sum(j2 - j1 for _, _, _, j1, j2 in ops)
+
+
+def many_removed(removed, added, total):
+    """An update to be checked by a human: a reply that left sections out looks like this."""
+    return (removed >= REMOVED_MIN and removed > REMOVED_SHARE * total) or removed - added >= NET_REMOVED
+
+
+def line_endings(text):
+    """(text with LF, its line ending), ending None when the file mixes them: rewriting it would touch every line."""
+    crlf = text.count("\r\n")
+    if "\r" not in text:
+        return text, "\n"
+    if crlf == text.count("\n") == text.count("\r"):
+        return text.replace("\r\n", "\n"), "\r\n"
+    return text, None
+
+
 def clip(text, limit, what):
     text = text or ""
     if len(text) <= limit:
@@ -297,7 +414,7 @@ def steward_user(path, text, prs, nonce):
 
 def steward(args, env, http, post, out, sleep=time.sleep, clock=time.monotonic):
     try:
-        auth = credential_headers(env)
+        auth = Credential(env, post, out, sleep, clock)
         with open(args.pending, encoding="utf-8") as f:
             report = json.load(f)
         docs = report.get("docs") or []
@@ -340,12 +457,16 @@ def steward(args, env, http, post, out, sleep=time.sleep, clock=time.monotonic):
             leave(path, why)
             continue
         try:
-            with open(full, encoding="utf-8") as f:
-                original = f.read()
+            with open(full, encoding="utf-8", newline="") as f:   # newline="": the file's own line endings
+                raw = f.read()
         except (OSError, UnicodeDecodeError) as e:
             leave(path, f"unreadable: {e}")
             continue
-        if len(original.encode("utf-8")) > args.max_file_bytes:
+        original, ending = line_endings(raw)
+        if ending is None:
+            leave(path, "mixed line endings: not updated, normalise the file first")
+            continue
+        if len(raw.encode("utf-8")) > args.max_file_bytes:
             leave(path, f"file larger than {args.max_file_bytes} bytes: too large for engine api, update it by hand "
                         "or with engine claude-code")
             continue
@@ -373,8 +494,10 @@ def steward(args, env, http, post, out, sleep=time.sleep, clock=time.monotonic):
             usage.add(path, data, "reply truncated (max_tokens): not applied")
             unplaced.extend(f"#{n}: {path}: reply truncated (max_tokens): not applied" for n in by_file[path])
             continue
-        kind, value = parse_reply(reply_text(data), nonce)
+        kind, value = parse_reply(reply_text(data).replace("\r\n", "\n"), nonce)
         if kind == "file":
+            if original.startswith("\ufeff") and not value.startswith("\ufeff"):
+                value = "\ufeff" + value
             value = value if original.endswith("\n") else value.rstrip("\n")
             refused = judge(original, value, args.max_file_bytes)
             if refused:
@@ -382,10 +505,15 @@ def steward(args, env, http, post, out, sleep=time.sleep, clock=time.monotonic):
         if kind == "no_change" or (kind == "file" and value == original):
             usage.add(path, data, "no change")
         elif kind == "file":
-            with open(full, "w", encoding="utf-8") as f:
-                f.write(value)
-            usage.add(path, data, "updated")
-            print(f"🟢 {path}: updated", file=out)
+            with open(full, "w", encoding="utf-8", newline="") as f:
+                f.write(value.replace("\n", ending))
+            removed, added = line_changes(original, value)
+            total = len(original.splitlines())
+            usage.add(path, data, f"updated (+{added} −{removed} lines)")
+            print(f"🟢 {path}: updated (+{added} −{removed} lines)", file=out)
+            if many_removed(removed, added, total):
+                unplaced.extend(f"#{n}: {path}: updated, to check: {removed} of {total} lines removed, {added} added"
+                                for n in by_file[path])
         else:
             why = value if kind == "unplaced" else f"reply not applied: {value}"
             usage.add(path, data, why)
@@ -428,12 +556,22 @@ _Generated by [Claude Code](https://claude.ai/code)_
 def existing_review(repo, pr, sha, http):
     marker = REVIEW_MARKER.format(sha=sha)
     comments = _ds.paginate(http, f"/repos/{repo}/issues/{pr}/comments?per_page=100")
-    return any(marker in (c.get("body") or "") and (c.get("user") or {}).get("login") == REVIEW_AUTHOR for c in comments)
+    return any((c.get("body") or "").startswith(marker) and (c.get("user") or {}).get("login") == REVIEW_AUTHOR for c in comments)
+
+
+def not_reviewed(diff, limit):
+    """What the reviewer did not see, written by the script, not by the model: cut diff, files git shows as binary."""
+    names = [re.sub(r"[^\w./ -]", "?", n)[:200] for n in BINARY_FILE.findall(diff)]
+    lines = [f"- the diff past its first {limit} characters (of {len(diff)})"] if len(diff) > limit else []
+    lines += [f"- binary: `{n}`" for n in names[:20]]
+    if len(names) > 20:
+        lines.append(f"- {len(names) - 20} more binary files")
+    return "\n\nNot reviewed (not shown to the model):\n" + "\n".join(lines) if lines else ""
 
 
 def review(args, env, http, post, out, sleep=time.sleep, clock=time.monotonic):
     try:
-        auth = credential_headers(env)
+        auth = Credential(env, post, out, sleep, clock)
         with open(args.diff, encoding="utf-8", errors="replace") as f:
             diff = f.read()
     except (ValueError, OSError) as e:
@@ -472,8 +610,10 @@ def review(args, env, http, post, out, sleep=time.sleep, clock=time.monotonic):
         why = "reply truncated (max_tokens)"
     elif not verdict:
         why = "reply does not start with the verdict line"
-    elif any(OTHER_VERDICT.search(line) for line in rest.splitlines()):
-        why = "reply holds a second verdict line (the merge gate reads them)"
+    elif OTHER_VERDICT.search(rest) or any(FINAL_LINE.match(line) for line in rest.splitlines()):
+        why = "reply holds a second verdict line"
+    elif HIDDEN_MARKER.search(rest):
+        why = "reply holds a hidden marker of the harness"
     if why:
         usage.add(f"PR #{args.pr}", data, f"not posted: {why}")
         print(f"⚠ no review posted: {why}", file=out)
@@ -483,8 +623,7 @@ def review(args, env, http, post, out, sleep=time.sleep, clock=time.monotonic):
     unverified = UNVERIFIED.search(verdict.group(2))
     text = (f"**AI review ({data.get('model') or args.model}): {verdict.group(1)}** — head {args.head_sha}"
             + (f" · unverified: {unverified.group(1)}" if unverified else "") + "\n" + rest)
-    if not text.rstrip().endswith(FOOTER.strip().splitlines()[-1]):
-        text = text.rstrip() + "\n\n" + FOOTER
+    text = text.rstrip().removesuffix(FOOTER.strip()).rstrip() + not_reviewed(diff, args.max_diff_chars) + "\n\n" + FOOTER
     body = REVIEW_MARKER.format(sha=args.head_sha) + "\n" + text.rstrip() + "\n"
     try:
         http(f"/repos/{args.repo}/issues/{args.pr}/comments", {"body": body})

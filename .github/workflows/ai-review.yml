@@ -33,6 +33,10 @@ on:
         description: "`claude-code` (anthropics/claude-code-action) or `api` (one direct Messages API call over the diff, for credit that does not cover Claude Code: ANTHROPIC_API_KEY or keyless federation, not CLAUDE_CODE_OAUTH_TOKEN)"
         type: string
         default: "claude-code"
+      script:
+        description: Script of the `api` engine, read from the base branch (doc-steward.py, which it imports, is next to it)
+        type: string
+        default: ".harness/scripts/claude-api.py"
       prompt-file:
         description: Project instructions appended to the harness prompt (path in the repository; missing = ignored)
         type: string
@@ -178,22 +182,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           # Federation set → the key is not used, as for the action
           ANTHROPIC_API_KEY: ${{ inputs.anthropic_federation_rule_id == '' && secrets.ANTHROPIC_API_KEY || '' }}
-          FEDERATION_RULE: ${{ inputs.anthropic_federation_rule_id }}
-          ORGANIZATION: ${{ inputs.anthropic_organization_id }}
-          WORKSPACE: ${{ inputs.anthropic_workspace_id }}
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ inputs.anthropic_federation_rule_id }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ inputs.anthropic_organization_id }}
+          ANTHROPIC_WORKSPACE_ID: ${{ inputs.anthropic_workspace_id }}
           MODEL: ${{ inputs.model }}
+          SCRIPT: ${{ inputs.script }}
           PROMPT_FILE: ${{ inputs.prompt-file }}
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
-          set -uo pipefail
+          set +e -uo pipefail   # +e: Actions starts bash with -e, which would end the step before its warning
           # Never a red run, never a comment on failure: a warning (the check is never required).
           D="$RUNNER_TEMP/claude-api"; mkdir -p "$D"
           # Script and rules from the base branch: the PR under review cannot change its reviewer
-          for f in claude-api.py doc-steward.py; do
-            if ! git show "origin/$BASE_REF:.harness/scripts/$f" >"$D/$f" 2>/dev/null; then
-              echo "::warning::AI review (engine api): .harness/scripts/$f is not on $BASE_REF (run the harness sync): no review."; exit 0
+          for f in "$SCRIPT" "$(dirname "$SCRIPT")/doc-steward.py"; do
+            if ! git show "origin/$BASE_REF:$f" >"$D/$(basename "$f")" 2>/dev/null; then
+              echo "::warning::AI review (engine api): $f is not on $BASE_REF (run the harness sync): no review."; exit 0
             fi
           done
           ARGS=()
@@ -202,35 +207,16 @@ jobs:
             if git show "origin/$BASE_REF:$f" >"$out" 2>/dev/null; then ARGS+=(--instructions "$out"); fi
           done
           LANGUAGE=$(git show "origin/$BASE_REF:.harness/config.json" 2>/dev/null | jq -r '.language // empty' 2>/dev/null || true)
-          if ! git diff "origin/$BASE_REF...HEAD" >"$D/pr.diff"; then
+          # The PR's own .gitattributes (`* -diff`) must not hide its changes: info/attributes wins over it. Git then
+          # decides by content, so a real binary stays one line; `--text` would fill the size cap with its bytes.
+          ATTRIBUTES=$(git rev-parse --git-path info/attributes)
+          if ! { mkdir -p "$(dirname "$ATTRIBUTES")" && printf '* !diff\n' >"$ATTRIBUTES"; } \
+              || ! git diff --no-ext-diff --no-textconv "origin/$BASE_REF...HEAD" >"$D/pr.diff"; then
             echo "::warning::AI review (engine api): no diff against origin/$BASE_REF: no review."; exit 0
           fi
-          TOKEN=""
-          if [ -n "$FEDERATION_RULE" ]; then
-            unset ANTHROPIC_API_KEY
-            # Keyless (REVIEW-SERVICE.md §4), as doc-steward.yml: GitHub OIDC token (audience https://api.anthropic.com,
-            # the action's default) → POST /v1/oauth/token (jwt-bearer) → short-lived token. Both masked, passed
-            # through stdin or env, never on a command line.
-            if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then echo "::warning::AI review (engine api): no OIDC token (the caller job needs id-token: write): no review."; exit 0; fi
-            JWT=$(curl -sS --fail -H @<(printf 'Authorization: bearer %s\n' "$ACTIONS_ID_TOKEN_REQUEST_TOKEN") \
-              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https%3A%2F%2Fapi.anthropic.com" | jq -r '.value // empty')
-            if [ -z "$JWT" ]; then echo "::warning::AI review (engine api): GitHub OIDC token request failed: no review."; exit 0; fi
-            echo "::add-mask::$JWT"
-            CODE=$(JWT="$JWT" jq -n '{grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: env.JWT,
-                federation_rule_id: env.FEDERATION_RULE, organization_id: env.ORGANIZATION}
-                + (if env.WORKSPACE != "" then {workspace_id: env.WORKSPACE} else {} end)' \
-              | curl -sS -o "$RUNNER_TEMP/wif.json" -w '%{http_code}' -X POST https://api.anthropic.com/v1/oauth/token \
-                  -H 'content-type: application/json' --data-binary @-) || CODE=000
-            TOKEN=$(jq -r '.access_token // empty' "$RUNNER_TEMP/wif.json" 2>/dev/null)
-            [ -z "$TOKEN" ] || echo "::add-mask::$TOKEN"
-            ERR=$(jq -c '.error // empty' "$RUNNER_TEMP/wif.json" 2>/dev/null)
-            rm -f "$RUNNER_TEMP/wif.json"
-            if [ "$CODE" != 200 ] || [ -z "$TOKEN" ]; then
-              echo "::warning::AI review (engine api): token exchange refused (HTTP $CODE $ERR; Console › authentication history): no review."; exit 0
-            fi
-          fi
+          # Keyless (REVIEW-SERVICE.md §4): the script requests the GitHub OIDC token and exchanges it itself
           rc=0
-          ANTHROPIC_AUTH_TOKEN="$TOKEN" python3 "$D/claude-api.py" review --repo "$GITHUB_REPOSITORY" --pr "$PR" \
+          python3 "$D/$(basename "$SCRIPT")" review --repo "$GITHUB_REPOSITORY" --pr "$PR" \
             --head-sha "$HEAD_SHA" --base-ref "$BASE_REF" --diff "$D/pr.diff" --model "$MODEL" --language "$LANGUAGE" \
             "${ARGS[@]}" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
           if [ "$rc" -ne 0 ]; then echo "::warning::AI review (engine api): no review posted (exit $rc: billing, credential, model, outage or an unusable reply; see the log and the job summary)."; fi
