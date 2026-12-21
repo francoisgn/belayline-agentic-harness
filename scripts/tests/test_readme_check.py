@@ -159,6 +159,12 @@ class ReadmeCheckTests(unittest.TestCase):
         text = GOOD.replace("> One sentence.", "> One sentence. Use `<!--` to open a comment.")
         self.assertEqual(rc.check(self.project(text)), [])
 
+    def test_backtick_in_a_comment_or_escaped_does_not_hide_images(self):
+        # A backtick inside a comment, or an escaped one, must not pair with a later one and swallow an image
+        for prefix in ("<!-- ` -->", "\\`"):
+            text = GOOD.replace("> One sentence.", f"> One sentence. {prefix} ![shot](docs/images/missing.png) `x`")
+            self.assertTrue(any("missing.png" in e for e in rc.check(self.project(text))), prefix)
+
     def test_images_in_code_blocks_are_ignored(self):
         fenced = GOOD + "\n```markdown\n![](docs/images/example.png)\n```\n"
         self.assertEqual(rc.check(self.project(fenced)), [])

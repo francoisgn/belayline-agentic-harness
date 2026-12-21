@@ -5,5 +5,7 @@
   `"ascii"`, which was silently checked as `"excalidraw"`). The banner is `docs/assets/header.png`; `banner.svg` and
   `banner.png` stay accepted (CONVENTIONS §Repository identity, doc steward, `check-framework.py`).
   **Action**: a project whose `.harness/config.json` sets `"readme": {"architecture": "ascii"}` (or any value other
-  than `"excalidraw"`, `true`, `"any"`, `false`, such as `null` or `""`) changes it to `"any"` or `false`; the seeded template applies only to new
-  READMEs.
+  than `"excalidraw"`, `true`, `"any"`, `false`, such as `null` or `""`) gets an error until it picks one: `"excalidraw"`,
+  `"any"` (any image or a Mermaid block) or `false` (an ASCII diagram in a code block is not checked). The seeded
+  template applies only to new READMEs; its CI badge links to the workflow's runs page through a `WORKFLOW_FILE`
+  placeholder.

@@ -17,9 +17,10 @@
 <!-- Technology badges: one per real building block (language, framework, platform), each linked to its evidence
      (manifest, workflow, licence file), on one centred row, at most 8. A status badge (CI, release) is live, never a
      number written by hand. Format: https://img.shields.io/badge/<name>-<version>-<colour>?logo=<simpleicons slug>.
-     Replace the UPPERCASE placeholders (OWNER, REPO, MANIFEST, LANGUAGE, VERSION, SPDX-ID). -->
+     The CI badge links to the workflow's runs page. Replace the UPPERCASE placeholders (OWNER, REPO, WORKFLOW_FILE,
+     e.g. ci.yml, MANIFEST, LANGUAGE, VERSION, SPDX-ID). -->
 <p align="center">
-  <a href=".github/workflows/ci.yml"><img alt="CI" src="https://github.com/OWNER/REPO/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/OWNER/REPO/actions/workflows/WORKFLOW_FILE"><img alt="CI" src="https://github.com/OWNER/REPO/actions/workflows/WORKFLOW_FILE/badge.svg"></a>
   <a href="MANIFEST"><img alt="LANGUAGE VERSION" src="https://img.shields.io/badge/LANGUAGE-VERSION-informational"></a>
   <a href="LICENSE"><img alt="license: SPDX-ID" src="https://img.shields.io/badge/license-SPDX--ID-blue"></a>
 </p>

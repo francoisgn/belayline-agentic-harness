@@ -54,11 +54,19 @@ def settings(root):
     return conf
 
 
+# One left-to-right pass: whichever starts first wins, so a `<!--` inside inline code opens no comment and a
+# backtick inside a comment (or an escaped one) opens no code span.
+HIDDEN = re.compile(r"```.*?```|<!--.*?-->|\\`|`[^`\n]*`", re.S)
+
+
+def visible(text):
+    """The text a reader sees: fenced code, HTML comments and inline code removed (an escaped backtick kept out)."""
+    return HIDDEN.sub("", text)
+
+
 def images(text):
     """(alt, target) of every image, Markdown or HTML, outside code blocks and HTML comments."""
-    text = re.sub(r"```.*?```", "", text, flags=re.S)
-    text = re.sub(r"`[^`\n]*`", "", text)            # inline code: a `<!--` written there opens no comment
-    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    text = visible(text)
     found = [(alt.strip(), target) for alt, target in IMAGE.findall(text)]
     for tag in HTML_IMAGE.findall(text):
         src = re.search(r"""\bsrc\s*=\s*["']([^"']+)["']""", tag, re.I)
