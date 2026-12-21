@@ -233,11 +233,20 @@ def check(root):
         errors += [f".github/repo-settings.json: {gap}"
                    for gap in rs.identity_gaps(json.loads(settings.read_text(encoding="utf-8")))]
     social = root / "docs/assets/social-preview.png"
-    banners = [f"docs/assets/banner.{ext}" for ext in ("svg", "png") if (root / f"docs/assets/banner.{ext}").is_file()]
+
+    def shown(path):
+        """The README as a reader sees it (readme-check.py `visible`): a banner named in a comment is not shown."""
+        spec = importlib.util.spec_from_file_location("readme_check", root / "scripts/readme-check.py")
+        rc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(rc)
+        return rc.visible(path.read_text(encoding="utf-8"))
+
+    banners = [f"docs/assets/{name}.{ext}" for name in ("header", "banner") for ext in ("png", "svg")
+               if (root / f"docs/assets/{name}.{ext}").is_file()]   # header.* seeded since #303, banner.* accepted
     readme = root / "README.md"
     if not banners:
-        errors.append("docs/assets/banner.svg (or .png): README banner not found")
-    elif readme.is_file() and not any(b in readme.read_text(encoding="utf-8") for b in banners):
+        errors.append("docs/assets/header.png (or docs/assets/banner.svg, .png): README banner not found")
+    elif readme.is_file() and not any(b in shown(readme) for b in banners):
         errors.append(f"README.md: the banner {banners[0]} is not shown in it")
     if not social.is_file():
         errors.append("docs/assets/social-preview.png: social preview not found")
