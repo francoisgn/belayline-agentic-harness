@@ -35,13 +35,20 @@ I2  A caller job in any `pull_request`-triggered workflow must not mention the a
     action it names among the four that move no code. Such a job (the opt-in `steward`, `closed` + merged) runs
     after the fact and can never be a check. Every other shape is reported, negative or positive, whatever it is
     written with: the parser does not enumerate guard shapes, it refuses any mention it cannot prove harmless.
-I3  The shape of the template is pinned: `harness.yml` carries no metadata action, the two template files share no
-    job key (CONVENTIONS.md § Pull requests), and each caller is in the file that matches its trigger needs. This is
-    also the cost lock: with no metadata run of `harness.yml` there is no scan and no paid AI review to pay for on a
-    label.
+I3  The shape of the template is pinned: `harness.yml` carries no metadata action — on `pull_request` or on
+    `pull_request_target` — and no `issue_comment` or `workflow_run` trigger either, the two template files share
+    no job key (CONVENTIONS.md § Pull requests), and each caller is in the file that matches its trigger needs.
+    This is also the cost lock: with no metadata run of `harness.yml` there is no scan and no paid AI review to pay
+    for on a label.
 
 `pull_request_types()` fails closed: a `types:` in a form it cannot read raises instead of falling back to the
-default three, including the flow-mapping form `pull_request: {types: [...]}`.
+default three, including the flow-mapping form `pull_request: {types: [...]}`. It reads EVERY `pull_request` and
+`pull_request_target` block and returns the union — reading only the first was hole X1 of review round 3 — and the
+action is recognised through any index form, `github['event']['action']` included (X10).
+
+Known reach, stated rather than implied: a guard written through `toJSON(github.event)` or on
+`github.event.pull_request.state` is not recognised as reading the action (X3, X4 of round 3). Both are harmless
+while I3 holds, since no metadata event starts the workflow that owns the required contexts.
 """
 import json
 import pathlib
@@ -66,17 +73,18 @@ DEFAULT_PR_TYPES = frozenset({"opened", "synchronize", "reopened"})
 # job (`  #   permissions:`, three spaces) is not read as the next job and does not truncate the block.
 JOB_KEY = re.compile(r"^  (?:# ?)?([A-Za-z_][\w-]*):\s*(?:#.*)?$")
 USES = re.compile(r"^\s*uses:\s*(\S+)\s*$", re.M)
-# Any way of naming the action in an expression: `github.event.action`, `github.event['action']`, `["action"]`.
-ACTION_REF = re.compile(r"github\.event\s*(?:\.action\b|\[\s*['\"]action['\"]\s*\])")
-EQ_ACTION = re.compile(
-    r"""github\.event\s*(?:\.action\b|\[\s*['"]action['"]\s*\])\s*==\s*['"]([^'"]+)['"]"""
-    r"""|['"]([^'"]+)['"]\s*==\s*github\.event\s*(?:\.action\b|\[\s*['"]action['"]\s*\])"""
-)
-NE_ACTION = re.compile(r"""github\.event\s*(?:\.action\b|\[\s*['"]action['"]\s*\])\s*!=""")
+# Any way of naming the action in an expression: `github.event.action`, `github.event['action']`,
+# `github['event'].action`, `github['event']['action']` — the index form of either step (X10 of review round 3).
+_ACTION = (r"github\s*(?:\.event\b|\[\s*['\"]event['\"]\s*\])"
+           r"\s*(?:\.action\b|\[\s*['\"]action['\"]\s*\])")
+ACTION_REF = re.compile(_ACTION)
+EQ_ACTION = re.compile(_ACTION + r"""\s*==\s*['"]([^'"]+)['"]"""
+                       + r"""|['"]([^'"]+)['"]\s*==\s*""" + _ACTION)
+NE_ACTION = re.compile(_ACTION + r"\s*!=")
 # `contains(<anything>, <the action>)`, with the `!` before it if there is one.
 CONTAINS_ACTION = re.compile(
     r"""(!\s*)?contains\(\s*(?:fromJSON\(\s*(?P<json>'[^']*'|"[^"]*")\s*\)|(?P<bare>\[[^]]*\]))\s*,\s*"""
-    r"""github\.event\s*(?:\.action\b|\[\s*['"]action['"]\s*\])\s*\)(?P<cmp>\s*[!=]=\s*(?:true|false))?"""
+    + _ACTION + r"""\s*\)(?P<cmp>\s*[!=]=\s*(?:true|false))?"""
 )
 
 
@@ -152,9 +160,77 @@ def _on_block(text):
     raise UnreadableTypes("no `on:` trigger")
 
 
-def pull_request_types(text):
-    """The `pull_request` types of a workflow, or None when it has no `pull_request` trigger.
+def trigger_names(text):
+    """The event names of the `on:` trigger, commented lines excluded (a commented trigger starts nothing)."""
+    inline, body = _on_block(text)
+    if inline is not None:
+        if inline.startswith("["):
+            return _flow_list(inline)
+        if re.fullmatch(r"[a-z_]+", inline):
+            return {inline}
+        raise UnreadableTypes(f"on: {inline!r}")
+    indents = [len(ln) - len(ln.lstrip(" ")) for ln in body if ln.strip()]
+    if not indents:
+        raise UnreadableTypes("empty `on:` mapping")
+    top = min(indents)
+    out = set()
+    for line in body:
+        m = re.match(r"^(\s*)['\"]?([a-z_]+)['\"]?:", line)
+        if m and len(m.group(1)) == top:
+            out.add(m.group(2))
+    if not out:
+        raise UnreadableTypes("no event under `on:`")
+    return out
 
+
+def _block_types(body, i, indent, rest):
+    """The types declared by ONE `pull_request:` / `pull_request_target:` block, default three when it declares none."""
+    if rest:
+        if not (rest.startswith("{") and rest.endswith("}")):
+            raise UnreadableTypes(f"pull_request: {rest!r}")
+        for pair in _split_top_level(rest[1:-1]):
+            if not pair.strip():
+                continue
+            key, sep, value = pair.partition(":")
+            if not sep:
+                raise UnreadableTypes(f"pull_request: {rest!r}")
+            if key.strip().strip("\"'") == "types":
+                return _flow_list(value)
+        return set(DEFAULT_PR_TYPES)
+    inner = []
+    for nxt in body[i + 1:]:
+        if nxt.strip() and len(nxt) - len(nxt.lstrip(" ")) <= indent:
+            break
+        inner.append(nxt)
+    for j, b in enumerate(inner):
+        m = re.match(r"^(\s*)['\"]?types['\"]?:\s*(.*?)\s*(?:#.*)?$", b)
+        if not m:
+            continue
+        tindent, value = len(m.group(1)), m.group(2)
+        if value:
+            return _flow_list(value)
+        out = set()
+        for nxt in inner[j + 1:]:
+            if not nxt.strip():
+                continue
+            if len(nxt) - len(nxt.lstrip(" ")) <= tindent:
+                break
+            item = re.match(r"^\s*-\s*(.+?)\s*(?:#.*)?$", nxt)
+            if not item:
+                raise UnreadableTypes(nxt)
+            out.add(item.group(1).strip().strip("\"'"))
+        if not out:
+            raise UnreadableTypes("empty types:")
+        return out
+    return set(DEFAULT_PR_TYPES)
+
+
+def pull_request_types(text):
+    """The union of the `pull_request` AND `pull_request_target` types, or None when the workflow has neither.
+
+    Both are on GitHub's list of events evaluated for a PR, and a workflow may declare the two: the union is what
+    can start it on a PR. Reading only the first block was the hole X1 of review round 3 — a
+    `pull_request_target: types: [labeled, edited]` added next to a clean `pull_request:` went unseen.
     Reads `types: [a, b]`, a block list under `types:`, and the flow mapping `pull_request: {types: [a, b]}`.
     Anything else raises UnreadableTypes rather than falling back to the default three, which would hide the very
     bug this file is about: the flow form used to return None and the whole workflow was skipped in silence.
@@ -169,50 +245,14 @@ def pull_request_types(text):
             return None
         raise UnreadableTypes(f"on: {inline!r}")
 
+    found = None
     for i, line in enumerate(body):
-        m = re.match(r"^(\s+)pull_request(?:_target)?:\s*(.*?)\s*(?:#.*)?$", line)
+        m = re.match(r"^(\s+)['\"]?pull_request(?:_target)?['\"]?:\s*(.*?)\s*(?:#.*)?$", line)
         if not m:
             continue
-        indent, rest = len(m.group(1)), m.group(2)
-        if rest:
-            if not (rest.startswith("{") and rest.endswith("}")):
-                raise UnreadableTypes(f"pull_request: {rest!r}")
-            for pair in _split_top_level(rest[1:-1]):
-                if not pair.strip():
-                    continue
-                key, _, value = pair.partition(":")
-                if not _:
-                    raise UnreadableTypes(f"pull_request: {rest!r}")
-                if key.strip().strip("\"'") == "types":
-                    return _flow_list(value)
-            return set(DEFAULT_PR_TYPES)
-        inner = []
-        for nxt in body[i + 1:]:
-            if nxt.strip() and len(nxt) - len(nxt.lstrip(" ")) <= indent:
-                break
-            inner.append(nxt)
-        for j, b in enumerate(inner):
-            t = re.match(r"^(\s*)types:\s*(.*?)\s*(?:#.*)?$", b)
-            if not t:
-                continue
-            tindent, value = len(t.group(1)), t.group(2)
-            if value:
-                return _flow_list(value)
-            out = set()
-            for nxt in inner[j + 1:]:
-                if not nxt.strip():
-                    continue
-                if len(nxt) - len(nxt.lstrip(" ")) <= tindent:
-                    break
-                item = re.match(r"^\s*-\s*(.+?)\s*(?:#.*)?$", nxt)
-                if not item:
-                    raise UnreadableTypes(nxt)
-                out.add(item.group(1).strip().strip("\"'"))
-            if not out:
-                raise UnreadableTypes("empty types:")
-            return out
-        return set(DEFAULT_PR_TYPES)
-    return None
+        types = _block_types(body, i, len(m.group(1)), m.group(2))
+        found = types if found is None else found | types
+    return found
 
 
 def job_blocks(text):
@@ -440,7 +480,16 @@ def every_workflow():
 
 class RequiredChecksMetadata(unittest.TestCase):
     def test_no_required_context_can_be_decided_by_a_pr_s_metadata(self):
-        """I1, on the template and on the harness's own settings."""
+        """I1, on the template and on the harness's own settings.
+
+        Honest about its reach, over the real files: the template half is VACUOUS — `templates/.github/
+        repo-settings.json` ships no `required_status_checks` at all, on purpose (an adopter chooses its own), so
+        `wanted` is empty and nothing can be reported; the harness half has one required context
+        (`Scripts, workflows, tests`) produced by one job with steps, so it can only fail on an action guard
+        appearing in `ci.yml`. What really exercises I1 is the synthetic cases below
+        (`test_i1_the_bug_of_313_in_both_directions`, `test_e9_…`, `test_x1_…`). I3 is what pins the template's
+        shape; this test is the regression net for the day a project's `repo-settings.json` does require a context.
+        """
         for workflows, settings_file in PAIRS:
             with self.subTest(workflows=workflows.relative_to(ROOT).as_posix()):
                 wanted = required_contexts(json.loads(settings_file.read_text(encoding="utf-8")))
@@ -464,7 +513,18 @@ class RequiredChecksMetadata(unittest.TestCase):
         harness_pr = (TEMPLATE_WORKFLOWS / "harness-pr.yml").read_text(encoding="utf-8")
         self.assertEqual(pull_request_types(harness) & ACTIONS, set(),
                          "harness.yml owns the required checks: no metadata action in its `pull_request` types, or "
-                         "a label pays for a full scan and a paid AI review, and decides them (#313)")
+                         "a label pays for a full scan and a paid AI review, and decides them (#313). "
+                         "`pull_request_target` counts: its types are read and unioned in.")
+        # X5 of review round 3: a comment or a finished CI run must start no run of the workflow that owns the
+        # required contexts either. Each is a new check suite of that workflow, published with the caller jobs
+        # skipped by their own `github.event_name == 'pull_request'`; `workflow_run` is on GitHub's PR-evaluated
+        # list through its head, and ADOPTION's promotion bullet states the exposure of `issues` and `schedule`
+        # on the assumption that these two are not there. `pull_request_target` is locked out for the same reason
+        # as the metadata actions (X1). `issues` stays: the `issue` job of harness.yml is what it is for.
+        self.assertEqual(trigger_names(harness) & {"issue_comment", "workflow_run", "pull_request_target"},
+                         set(), "those events belong to harness-pr.yml: harness.yml is started by code (#313)")
+        self.assertIn("issue_comment", trigger_names(harness_pr),
+                      "the merge gate is re-run by a verdict comment: that trigger lives in harness-pr.yml")
         self.assertTrue(ACTIONS <= pull_request_types(harness_pr),
                         "harness-pr.yml is where the metadata actions live")
         self.assertEqual(set(jobs(harness)) & set(jobs(harness_pr)), set(),
@@ -601,6 +661,9 @@ class RequiredChecksMetadata(unittest.TestCase):
         self.assertEqual(pull_request_types("on:\n  pull_request: {types: [edited, labeled]}\n"), {"edited", "labeled"})
         self.assertEqual(pull_request_types("on:\n  pull_request: {branches: [main], types: [edited]}\n"), {"edited"})
         self.assertEqual(pull_request_types("on:\n  pull_request: {branches: [main]}\n"), set(DEFAULT_PR_TYPES))
+        # A quoted key, and an `on:` block indented by 4 (X12 of round 3): read, not skipped in silence.
+        self.assertEqual(pull_request_types('on:\n    "pull_request":\n        "types": [opened, edited]\n'),
+                         {"opened", "edited"})
         for unreadable in ("on:\n  pull_request:\n    types: ${{ env.TYPES }}\n",
                            "on:\n  pull_request: ${{ env.ON }}\n",
                            "on:\n  pull_request:\n    types: []\n",
@@ -619,6 +682,42 @@ class RequiredChecksMetadata(unittest.TestCase):
                          [("harness.yml", "security", "reads github.event.action")])
         self.assertEqual(offending_required({"harness.yml": text}, {self.SECURITY}),
                          [("harness.yml", "security", self.SECURITY, "triggered by edited, labeled")])
+
+    def test_x1_a_second_pull_request_trigger_is_read_too(self):
+        """Round 3, X1: metadata types on `pull_request_target`, next to a clean `pull_request:`, used to be unseen."""
+        text = ("on:\n  pull_request:\n    types: [opened, synchronize]\n"
+                "  pull_request_target:\n    types: [labeled, edited]\n\njobs:\n  security:\n"
+                "    if: github.event_name == 'pull_request'\n"
+                "    uses: a/b/.github/workflows/security.yml@v1\n")
+        self.assertEqual(pull_request_types(text), {"opened", "synchronize", "labeled", "edited"})
+        self.assertEqual(offending_required({"harness.yml": text}, {self.SECURITY}),
+                         [("harness.yml", "security", self.SECURITY, "triggered by edited, labeled")])
+        # The other order, and the flow form, read the same.
+        flow = "on:\n  pull_request_target: {types: [labeled]}\n  pull_request:\n    types: [opened]\n"
+        self.assertEqual(pull_request_types(flow), {"opened", "labeled"})
+
+    def test_x10_the_action_read_through_an_index(self):
+        """Round 3, X10: `github['event']['action']` is the same read as `github.event.action`."""
+        for guard in ("""github['event']['action'] != 'edited'""",
+                      """github['event'].action != 'edited'""",
+                      """github.event['action'] != 'edited'""",
+                      """contains(fromJSON('["edited"]'), github['event']['action']) == false"""):
+            with self.subTest(guard=guard):
+                self.assertEqual(offending_shapes({"harness.yml": self._bug(guard)}),
+                                 [("harness.yml", "security", "reads github.event.action")])
+        self.assertTrue(metadata_only("""github['event']['action'] == 'closed'"""))
+
+    def test_trigger_names_in_every_form(self):
+        """The event list I3 locks `issue_comment` and `workflow_run` out of `harness.yml` with."""
+        self.assertEqual(trigger_names("on: [push, pull_request]\n"), {"push", "pull_request"})
+        self.assertEqual(trigger_names("on: push\n"), {"push"})
+        self.assertEqual(trigger_names("on:\n  pull_request:\n    types: [opened]\n  issue_comment:\n"),
+                         {"pull_request", "issue_comment"})
+        # A commented trigger starts nothing, and a key of a block is not a trigger.
+        self.assertEqual(trigger_names("on:\n  pull_request:\n    types: [opened]\n  # workflow_run:\n"),
+                         {"pull_request"})
+        with self.assertRaises(UnreadableTypes):
+            trigger_names("on: ${{ env.ON }}\n")
 
     def test_a_duplicate_job_key_is_refused(self):
         """Merging two blocks under one key would let the first job's `if:` hide the second's guard."""
