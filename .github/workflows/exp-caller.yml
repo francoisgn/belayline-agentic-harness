@@ -1,0 +1,17 @@
+name: Exp caller
+on:
+  push:
+    branches: [experiment/313-nested-skip]
+permissions: {}
+jobs:
+  callerruns:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/exp-called.yml
+    with:
+      run-inner: false
+  callerskipped:
+    if: false
+    permissions:
+      contents: read
+    uses: ./.github/workflows/exp-called.yml

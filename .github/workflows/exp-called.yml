@@ -1,0 +1,23 @@
+name: Exp called (reusable)
+on:
+  workflow_call:
+    inputs:
+      run-inner:
+        type: boolean
+        default: true
+permissions:
+  contents: read
+jobs:
+  inner:
+    name: Inner scan
+    if: inputs.run-inner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo ran
+  always-inner:
+    name: Always inner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo ran
