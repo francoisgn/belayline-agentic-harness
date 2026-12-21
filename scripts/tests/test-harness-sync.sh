@@ -68,7 +68,15 @@ python3 "$T/.harness/scripts/xcodebuild-signing.py" --root "$T" >"$WORK/signing"
   || fail "xcodebuild-signing.py not vendored or failing without an xcodebuild call: $(cat "$WORK/signing")"
 PIN="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null) # v$(cat "$ROOT/VERSION")"
 if [ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ] || ! git -C "$ROOT" rev-parse HEAD >/dev/null 2>&1; then PIN="v$(cat "$ROOT/VERSION")"; fi
-[ "$(grep -c "belayline-agentic-harness/.github/workflows/.*@$PIN\$" "$T/.github/workflows/harness.yml")" = 11 ] || fail "refbump ($PIN)"
+# Both seeded workflows are refbumped, and every reference the template ships is pinned (counted from the template,
+# so moving a job from one file to the other, as #313 did, needs no number changed here).
+for W in harness.yml harness-pr.yml; do
+  EXPECTED="$(grep -c "belayline-agentic-harness/.github/workflows/.*@v" "$ROOT/templates/.github/workflows/$W")"
+  [ "$EXPECTED" -gt 0 ] || fail "no reference to refbump in templates/.github/workflows/$W"
+  [ "$(grep -c "belayline-agentic-harness/.github/workflows/.*@$PIN\$" "$T/.github/workflows/$W")" = "$EXPECTED" ] \
+    || fail "refbump of $W ($PIN): expected $EXPECTED"
+done
+[ -f "$T/.github/workflows/harness-pr.yml" ] || fail "harness-pr.yml not seeded (#313)"
 ok "first sync: block, docs, skills, hooks, JSON merge, refbump"
 
 [ "$(run)" = 0 ] && grep -q 'Up to date' "$WORK/out" || fail "second sync not idempotent: $(cat "$WORK/out")"

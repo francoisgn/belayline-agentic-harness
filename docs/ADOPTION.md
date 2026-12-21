@@ -36,7 +36,7 @@ Why this mechanism (vendoring + plugin + reusable workflows) and its limits: [AD
 | `.harness/lanes/` (`labels.json`, `drift.yml`, `ROADMAP.md`) | copy | Harness: lanes, drift brief, milestone gates; inert until the project opts in ([below](#optional-lanes-drift-brief-milestone-gates)) |
 | `.claude/settings.json` | merge | Project; the harness only **adds** its two hooks if they are missing |
 | `CLAUDE.md`, `AGENTS.md` | marked block | Project, except the block `<!-- harness:begin harness -->…<!-- harness:end harness -->` |
-| `.harness/config.json`, `.github/labels.local.json`, `.github/repo-settings.json`, `.github/pull_request_template.md`, `.github/ISSUE_TEMPLATE/config.yml`, `.github/ISSUE_TEMPLATE/feedback.yml`, `.github/ISSUE_TEMPLATE/bug.yml`, `.github/ISSUE_TEMPLATE/feature.yml`, `.github/ISSUE_TEMPLATE/task.yml`, `docs/lots/TEMPLATE.md`, `docs/compliance/TEMPLATE.md`, `docs/DECISIONS.md`, `.markdownlint-cli2.jsonc`, `.coderabbit.yaml`, `scripts/local-check.sh`, `README.md`, `CONTRIBUTING.md`, `docs/diagrams/architecture.json`, `docs/diagrams/architecture.svg`, `docs/diagrams/architecture.excalidraw`, `.github/workflows/harness.yml`, `.github/workflows/harness-sync.yml` | seed | Project: created if missing, never rewritten (except the `@vX.Y.Z` references of `harness.yml`) |
+| `.harness/config.json`, `.github/labels.local.json`, `.github/repo-settings.json`, `.github/pull_request_template.md`, `.github/ISSUE_TEMPLATE/config.yml`, `.github/ISSUE_TEMPLATE/feedback.yml`, `.github/ISSUE_TEMPLATE/bug.yml`, `.github/ISSUE_TEMPLATE/feature.yml`, `.github/ISSUE_TEMPLATE/task.yml`, `docs/lots/TEMPLATE.md`, `docs/compliance/TEMPLATE.md`, `docs/DECISIONS.md`, `.markdownlint-cli2.jsonc`, `.coderabbit.yaml`, `scripts/local-check.sh`, `README.md`, `CONTRIBUTING.md`, `docs/diagrams/architecture.json`, `docs/diagrams/architecture.svg`, `docs/diagrams/architecture.excalidraw`, `.github/workflows/harness.yml`, `.github/workflows/harness-pr.yml`, `.github/workflows/harness-sync.yml` | seed | Project: created if missing, never rewritten (except the `@vX.Y.Z` references of `harness.yml` and `harness-pr.yml`) |
 | `.gitignore` | one line added | Project: the sync adds `**/.claude/settings.local.json` once at the end (created if missing); a tracked file or a `!` line is only reported |
 | `.harness/VERSION`, `.harness/lock` | generated | Version, harness commit, checksums of the copied files |
 | `.github/workflows/harness-relay.yml` | refbump only | Project, **on the default branch**, only when it is not the integration branch: never created by the sync, which only pins the references of a copy kept on the integration branch ([below](#integration-branch-that-is-not-the-default-branch)) |
@@ -84,7 +84,7 @@ to the session; on the Mac: `gh auth login && gh auth setup-git`).
    - `.github/labels.local.json`: the project's own labels (e.g. `area: …`, `calculation`, `regulatory`), in the same
      format as `.harness/labels.json` (`axis` optional, useful for issue hygiene). Remove the old labels file
      and its workflow if it duplicates the `labels` job of `harness.yml`.
-   - `.github/workflows/harness.yml`: `push` branch, `flow` (model A or empty), jobs `docs`, `security`, `review` and `steward`
+   - `.github/workflows/harness.yml`: `push` branch, jobs `docs`, `security`, `review`; `.github/workflows/harness-pr.yml`: `flow` (model A or empty) on the `pr` job, and `steward`
      to enable only if the project does not already have the equivalent; the `flow` job (dashboard) is on by default.
    - `.harness/config.json` → `compliance`: compliance frameworks whose reviewers are run ([COMPLIANCE](COMPLIANCE.md)). Delete the workflows it replaces (e.g. `branch-flow.yml`).
    - **Repository identity** ([CONVENTIONS](CONVENTIONS.md) §Repository identity): in `.github/repo-settings.json`,
@@ -149,7 +149,7 @@ For a project with more PRs than its maintainers can read one by one ([CONVENTIO
 Nothing changes for a project that skips this: the files under `.harness/lanes/` are inert, both inputs default to
 `false`. To turn it on (an admin, once):
 1. a roadmap document with ids (default `docs/ROADMAP.md`; format: `.harness/lanes/ROADMAP.md`), merged first;
-2. in `harness.yml`, job `pr`: `lanes: true` (and `roadmap-file: <path>` if not `docs/ROADMAP.md`);
+2. in `harness-pr.yml`, job `pr`: `lanes: true` (and `roadmap-file: <path>` if not `docs/ROADMAP.md`);
 3. optional: in the PR template, a `Lane:` line and the drift brief (commented example in the seeded template);
 4. optional: `cp .harness/lanes/drift.yml .github/ISSUE_TEMPLATE/`; job `labels`: `lanes: true` to create the
    `lane:` labels (add `lane` to issue-hygiene's required axes only if every issue must carry one).
@@ -162,7 +162,7 @@ For a project whose maintainers cannot review and merge PR by PR: one roadmap ro
 a `batch/<key>` branch, then reviewed, tested and merged once ([CONVENTIONS](CONVENTIONS.md#batches-by-intent-opt-in)).
 Nothing changes for a project that skips this: `batch-prefix` defaults to empty and `batches.enabled` to `false`.
 To turn it on (an admin, once):
-1. in `harness.yml`, job `pr`: `batch-prefix: "batch/"` (with `lanes: true`, a batch is keyed by a roadmap id:
+1. in `harness-pr.yml`, job `pr`: `batch-prefix: "batch/"` (with `lanes: true`, a batch is keyed by a roadmap id:
    `batch/<id>`, the id present in the roadmap; an epic without a row cannot have a batch);
 2. in `.harness/config.json`: `"batches": { "enabled": true, "prefix": "batch/" }` (the merge gate);
 3. the CI: the full suite on PRs into the integration branch (a `pull_request: branches: [<integration>]` filter
@@ -267,7 +267,7 @@ Other keys, read by the hooks and the skills (missing: default values):
 | `artifacts.items`, `artifacts.storage_root`, `artifacts.production_check` | `{}`, `""`, `""` | Binary delivery artefacts ([BRANCHING-RELEASE](BRANCHING-RELEASE.md#binary-artefacts)): each artefact `archive-artifact.py` may archive (`publishable`: may be attached in a public repository; `sensitive`: never in a release), the storage root (the variable `HARNESS_ARTIFACT_STORAGE` wins; keep a personal path out of the repository), the project's command that says whether the latest archived version matches production (`ARTIFACT_NAME` set; exit 0 yes, 1 no). `{}`: no artefact, the `/lot-finish` check is skipped |
 | `post_merge_verification.enabled`, `post_merge_verification.max_checks` | `false`, `3` | Off: the merge closes the issue. `true` (teams with SLOs and metrics an agent can read): the PR says `Refs #n`, the agent checks the issue's "Success in production" after the merge, at most `max_checks` times, posts the evidence and closes the issue once verified, else hands it to a human; needs an `Observability:` line in `AGENTS.md` ([METHODOLOGY](METHODOLOGY.md) §2 bis). To keep it off: leave the key out or `false` |
 | `pr_kpis.enabled` | `false` | Off: no `kpis` block is asked and `pr-kpis.py` does not report its absence (it still reports the KPIs it derives). `true` (projects whose merges are the bottleneck): `/lot-finish` writes one `kpis` block in each PR body (review rounds, agent relaunches, tokens and cost when the tool reports them); the orchestrator runs `pr-kpis.py` for the bottlenecks ([FINOPS](FINOPS.md) §4). No check fails on it. To keep it off: leave the key out or `false` |
-| `batches.enabled`, `batches.prefix` | `false`, `"batch/"` | Off: no batch rule. `true` (with `batch-prefix` in `harness.yml`): the merge gate accepts a slice (PR into `<prefix><key>`) with no adversarial verdict, the intent review being given once on the batch PR, and asks the batch PR for no open slice ([CONVENTIONS](CONVENTIONS.md#batches-by-intent-opt-in)). To keep it off: leave the key out or `false` |
+| `batches.enabled`, `batches.prefix` | `false`, `"batch/"` | Off: no batch rule. `true` (with `batch-prefix` in `harness-pr.yml`): the merge gate accepts a slice (PR into `<prefix><key>`) with no adversarial verdict, the intent review being given once on the batch PR, and asks the batch PR for no open slice ([CONVENTIONS](CONVENTIONS.md#batches-by-intent-opt-in)). To keep it off: leave the key out or `false` |
 | `coderabbit.agent_requests_review` | `false` | `true`: `/review-round` posts `@coderabbitai review` itself, once per ready head the bot has not reviewed, never on a draft ([REVIEW-SERVICE](REVIEW-SERVICE.md#5-coderabbit-in-a-harness-project) §5); `false`: it asks the operator |
 
 `branch_model` and `language` are read by prose and agents only. `integration_branch` is also read by
@@ -336,39 +336,61 @@ script `.harness/scripts/repo-settings.py`) applies it at merge:
 - Required checks: the name of a direct job of a workflow triggered by `pull_request` (the check of a reusable
   workflow's job is called `caller / called`). A wrong name would block every PR: `check-framework.py` verifies it
   for the harness, not for a project's template (verify by hand before adding one).
-- **Never skip a CALLER job on an action of `pull_request`** (#313). GitHub judges a required context against the
-  latest run of the workflow that produces it, and every run is a new check suite. A job that calls a reusable
-  workflow produces `caller / called`; skip that caller with an `if:` and the run publishes **no** `caller / called`
-  check run at all, so the context falls back to "Expected — waiting for status to be reported" and the PR stays
-  `blocked` with everything green. Editing a title, a body or a label used to do exactly that to `docs / …` and
-  `security / …`. Measured on GitHub Actions, 2026-12-21, run `50803878670` of this repository:
+- **A workflow that owns a required check must not be started by a PR's text, labels or close** (#313). GitHub
+  judges a required context against the **latest check suite of the workflow** that produces it, every run is a new
+  check suite, and a `skipped` conclusion is successful ("Successful check statuses are `success`, `skipped`, and
+  `neutral`", [Troubleshooting required status checks](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks),
+  read 2026-12-21). Measured on GitHub Actions, 2026-12-21, run `50803878670` of this repository:
 
   | shape | check runs on the head |
   |---|---|
   | caller runs, the **called** workflow skips its own job | `callerruns / Inner scan` — `skipped`, 0 s of runner |
   | the **caller** job is skipped | `callerskipped` only; no `callerskipped / Inner scan` |
 
-  A skipped job is successful for a required check ("Successful check statuses are `success`, `skipped`, and
-  `neutral`", [Troubleshooting required status checks](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks),
-  read 2026-12-21), and it allocates no runner, so the short-circuit is free. So: `harness.yml` runs on every
-  `pull_request` action and its caller jobs are guarded by `github.event_name` only; the reusable workflows
-  (`docs-security.yml`, `security.yml`, `rules-check.yml`, `ai-review.yml`, `pr-hygiene.yml`, `merge-gate.yml`) carry
-  the action guard on their own job. Write your own required jobs the same way. The opt-in `steward` job is the one
-  exception: it runs *only* on `closed` + merged, and is never a required check.
-  **A copy from before 1.1.0** still carries `&& !contains(fromJSON('["edited", …]'), github.event.action)` on
-  its `docs`, `security`, `rules` and `review` jobs: bring the `@vX.Y.Z` references up first, then delete that
-  clause, in one PR (the other order makes those jobs run in full on every edit). Immediate workaround on a PR
-  already stuck: convert it to draft, then "Ready for review" again — a re-run of the metadata run does not
-  help, it stays the latest.
-  `scripts/tests/test_required_checks_metadata.py` checks the templates and the harness's own workflows for the shape.
-- **A promotion PR, or any PR whose head is the default branch tip, is more exposed** (#313, finding 5). The
-  `issues`, `issue_comment`, `schedule` and `push` runs of `harness.yml` are attached to the default branch's tip, so
-  on a PR whose head **is** that tip (`develop → beta` in model A) any comment on any PR starts another run of
-  `harness.yml` on that head. With the caller jobs unguarded above, that run still publishes every
-  `caller / called` context (skipped), so the contexts stay present. Unverified: whether GitHub keys "the latest run"
-  by event as well as by workflow — if it does not, this is the only remaining way one suite can replace another on
-  the same sha, and the rule above is what keeps it harmless.
-- **Merge gate as a required check** (opt-in, #236): once the `gate` job of `harness.yml` sets the status
+  Put together, a workflow that both runs on `edited`, `labeled`, `unlabeled` or `closed` **and** produces a
+  required context is unsafe whichever way it is written:
+
+  - skip the caller on the action → the context has **no check run** on that head, reads "Expected — waiting for
+    status to be reported", and the PR stays `blocked` with everything green (the #313 symptom);
+  - let the caller run and have the reusable workflow skip its own job → the context is published **green** in a
+    newer suite, **superseding a red or still-running scan on the same head**. Anyone who can add a label could
+    clear a failed `security / …`. The harness refuses exactly this for its own gate (`flow-metrics.py`,
+    `latest_runs`: a `skipped` run never supersedes a run that ran, #249/#280); GitHub's native required checks have
+    no such rule, so this is fail-OPEN and not an option.
+
+  So the fix is structural, and it is the shape the templates ship: **`harness.yml` lists code actions only**
+  (`opened`, `reopened`, `synchronize`, `ready_for_review`) and owns the jobs that produce required contexts
+  (`docs`, `security`, `rules`, `review`); **`harness-pr.yml`** takes the full `pull_request` list plus
+  `issue_comment` and owns the jobs that must see a label, a body edit or a close (`pr`, `gate`, `steward`) — and
+  owns **no** required check. No job key is in both files: two workflows must not publish the same check name
+  ([CONVENTIONS](CONVENTIONS.md) §Pull requests). Write your own required jobs the same way: either keep the four
+  metadata actions out of their workflow's `types:`, or give the job steps of its own and never a condition on
+  `github.event.action`.
+- **Do not require `pr / Flow, issue, changelog` or `gate / Merge gate`.** They live in `harness-pr.yml`, which is
+  started by the metadata actions on purpose, and they are published `skipped` (green) on `edited`, `labeled`,
+  `unlabeled` and `closed`. What the merge gate offers as a required check is the commit **status** `merge-gate`
+  (below), which the gate's script posts and which no skipped job can fake. Requiring a `caller / called` context
+  of a workflow that any PR event starts gives you a check a label can satisfy.
+  `scripts/tests/test_required_checks_metadata.py` checks the templates and the harness's own workflows for all of
+  this: no required context produced by a metadata-started workflow, no caller job reading `github.event.action`
+  (through `needs:` included) unless it runs only after the fact, and the two template files kept apart.
+  **Upgrading from 1.0.0 or earlier**: your seeded `harness.yml` still carries the four metadata actions in its
+  `types:` and the `pr`, `gate` and `steward` jobs. See the CHANGELOG entry for #313 for the two steps; until you
+  take them, the bug stays exactly as it was (nothing new breaks). Immediate workaround on a PR already stuck:
+  convert it to draft, then "Ready for review" again — a re-run of the metadata run does not help, it stays the
+  latest.
+- **A promotion PR, or any PR whose head is the default branch tip, is more exposed** (#313). The `issues`,
+  `schedule` and `push` runs of `harness.yml` are attached to the default branch's tip, so on a PR whose head **is**
+  that tip (`develop → beta` in model A) they land on that PR's head. On those events the caller jobs are skipped by
+  their own `github.event_name == 'pull_request'`, so such a run publishes **no** `docs / …` or `security / …` check
+  run: if GitHub counted it as a newer run of the workflow, the contexts would go missing on that head. Two things
+  limit it. GitHub evaluates only `push`, `pull_request`, `pull_request_review`, `pull_request_target`, `deployment`
+  and `deployment_status` runs for a PR (same documentation page), which leaves out `issues` and `schedule`; and
+  `harness.yml`'s `push` trigger is filtered to the default branch *and* to the label and settings files, so it fires
+  rarely. Unverified: whether a run from an event outside that list can supersede a `pull_request` suite on the same
+  sha. If you promote often, the safe shape is to require `merge-gate` (below) rather than the nested contexts: the
+  gate reads the check runs itself and never lets a `skipped` run supersede one that ran.
+- **Merge gate as a required check** (opt-in, #236): once the `gate` job of `harness-pr.yml` sets the status
   `merge-gate` on your PRs ([CONVENTIONS](CONVENTIONS.md) §Pull requests, merge procedure), add this rule to the
   `rules` of the ruleset of the integration branch, or the entry to the `required_status_checks` it already has:
 
@@ -386,7 +408,7 @@ script `.harness/scripts/repo-settings.py`) applies it at merge:
   with write access can post a status of that name; a ruleset where the pin was removed by hand is drift. An
   `integration_id` written in the file is kept as it is. Add the entry only when the status shows on every PR (the
   `gate` job in place, `merge_gate.status_check` not `false`): a required check nobody sets blocks every merge. The
-  pin does not cover a PR that edits its own `harness.yml`; the post-merge run of the gate records it. Off: leave
+  pin does not cover a PR that edits its own `harness-pr.yml`; the post-merge run of the gate records it. Off: leave
   the entry out (nothing is sent for it).
 - No bypass (`bypass_actors`) is declared: in an emergency, an admin disables the ruleset in Settings, then
   restores it through the file.

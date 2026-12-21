@@ -109,8 +109,12 @@ seed      templates/docs/diagrams/architecture.json        docs/diagrams/archite
 seed      templates/docs/diagrams/architecture.svg         docs/diagrams/architecture.svg
 seed      templates/docs/diagrams/architecture.excalidraw  docs/diagrams/architecture.excalidraw
 seed      templates/.github/workflows/harness.yml       .github/workflows/harness.yml
+# PR hygiene, merge gate and doc steward: the jobs that must see `edited`, `labeled`, `unlabeled` and `closed`. They
+# are kept out of harness.yml so that no workflow owning a required check is started by those actions (#313).
+seed      templates/.github/workflows/harness-pr.yml    .github/workflows/harness-pr.yml
 seed      templates/.github/workflows/harness-sync.yml  .github/workflows/harness-sync.yml
 refbump   -                                           .github/workflows/harness.yml
+refbump   -                                           .github/workflows/harness-pr.yml
 # Relay for a project whose integration branch is not the default branch (docs/ADOPTION.md): it belongs on the
 # DEFAULT branch, so it is never created here; a copy kept on the integration branch gets its references pinned.
 refbump   -                                           .github/workflows/harness-relay.yml

@@ -107,13 +107,13 @@ Stable (only a MAJOR breaks them):
 - the manifest modes (`copy`, `tree`, `block`, `seed`, `jsonmerge`, `refbump`) and the vendored paths: `.harness/`,
   `.claude/skills/`, `.claude/agents/`, `.claude/settings.json` and the managed blocks of `AGENTS.md` and `CLAUDE.md`;
 - the file names and inputs of the reusable workflows (except the inputs of the features below), the `REPO_ADMIN_TOKEN`
-  secret, the job names of the `harness.yml`, `harness-relay.yml` and `harness-sync.yml` templates — the only seeded
-  workflows; a MINOR that seeded a fourth would have to say whether its job names join this list — and the
-  `merge-gate` status context;
+  secret, the job names of the `harness.yml`, `harness-pr.yml`, `harness-relay.yml` and `harness-sync.yml`
+  templates — the seeded workflows — and the `merge-gate` status context. **Which seeded file a job sits in is part
+  of this**: moving a job from one to another leaves an adopter's own seeded copy untouched and therefore unfixed,
+  so it is a MAJOR (#313 moved `pr`, `gate` and `steward` out of `harness.yml` into `harness-pr.yml`);
 - the **job names of the reusable workflows** (`scan`'s `name:` and the others): a required context is
   `caller / called`, so renaming one of them breaks every ruleset that requires it. Their `if:` conditions are not
-  stable: #313 moved the `pull_request` action guards from the caller jobs into them, which changes no name and no
-  input;
+  stable;
 - the names of the skills and of the agents under `plugins/harness/`.
 
 Not covered (a MINOR may change them; the CHANGELOG says so, with its Action):

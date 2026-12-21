@@ -57,13 +57,16 @@ Detail and promotions: [BRANCHING-RELEASE](BRANCHING-RELEASE.md).
   `mergeable_state` with the list of required checks, not with the reviews: GitHub shows the missing one as
   "Expected — waiting for status to be reported" (`gh api repos/<o>/<r>/commits/<sha>/check-runs` lists what the
   head actually has). The usual cause: the title, the body or a label was edited after "Ready for review", on a
-  project whose `harness.yml` skips its `docs`, `security`, `rules` or `review` **caller** job on those actions; a
-  skipped caller publishes no `caller / called` check run, and that run, being the latest of the workflow,
-  supersedes the green one. Re-running either run does not help (the metadata run stays the latest).
-  **Workaround**: convert the PR to draft, then "Ready for review" again, which starts a full run. **Fix**: never
-  guard a caller job on `github.event.action` — let it run and skip the job *inside* the reusable workflow, which
-  still publishes the check run as `skipped` ([ADOPTION](ADOPTION.md#repository-settings-as-code)). Suspect
-  approvals only once the required contexts are all present.
+  project whose `harness.yml` is still started by those actions; a skipped caller publishes no `caller / called`
+  check run, and that run, being the latest check suite of the workflow, supersedes the green one. Re-running
+  either run does not help (the metadata run stays the latest).
+  **Workaround**: convert the PR to draft, then "Ready for review" again, which starts a full run. **Fix**: the
+  workflow that owns a required check must not be started by `edited`, `labeled`, `unlabeled` or `closed` at all —
+  the jobs that need those actions live in `harness-pr.yml`, which owns none
+  ([ADOPTION](ADOPTION.md#repository-settings-as-code)). Letting the caller run and skipping the job *inside* the
+  reusable workflow is **not** a fix: the nested context is then published `skipped`, which GitHub counts as
+  successful, so a label would clear a red scan. Suspect approvals only once the required contexts are all
+  present.
 - **Merge procedure** (whoever merges): run the gate, `python3 .harness/scripts/merge-gate.py <pr>` (read-only; `ok`
   / `missing` per line: draft, mergeable, CI green on the head, adversarial APPROVED naming the head (only a verdict
   or a report whose author has `merge_gate.verdict_permission`, default write, counts), open threads,

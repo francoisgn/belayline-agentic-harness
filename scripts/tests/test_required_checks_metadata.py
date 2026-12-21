@@ -1,30 +1,47 @@
-"""A caller job must never skip itself on an action of `pull_request` (#313).
+"""No required check may be decided by a PR's text, its labels or its close (#313).
 
-GitHub judges a required context against the LATEST run of the workflow that produces it, and every run is a new
-check suite. What is lost on a metadata event is NOT the work: it is the check run. Measured on GitHub Actions on
-2026-12-21 (run 50803878670 of this repository, a caller workflow calling a reusable one):
+GitHub judges a required context against the LATEST check suite of the workflow that produces it, and every run is a
+new check suite. Measured on GitHub Actions on 2026-12-21 (run 50803878670 of this repository, a caller workflow
+calling a reusable one):
 
     caller job runs, the called workflow skips its own job  →  `callerruns / Inner scan`  conclusion `skipped`
     the caller job itself is skipped                        →  `callerskipped` only, no `callerskipped / Inner scan`
 
 A `skipped` conclusion is successful for a required check ("Successful check statuses are `success`, `skipped`, and
-`neutral`", GitHub docs, Troubleshooting required status checks, read 2026-12-21) and costs no runner time, so the
-first shape is free and harmless. The second is the bug: the required `docs / …` and `security / …` contexts have no
-check run at all on that head, read "Expected — waiting for status to be reported", and the PR stays `blocked` with
-everything green.
+`neutral`", GitHub docs, Troubleshooting required status checks, read 2026-12-21). Put the two together and a
+workflow that both runs on `edited` / `labeled` / `unlabeled` / `closed` AND produces a required context is unsafe
+whichever way it is written:
 
-Hence the invariant below, which does not depend on what a project requires: in a workflow triggered by an action of
-`pull_request`, a job that CALLS a reusable workflow must not guard itself against that action. The guard belongs in
-the called workflow, on the job that does the work. Only the negative shapes are recognised — `!contains(fromJSON(
-'["edited", …]'), github.event.action)` and `github.event.action != 'x'` — so a job that runs ONLY on one action
-(the opt-in `steward`, `closed` + merged, never a required check) is not reported.
+    caller skipped on the action   →  the context has no check run: "Expected — waiting for status to be reported",
+                                      the PR is blocked with everything green (the #313 symptom);
+    caller runs, callee skips      →  the context is published GREEN in a newer suite, superseding a red or still
+                                      running scan on the same head (fail OPEN: a label is enough to clear a red
+                                      security scan).
 
-The second test adds the settings: a job that produces a context listed in a `repo-settings.json` must not be
-guarded that way. Both sides are derived from the files — the required contexts from the `rulesets`, the contexts a
-job can produce from its `name:` (not its key: the harness's own required context is `Scripts, workflows, tests`,
-the `name:` of the `check` job of `ci.yml`) and from the `name:` of the jobs of the workflow it calls. For the
-adopter's template that test is vacuous today, `templates/.github/repo-settings.json` requiring no check: the first
-test is what protects the template, which is why it is written without settings.
+The harness refuses the second for its own gate (`scripts/flow-metrics.py`, `latest_runs`: a `skipped` run never
+supersedes a run that ran, #249/#280); GitHub's native required checks have no such rule. So the fix is structural,
+not a better guard: the actions that move no code live in a workflow that owns no required check
+(`templates/.github/workflows/harness-pr.yml`), and the workflow that owns the required checks
+(`templates/.github/workflows/harness.yml`, `.github/workflows/ci.yml`) is started only by a change of code.
+
+Three invariants, all derived from the files, none from a hand-written list:
+
+I1  No required context (from a `repo-settings.json` ruleset) is produced by a job whose workflow is triggered by a
+    metadata action of `pull_request`, when that job calls a reusable workflow; and no such job's condition mentions
+    `github.event.action` at all, caller or not. No exemption: a job that produces a required context has no reason
+    to read the action.
+I2  A caller job in any `pull_request`-triggered workflow must not mention the action in its condition — its own or,
+    through `needs:`, that of a job it waits for — unless the condition is METADATA-ONLY: positive, with every
+    action it names among the four that move no code. Such a job (the opt-in `steward`, `closed` + merged) runs
+    after the fact and can never be a check. Every other shape is reported, negative or positive, whatever it is
+    written with: the parser does not enumerate guard shapes, it refuses any mention it cannot prove harmless.
+I3  The shape of the template is pinned: `harness.yml` carries no metadata action, the two template files share no
+    job key (CONVENTIONS.md § Pull requests), and each caller is in the file that matches its trigger needs. This is
+    also the cost lock: with no metadata run of `harness.yml` there is no scan and no paid AI review to pay for on a
+    label.
+
+`pull_request_types()` fails closed: a `types:` in a form it cannot read raises instead of falling back to the
+default three, including the flow-mapping form `pull_request: {types: [...]}`.
 """
 import json
 import pathlib
@@ -33,28 +50,38 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 HARNESS_WORKFLOWS = ROOT / ".github" / "workflows"
+TEMPLATE_WORKFLOWS = ROOT / "templates" / ".github" / "workflows"
 # (workflow directory, repository settings) of the adopter's template, then of the harness itself.
 PAIRS = (
-    (ROOT / "templates" / ".github" / "workflows", ROOT / "templates" / ".github" / "repo-settings.json"),
+    (TEMPLATE_WORKFLOWS, ROOT / "templates" / ".github" / "repo-settings.json"),
     (HARNESS_WORKFLOWS, ROOT / ".github" / "repo-settings.json"),
 )
 
 # Actions of `pull_request` that move no code: a run started by one of them has nothing to re-check.
-ACTIONS = ("edited", "labeled", "unlabeled", "closed")
+ACTIONS = frozenset({"edited", "labeled", "unlabeled", "closed"})
 # Without `types:`, GitHub runs a `pull_request` workflow on these three only.
 DEFAULT_PR_TYPES = frozenset({"opened", "synchronize", "reopened"})
 
 # A job key sits at indent 2, commented or not. At most ONE space after `#`, so that a commented PROPERTY of a
 # job (`  #   permissions:`, three spaces) is not read as the next job and does not truncate the block.
 JOB_KEY = re.compile(r"^  (?:# ?)?([A-Za-z_][\w-]*):\s*(?:#.*)?$")
-NOT_IN_LIST = re.compile(r"!\s*contains\(\s*fromJSON\(\s*'(\[[^']*\])'\s*\)\s*,\s*github\.event\.action\s*\)")
-NOT_EQUAL = re.compile(r"github\.event\.action\s*!=\s*'([^']+)'")
 USES = re.compile(r"^\s*uses:\s*(\S+)\s*$", re.M)
-NAME = re.compile(r"^\s{0,6}name:\s*(.+?)\s*$", re.M)
+# Any way of naming the action in an expression: `github.event.action`, `github.event['action']`, `["action"]`.
+ACTION_REF = re.compile(r"github\.event\s*(?:\.action\b|\[\s*['\"]action['\"]\s*\])")
+EQ_ACTION = re.compile(
+    r"""github\.event\s*(?:\.action\b|\[\s*['"]action['"]\s*\])\s*==\s*['"]([^'"]+)['"]"""
+    r"""|['"]([^'"]+)['"]\s*==\s*github\.event\s*(?:\.action\b|\[\s*['"]action['"]\s*\])"""
+)
+NE_ACTION = re.compile(r"""github\.event\s*(?:\.action\b|\[\s*['"]action['"]\s*\])\s*!=""")
+# `contains(<anything>, <the action>)`, with the `!` before it if there is one.
+CONTAINS_ACTION = re.compile(
+    r"""(!\s*)?contains\(\s*(?:fromJSON\(\s*(?P<json>'[^']*'|"[^"]*")\s*\)|(?P<bare>\[[^]]*\]))\s*,\s*"""
+    r"""github\.event\s*(?:\.action\b|\[\s*['"]action['"]\s*\])\s*\)(?P<cmp>\s*[!=]=\s*(?:true|false))?"""
+)
 
 
 class UnreadableTypes(ValueError):
-    """A `types:` the parser cannot read. Never silently treated as the default (fail closed)."""
+    """A trigger the parser cannot read. Never silently treated as the default (fail closed)."""
 
 
 def _uncomment(line):
@@ -63,52 +90,124 @@ def _uncomment(line):
     return m.group(1) + m.group(2) if m else line
 
 
+def _split_top_level(text, sep=","):
+    """Split on `sep`, ignoring separators inside (), [], {} or quotes."""
+    out, depth, quote, buf = [], 0, None, ""
+    for ch in text:
+        if quote:
+            buf += ch
+            if ch == quote:
+                quote = None
+            continue
+        if ch in "\"'":
+            quote, buf = ch, buf + ch
+            continue
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        if ch == sep and depth == 0:
+            out.append(buf)
+            buf = ""
+            continue
+        buf += ch
+    out.append(buf)
+    return out
+
+
+def _flow_list(text):
+    """`[a, b]` → {"a", "b"}. Anything else raises."""
+    text = text.strip()
+    if not (text.startswith("[") and text.endswith("]")):
+        raise UnreadableTypes(text)
+    out = {item.strip().strip("\"'") for item in _split_top_level(text[1:-1]) if item.strip()}
+    if not out:
+        raise UnreadableTypes(f"empty list: {text!r}")
+    return out
+
+
+def _on_block(text):
+    """The lines of the `on:` mapping, or the inline value when it is written on one line.
+
+    Returns (inline, lines): exactly one of the two is meaningful. Commented lines never count — a commented
+    trigger starts nothing.
+    """
+    lines = [ln for ln in text.splitlines() if not ln.lstrip().startswith("#")]
+    for i, line in enumerate(lines):
+        m = re.match(r"^(?:on|['\"]on['\"]|True):\s*(.*?)\s*(?:#.*)?$", line)
+        if not m:
+            continue
+        if m.group(1):
+            return m.group(1), []
+        body = []
+        for nxt in lines[i + 1:]:
+            if nxt.strip() and not nxt.startswith(" "):
+                break
+            body.append(nxt)
+        return None, body
+    raise UnreadableTypes("no `on:` trigger")
+
+
 def pull_request_types(text):
     """The `pull_request` types of a workflow, or None when it has no `pull_request` trigger.
 
-    Both YAML forms are read: `types: [a, b]` and a block list under `types:`. A `types:` in neither form raises
-    UnreadableTypes rather than falling back to the default three, which would hide the very bug this file is about.
-    Commented lines are ignored: a commented trigger starts nothing.
+    Reads `types: [a, b]`, a block list under `types:`, and the flow mapping `pull_request: {types: [a, b]}`.
+    Anything else raises UnreadableTypes rather than falling back to the default three, which would hide the very
+    bug this file is about: the flow form used to return None and the whole workflow was skipped in silence.
     """
-    lines = [ln for ln in text.splitlines() if not ln.lstrip().startswith("#")]
-    on = []
-    for i, line in enumerate(lines):
-        if re.match(r"^on:\s*$", line):
-            for nxt in lines[i + 1:]:
-                if nxt.strip() and not nxt.startswith(" "):
-                    break
-                on.append(nxt)
-            break
-    for i, line in enumerate(on):
-        if re.match(r"^  pull_request(_target)?:\s*(#.*)?$", line):
-            body = []
-            for nxt in on[i + 1:]:
-                if nxt.strip() and len(nxt) - len(nxt.lstrip(" ")) <= 2:
-                    break
-                body.append(nxt)
-            for j, b in enumerate(body):
-                m = re.match(r"^(\s*)types:\s*(.*?)\s*(?:#.*)?$", b)
-                if not m:
-                    continue
-                indent, inline = len(m.group(1)), m.group(2)
-                if inline.startswith("[") and inline.endswith("]"):
-                    return {t.strip().strip("\"'") for t in inline[1:-1].split(",") if t.strip()}
-                if inline:
-                    raise UnreadableTypes(f"types: {inline!r}")
-                out = set()
-                for nxt in body[j + 1:]:
-                    if not nxt.strip():
-                        continue
-                    if len(nxt) - len(nxt.lstrip(" ")) <= indent:
-                        break
-                    item = re.match(r"^\s*-\s*(.+?)\s*(?:#.*)?$", nxt)
-                    if not item:
-                        raise UnreadableTypes(nxt)
-                    out.add(item.group(1).strip("\"'"))
-                if not out:
-                    raise UnreadableTypes("empty types:")
-                return out
+    inline, body = _on_block(text)
+    if inline is not None:
+        if inline.startswith("["):
+            return set(DEFAULT_PR_TYPES) if _flow_list(inline) & {"pull_request", "pull_request_target"} else None
+        if inline in ("pull_request", "pull_request_target"):
             return set(DEFAULT_PR_TYPES)
+        if re.fullmatch(r"[a-z_]+", inline):
+            return None
+        raise UnreadableTypes(f"on: {inline!r}")
+
+    for i, line in enumerate(body):
+        m = re.match(r"^(\s+)pull_request(?:_target)?:\s*(.*?)\s*(?:#.*)?$", line)
+        if not m:
+            continue
+        indent, rest = len(m.group(1)), m.group(2)
+        if rest:
+            if not (rest.startswith("{") and rest.endswith("}")):
+                raise UnreadableTypes(f"pull_request: {rest!r}")
+            for pair in _split_top_level(rest[1:-1]):
+                if not pair.strip():
+                    continue
+                key, _, value = pair.partition(":")
+                if not _:
+                    raise UnreadableTypes(f"pull_request: {rest!r}")
+                if key.strip().strip("\"'") == "types":
+                    return _flow_list(value)
+            return set(DEFAULT_PR_TYPES)
+        inner = []
+        for nxt in body[i + 1:]:
+            if nxt.strip() and len(nxt) - len(nxt.lstrip(" ")) <= indent:
+                break
+            inner.append(nxt)
+        for j, b in enumerate(inner):
+            t = re.match(r"^(\s*)types:\s*(.*?)\s*(?:#.*)?$", b)
+            if not t:
+                continue
+            tindent, value = len(t.group(1)), t.group(2)
+            if value:
+                return _flow_list(value)
+            out = set()
+            for nxt in inner[j + 1:]:
+                if not nxt.strip():
+                    continue
+                if len(nxt) - len(nxt.lstrip(" ")) <= tindent:
+                    break
+                item = re.match(r"^\s*-\s*(.+?)\s*(?:#.*)?$", nxt)
+                if not item:
+                    raise UnreadableTypes(nxt)
+                out.add(item.group(1).strip().strip("\"'"))
+            if not out:
+                raise UnreadableTypes("empty types:")
+            return out
+        return set(DEFAULT_PR_TYPES)
     return None
 
 
@@ -134,6 +233,102 @@ def job_blocks(text):
 def jobs(text):
     """Job keys of a workflow, in order."""
     return list(job_blocks(text))
+
+
+def condition(body):
+    """The `if:` of a job, folded onto one line (`>-`, `|` and plain continuations alike); "" when it has none."""
+    lines = body.splitlines()
+    for i, line in enumerate(lines):
+        m = re.match(r"^(\s*)if:\s*(.*?)\s*$", line)
+        if not m:
+            continue
+        indent, head = len(m.group(1)), m.group(2)
+        parts = [] if head in (">-", ">", "|", "|-") else [head]
+        for nxt in lines[i + 1:]:
+            if not nxt.strip():
+                continue
+            if len(nxt) - len(nxt.lstrip(" ")) <= indent:
+                break
+            parts.append(nxt.strip())
+        return " ".join(parts)
+    return ""
+
+
+def needs(body):
+    """The jobs this one waits for: `needs: a`, `needs: [a, b]` and the block list."""
+    lines = body.splitlines()
+    for i, line in enumerate(lines):
+        m = re.match(r"^(\s*)needs:\s*(.*?)\s*(?:#.*)?$", line)
+        if not m:
+            continue
+        indent, value = len(m.group(1)), m.group(2)
+        if value.startswith("["):
+            return _flow_list(value)
+        if value:
+            return {value.strip().strip("\"'")}
+        out = set()
+        for nxt in lines[i + 1:]:
+            if not nxt.strip():
+                continue
+            if len(nxt) - len(nxt.lstrip(" ")) <= indent:
+                break
+            item = re.match(r"^\s*-\s*(.+?)\s*(?:#.*)?$", nxt)
+            if not item:
+                raise UnreadableTypes(nxt)
+            out.add(item.group(1).strip().strip("\"'"))
+        return out
+    return set()
+
+
+def effective_condition(key, blocks, seen=None):
+    """A job's own `if:` plus that of every job it waits for: a needed job that skips skips this one too."""
+    seen = seen if seen is not None else set()
+    if key in seen or key not in blocks:
+        return ""
+    seen.add(key)
+    parts = [condition(blocks[key])]
+    for upstream in sorted(needs(blocks[key])):
+        parts.append(effective_condition(upstream, blocks, seen))
+    return " && ".join(p for p in parts if p)
+
+
+def mentions_action(expression):
+    return bool(ACTION_REF.search(expression))
+
+
+def metadata_only(expression):
+    """Is this condition provably true only on actions that move no code?
+
+    True only for a POSITIVE test naming actions all taken from ACTIONS: `github.event.action == 'closed'`, or a
+    `contains(fromJSON('["closed"]'), github.event.action)`. Any negation of an action test, any `!( … )` around
+    one, any comparison of a `contains(…)` to a boolean, and any action outside ACTIONS make it False: a job whose
+    condition is false on a code action is exactly the bug, and a shape the parser cannot classify is never waved
+    through (fail closed).
+    """
+    if not mentions_action(expression):
+        return False
+    if NE_ACTION.search(expression):
+        return False
+    if re.search(r"!\s*\(", expression):
+        return False   # `!( … action … )`: a negation the parser will not try to resolve
+    named = set()
+    for m in CONTAINS_ACTION.finditer(expression):
+        if m.group(1) or m.group("cmp"):
+            return False   # `!contains(…)` or `contains(…) == false`
+        listed = m.group("json") or m.group("bare")
+        if m.group("json"):
+            listed = listed[1:-1]
+            try:
+                named |= {str(x) for x in json.loads(listed)}
+            except ValueError:
+                named |= _flow_list(listed)
+        else:
+            named |= _flow_list(listed)
+    for m in EQ_ACTION.finditer(expression):
+        named.add(m.group(1) or m.group(2))
+    if not named:
+        return False   # the action is read in a shape this parser does not know
+    return named <= ACTIONS
 
 
 def display_name(key, body):
@@ -175,42 +370,46 @@ def produces(key, body, context):
     return not nested or context[len(name) + 3:] in nested
 
 
-def guarded_against(body):
-    """Actions of `pull_request` this job skips itself on, read from the negative shapes only."""
-    out = set()
-    for listed in NOT_IN_LIST.findall(body):
-        try:
-            out |= {str(x) for x in json.loads(listed)}
-        except ValueError:
-            out |= {t.strip().strip("\"' ") for t in listed.strip("[]").split(",") if t.strip()}
-    out |= set(NOT_EQUAL.findall(body))
-    return out
-
-
 def is_caller(body):
     return bool(USES.search(body))
 
 
-def offending(workflow_texts, wanted=None):
-    """(workflow, job, action, context) for every caller job that skips itself on an action that starts its workflow.
+def offending_shapes(workflow_texts):
+    """I2: (workflow, job, reason) for every caller whose condition reads the action without being metadata-only."""
+    bad = []
+    for name, text in sorted(workflow_texts.items()):
+        if pull_request_types(text) is None:
+            continue
+        blocks = job_blocks(text)
+        for key, body in blocks.items():
+            if not is_caller(body):
+                continue   # a job with steps publishes its check run even when it is skipped
+            expression = effective_condition(key, blocks)
+            if mentions_action(expression) and not metadata_only(expression):
+                reason = "reads github.event.action" if mentions_action(condition(body)) else "needs: a job that does"
+                bad.append((name, key, reason))
+    return bad
 
-    `wanted` None: every caller job is looked at (the shape itself is the bug). A set of contexts: only the jobs that
-    produce one of them.
-    """
+
+def offending_required(workflow_texts, wanted):
+    """I1: (workflow, job, context, reason) for every required context a PR's metadata can decide."""
     bad = []
     for name, text in sorted(workflow_texts.items()):
         types = pull_request_types(text)
-        if not types:
+        if types is None:
             continue
-        for key, body in job_blocks(text).items():
-            if not is_caller(body):
-                continue   # a job with steps publishes its check run even when it is skipped
-            for action in sorted(guarded_against(body) & types & set(ACTIONS)):
-                if wanted is None:
-                    bad.append((name, key, action, None))
-                    continue
-                for context in sorted(c for c in wanted if produces(key, body, c)):
-                    bad.append((name, key, action, context))
+        blocks = job_blocks(text)
+        for key, body in blocks.items():
+            contexts = sorted(c for c in wanted if produces(key, body, c))
+            if not contexts:
+                continue
+            expression = effective_condition(key, blocks)
+            metadata = sorted(types & ACTIONS)
+            for context in contexts:
+                if is_caller(body) and metadata:
+                    bad.append((name, key, context, f"triggered by {', '.join(metadata)}"))
+                elif mentions_action(expression):
+                    bad.append((name, key, context, "reads github.event.action"))
     return bad
 
 
@@ -229,47 +428,149 @@ def texts(directory):
     return {p.name: p.read_text(encoding="utf-8") for p in sorted(directory.glob("*.yml"))}
 
 
-class RequiredChecksMetadata(unittest.TestCase):
-    def test_no_caller_job_skips_itself_on_an_action_that_starts_its_workflow(self):
-        """The shape of the bug, whatever the project requires (#313)."""
-        every = {f"{d.relative_to(ROOT).as_posix()}/{n}": x for d, _ in PAIRS for n, x in texts(d).items()}
-        bad = [(w, j, a) for w, j, a, _ in offending(every)]
-        self.assertEqual(bad, [], "a job calling a reusable workflow skips itself on an action its workflow is "
-                                  "triggered by: that run publishes no `caller / called` check run and, being the "
-                                  "latest of the workflow, takes the context away (#313). Guard the job inside the "
-                                  "called workflow instead.")
+def every_workflow():
+    return {f"{d.relative_to(ROOT).as_posix()}/{n}": x for d, _ in PAIRS for n, x in texts(d).items()}
 
-    def test_no_required_context_is_lost_on_a_pr_action(self):
+
+class RequiredChecksMetadata(unittest.TestCase):
+    def test_no_required_context_can_be_decided_by_a_pr_s_metadata(self):
+        """I1, on the template and on the harness's own settings."""
         for workflows, settings_file in PAIRS:
             with self.subTest(workflows=workflows.relative_to(ROOT).as_posix()):
                 wanted = required_contexts(json.loads(settings_file.read_text(encoding="utf-8")))
-                self.assertEqual(offending(texts(workflows), wanted), [])
+                self.assertEqual(
+                    offending_required(texts(workflows), wanted), [],
+                    "a required context is produced by a workflow a PR's text, labels or close can start: that run "
+                    "either takes the context away or publishes it GREEN over a red one (#313). Move the job to a "
+                    "workflow with code actions only.")
 
-    def test_the_check_catches_the_bug_it_is_about(self):
-        """The shape #313 describes: `security / …` required, its caller skipped on `edited`."""
-        wanted = {"security / SAST · SCA · secrets", "merge-gate"}
-        guard = ("    if: github.event_name == 'pull_request' "
-                 """&& !contains(fromJSON('["edited"]'), github.event.action)\n""")
-        bug = ("on:\n  pull_request:\n    types: [opened, edited]\n\njobs:\n  security:\n"
-               + guard + "    uses: a/b/.github/workflows/security.yml@v1\n")
+    def test_no_caller_reads_the_action_unless_it_runs_only_after_the_fact(self):
+        """I2, over the template and the harness's own workflows."""
         self.assertEqual(
-            offending({"harness.yml": bug}, wanted),
-            [("harness.yml", "security", "edited", "security / SAST · SCA · secrets")],
-        )
-        # The fix: the caller runs on every action, security.yml skips its own job.
-        self.assertEqual(offending({"harness.yml": bug.replace(guard, "")}, wanted), [])
-        # Dropping the trigger instead also works, and is what an adopter may already have done.
-        self.assertEqual(offending({"harness.yml": bug.replace("[opened, edited]", "[opened, synchronize]")}, wanted), [])
-        # `merge-gate` is a commit status, not a job context: no job produces it.
-        self.assertEqual(offending({"harness.yml": bug.replace("security", "gate")}, {"merge-gate"}), [])
+            offending_shapes(every_workflow()), [],
+            "a job calling a reusable workflow decides on `github.event.action`: skipped, it publishes no "
+            "`caller / called` check run at all (#313). Only a condition that is positive and names nothing but "
+            f"{sorted(ACTIONS)} is allowed, for a job that runs after the fact and can never be a check.")
 
-    def test_a_job_with_steps_is_not_reported(self):
-        """A skipped job that has steps still publishes its check run (`skipped` = successful): no bug."""
-        text = ("on:\n  pull_request:\n    types: [opened, edited]\n\njobs:\n  check:\n"
-                "    name: Scripts, workflows, tests\n"
-                "    if: github.event.action != 'edited'\n    runs-on: ubuntu-latest\n    steps:\n      - run: x\n")
-        self.assertEqual(offending({"ci.yml": text}), [])
-        self.assertEqual(offending({"ci.yml": text}, {"Scripts, workflows, tests"}), [])
+    def test_the_template_keeps_the_two_files_apart(self):
+        """I3: the shape of the fix, and the cost lock — no metadata run of `harness.yml` to pay for."""
+        harness = (TEMPLATE_WORKFLOWS / "harness.yml").read_text(encoding="utf-8")
+        harness_pr = (TEMPLATE_WORKFLOWS / "harness-pr.yml").read_text(encoding="utf-8")
+        self.assertEqual(pull_request_types(harness) & ACTIONS, set(),
+                         "harness.yml owns the required checks: no metadata action in its `pull_request` types, or "
+                         "a label pays for a full scan and a paid AI review, and decides them (#313)")
+        self.assertTrue(ACTIONS <= pull_request_types(harness_pr),
+                        "harness-pr.yml is where the metadata actions live")
+        self.assertEqual(set(jobs(harness)) & set(jobs(harness_pr)), set(),
+                         "two workflows must not publish the same check name (CONVENTIONS.md § Pull requests)")
+        called = {w: {pathlib.PurePosixPath(USES.search(b).group(1).split("@")[0]).name
+                      for b in job_blocks(t).values() if is_caller(b)}
+                  for w, t in (("harness.yml", harness), ("harness-pr.yml", harness_pr))}
+        self.assertEqual(called["harness.yml"] & {"pr-hygiene.yml", "merge-gate.yml", "doc-steward.yml"}, set(),
+                         "those three need `edited`, `labeled`, `unlabeled` or `closed`: they belong to harness-pr.yml")
+        self.assertEqual(
+            called["harness-pr.yml"] & {"docs-security.yml", "security.yml", "rules-check.yml", "ai-review.yml"},
+            set(), "the scans produce the required contexts: they belong to harness.yml, which no label can start")
+
+    # --- the checks catch what they are about ------------------------------------------------------------------
+
+    def _bug(self, guard, types="[opened, edited]", key="security", callee="security.yml", extra=""):
+        return (f"on:\n  pull_request:\n    types: {types}\n\njobs:\n  {key}:\n"
+                + (f"    if: {guard}\n" if guard else "") + extra
+                + f"    uses: a/b/.github/workflows/{callee}@v1\n")
+
+    SECURITY = "security / SAST · SCA · secrets"
+
+    def test_i1_the_bug_of_313_in_both_directions(self):
+        wanted = {self.SECURITY, "merge-gate"}
+        # The old symptom: the caller is skipped, the context vanishes.
+        self.assertEqual(
+            offending_required({"harness.yml": self._bug(
+                """github.event_name == 'pull_request' && !contains(fromJSON('["edited"]'), github.event.action)""")},
+                wanted),
+            [("harness.yml", "security", self.SECURITY, "triggered by edited")])
+        # The fail-OPEN this PR had to answer: the caller runs, the callee skips, the context goes green.
+        self.assertEqual(
+            offending_required({"harness.yml": self._bug("github.event_name == 'pull_request'")}, wanted),
+            [("harness.yml", "security", self.SECURITY, "triggered by edited")])
+        # The fix: the metadata action is not in the trigger at all.
+        self.assertEqual(
+            offending_required({"harness.yml": self._bug("github.event_name == 'pull_request'",
+                                                         types="[opened, synchronize]")}, wanted), [])
+        # A job with STEPS that reads the action is reported too: skipped, it publishes a green check run.
+        direct = ("on:\n  pull_request:\n    types: [opened, edited]\n\njobs:\n  check:\n"
+                  "    name: Scripts, workflows, tests\n    if: github.event.action != 'edited'\n"
+                  "    runs-on: ubuntu-latest\n    steps:\n      - run: x\n")
+        self.assertEqual(offending_required({"ci.yml": direct}, {"Scripts, workflows, tests"}),
+                         [("ci.yml", "check", "Scripts, workflows, tests", "reads github.event.action")])
+        # Unguarded, it really runs: nothing to report.
+        self.assertEqual(
+            offending_required({"ci.yml": direct.replace("    if: github.event.action != 'edited'\n", "")},
+                               {"Scripts, workflows, tests"}), [])
+        # `merge-gate` is a commit STATUS, not a job context: no job produces it.
+        self.assertEqual(offending_required({"harness.yml": self._bug("", key="gate", callee="merge-gate.yml")},
+                                            {"merge-gate"}), [])
+
+    def test_i2_reports_every_shape_that_reads_the_action(self):
+        """The mutations of the round-2 review (E2, E4–E7), whatever they are written with."""
+        shapes = {
+            "E2 positive code action": "github.event.action == 'synchronize'",
+            "E4 negated group": """!(github.event_name == 'pull_request'"""
+                                """ && contains(fromJSON('["edited", "labeled"]'), github.event.action))""",
+            "E5 contains == false": """contains(fromJSON('["edited"]'), github.event.action) == false""",
+            "E6 positive list": """contains(fromJSON('["opened", "synchronize"]'), github.event.action)""",
+            "E7 index syntax": """github.event['action'] != 'edited'""",
+            "E1 reordered array": """!contains(fromJSON('["closed", "edited"]'), github.event.action)""",
+            "A negative four": """!contains(fromJSON('["edited", "labeled", "unlabeled", "closed"]'),"""
+                               """ github.event.action)""",
+        }
+        for label, guard in shapes.items():
+            with self.subTest(shape=label):
+                self.assertEqual(offending_shapes({"harness.yml": self._bug(guard)}),
+                                 [("harness.yml", "security", "reads github.event.action")])
+        # The one allowed shape: positive, metadata actions only — a job that runs after the fact.
+        for guard in ("""github.event.action == 'closed' && github.event.pull_request.merged""",
+                      """contains(fromJSON('["closed", "edited"]'), github.event.action)""",
+                      """github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request'"""
+                      """ && github.event.action == 'closed')"""):
+            with self.subTest(allowed=guard):
+                self.assertEqual(offending_shapes({"harness.yml": self._bug(guard, key="steward",
+                                                                            callee="doc-steward.yml")}), [])
+        # A caller that never reads the action is fine, guard or no guard.
+        self.assertEqual(offending_shapes({"harness.yml": self._bug("github.event_name == 'pull_request'")}), [])
+
+    def test_i2_follows_a_needs_chain(self):
+        """E8: the caller is clean, the job it waits for is not — skipped upstream, skipped here."""
+        text = ("on:\n  pull_request:\n    types: [opened, edited]\n\njobs:\n"
+                "  guard:\n    if: github.event.action != 'edited'\n    runs-on: ubuntu-latest\n"
+                "    steps:\n      - run: x\n"
+                "  security:\n    needs: guard\n    uses: a/b/.github/workflows/security.yml@v1\n")
+        self.assertEqual(offending_shapes({"harness.yml": text}),
+                         [("harness.yml", "security", "needs: a job that does")])
+        for form in ("    needs: [guard, other]\n", "    needs:\n      - guard\n      - other\n"):
+            with self.subTest(form=form.strip()):
+                self.assertEqual(offending_shapes({"harness.yml": text.replace("    needs: guard\n", form)}),
+                                 [("harness.yml", "security", "needs: a job that does")])
+
+    def test_i2_reads_a_folded_condition(self):
+        """E3: the guard spread over several lines under `>-` is one expression."""
+        text = ("on:\n  pull_request:\n    types: [opened, edited]\n\njobs:\n  security:\n"
+                "    if: >-\n      github.event.pull_request.draft != true\n"
+                """      && !contains(fromJSON('["edited"]'),\n      github.event.action)\n"""
+                "    uses: a/b/.github/workflows/security.yml@v1\n")
+        self.assertEqual(offending_shapes({"harness.yml": text}),
+                         [("harness.yml", "security", "reads github.event.action")])
+
+    def test_a_commented_job_counts_with_its_whole_block(self):
+        """An adopter enables a commented job by uncommenting it; its properties must not be read as new jobs."""
+        text = ("on:\n  pull_request:\n    types: [opened, edited]\n\njobs:\n  pr:\n    uses: x\n"
+                "  # security:\n  #   if: github.event.action != 'edited'\n  #   permissions:\n"
+                "  #     contents: read\n  #   uses: a/b/.github/workflows/security.yml@v1\n")
+        self.assertEqual(jobs(text), ["pr", "security"])
+        body = job_blocks(text)["security"]
+        self.assertTrue(is_caller(body), "a commented `permissions:` must not truncate the block")
+        self.assertEqual(offending_shapes({"harness.yml": text}),
+                         [("harness.yml", "security", "reads github.event.action")])
 
     def test_produces_reads_the_job_name_not_its_key(self):
         body = job_blocks("jobs:\n  check:\n    name: Scripts, workflows, tests\n    runs-on: x\n")["check"]
@@ -281,39 +582,43 @@ class RequiredChecksMetadata(unittest.TestCase):
         self.assertTrue(produces("docs", caller, "docs / Docs · gitleaks · workflows"))
         self.assertFalse(produces("docs", caller, "docs / Nothing of the sort"))
 
-    def test_types_in_both_yaml_forms(self):
-        self.assertFalse(pull_request_types("on:\n  pull_request:\n\njobs:\n") & set(ACTIONS))
+    def test_types_in_every_form_or_fail_closed(self):
+        self.assertFalse(pull_request_types("on:\n  pull_request:\n\njobs:\n") & ACTIONS)
         self.assertIsNone(pull_request_types("on:\n  push:\n    branches: [main]\n"))
-        self.assertEqual(
-            pull_request_types("on:\n  pull_request:\n    types: [opened, edited]   # a comment\n"),
-            {"opened", "edited"},
-        )
-        self.assertEqual(
-            pull_request_types("on:\n  pull_request:\n    types:\n      - opened\n      - edited   # a comment\n"),
-            {"opened", "edited"},
-        )
+        self.assertIsNone(pull_request_types("on: push\n"))
+        self.assertEqual(pull_request_types("on: [push, pull_request]\n"), set(DEFAULT_PR_TYPES))
+        self.assertEqual(pull_request_types("on:\n  pull_request:\n    types: [opened, edited]   # a comment\n"),
+                         {"opened", "edited"})
+        self.assertEqual(pull_request_types("on:\n  pull_request:\n    types:\n      - opened\n      - edited   # c\n"),
+                         {"opened", "edited"})
+        # E9: the flow mapping used to return None and the whole workflow was skipped in silence.
+        self.assertEqual(pull_request_types("on:\n  pull_request: {types: [edited, labeled]}\n"), {"edited", "labeled"})
+        self.assertEqual(pull_request_types("on:\n  pull_request: {branches: [main], types: [edited]}\n"), {"edited"})
+        self.assertEqual(pull_request_types("on:\n  pull_request: {branches: [main]}\n"), set(DEFAULT_PR_TYPES))
+        for unreadable in ("on:\n  pull_request:\n    types: ${{ env.TYPES }}\n",
+                           "on:\n  pull_request: ${{ env.ON }}\n",
+                           "on:\n  pull_request:\n    types: []\n",
+                           "on: ${{ env.ON }}\n"):
+            with self.subTest(unreadable=unreadable.strip()):
+                with self.assertRaises(UnreadableTypes):
+                    pull_request_types(unreadable)
         with self.assertRaises(UnreadableTypes):
-            pull_request_types("on:\n  pull_request:\n    types: ${{ env.TYPES }}\n")
+            pull_request_types("jobs:\n  a:\n    runs-on: x\n")
 
-    def test_a_commented_job_counts_with_its_whole_block(self):
-        """An adopter enables a commented job by uncommenting it; its properties must not be read as new jobs."""
-        text = ("on:\n  pull_request:\n    types: [opened, edited]\n\njobs:\n  pr:\n    uses: x\n"
-                "  # security:\n  #   if: github.event.action != 'edited'\n  #   permissions:\n"
-                "  #     contents: read\n  #   uses: a/b/.github/workflows/security.yml@v1\n")
-        self.assertEqual(jobs(text), ["pr", "security"])
-        body = job_blocks(text)["security"]
-        self.assertTrue(is_caller(body), "a commented `permissions:` must not truncate the block")
-        self.assertEqual(guarded_against(body), {"edited"})
-        self.assertEqual(offending({"harness.yml": text}), [("harness.yml", "security", "edited", None)])
+    def test_e9_the_flow_form_is_checked_like_any_other(self):
+        text = ("on:\n  pull_request: {types: [edited, labeled]}\n\njobs:\n  security:\n"
+                """    if: !contains(fromJSON('["edited"]'), github.event.action)\n"""
+                "    uses: a/b/.github/workflows/security.yml@v1\n")
+        self.assertEqual(offending_shapes({"harness.yml": text}),
+                         [("harness.yml", "security", "reads github.event.action")])
+        self.assertEqual(offending_required({"harness.yml": text}, {self.SECURITY}),
+                         [("harness.yml", "security", self.SECURITY, "triggered by edited, labeled")])
 
-    def test_guarded_against_reads_the_negative_shapes_only(self):
-        self.assertEqual(guarded_against("if: github.event.action != 'closed'\n"), {"closed"})
-        self.assertEqual(
-            guarded_against("""if: !contains(fromJSON('["edited", "labeled"]'), github.event.action)\n"""),
-            {"edited", "labeled"},
-        )
-        # Positive: the job runs ONLY on that action (the opt-in `steward`), never a required check.
-        self.assertEqual(guarded_against("if: github.event.action == 'closed'\n"), set())
+    def test_every_workflow_in_scope_is_readable(self):
+        """No workflow of the harness or of the template may defeat the parser in silence."""
+        for name, text in every_workflow().items():
+            with self.subTest(workflow=name):
+                pull_request_types(text)   # raises UnreadableTypes rather than returning a default
 
 
 if __name__ == "__main__":

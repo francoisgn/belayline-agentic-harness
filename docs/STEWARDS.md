@@ -38,7 +38,7 @@ Docs are kept true at three levels, from the cheapest to the widest:
 | **At merge** | after each merge into the integration branch | `doc-steward.yml`, mode `merge` (opt-in) | folds the ledger, updates the files the merged PRs' `Docs:` lines name, refreshes the README progress block: **one** draft docs PR |
 | **Weekly safety net** | every week | `doc-steward.yml`, mode `audit` | audit only: README standard, links, diagram renders, progress block; **one issue per gap**, no doc rewritten |
 
-**At merge** (reusable `doc-steward.yml`, job `steward` of `harness.yml`, opt-in):
+**At merge** (reusable `doc-steward.yml`, job `steward` of `harness-pr.yml`, opt-in):
 - `doc-steward.py pending` decides **without an agent**: PRs merged since the last steward PR whose `### Ledger`
   section has entry blocks (no label needed; `ledger` still read as a hint) or whose `Docs:` line names files, plus
   the entries the last pass did not fold. Nothing → the run ends after one short Linux job.
