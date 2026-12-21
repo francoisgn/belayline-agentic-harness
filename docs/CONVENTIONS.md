@@ -85,8 +85,8 @@ Detail and promotions: [BRANCHING-RELEASE](BRANCHING-RELEASE.md).
   override is always annotated: a PR comment whose first line is `/merge-override <sha> <reason>` (reason
   mandatory; `merge_gate.override_permission`, default admin) turns the gate's answer into "may merge" for that head,
   the missing lines staying on record; the sha is required (the gate prints it), so an override never moves to another
-  head. With the `gate` job of `harness.yml`
-  (`merge-gate.yml`), the gate's answer is the commit status `merge-gate` (pending while only CI runs: add the `workflow_run` trigger on your CI workflows so it updates
+  head. With the `gate` job of `harness-pr.yml`
+  (`merge-gate.yml`, #313), the gate's answer is the commit status `merge-gate` (pending while only CI runs: add the `workflow_run` trigger on your CI workflows so it updates
   when CI finishes), which can be a
   required check of the integration branch: pin its source to GitHub Actions, since anyone with write access can post a
   status (`repo-settings.py` pins it when `.github/repo-settings.json` lists the check, [ADOPTION](ADOPTION.md)

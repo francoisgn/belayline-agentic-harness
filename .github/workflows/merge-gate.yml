@@ -4,7 +4,7 @@ name: Merge gate (reusable)
 # on each comment of a PR (a verdict, a `/merge-override`), and sets the status `merge-gate` on the head: success on
 # "may merge" (overridden or not), pending while only CI is still running, failure when a line is missing, error when
 # the gate could not check. Call it also on `workflow_run: completed` of the project's CI workflows, so the status
-# follows CI without waiting for a comment (template harness.yml). A resolved review thread has no event: the gate run
+# follows CI without waiting for a comment (template harness-pr.yml, which owns the `gate` job since #313). A resolved review thread has no event: the gate run
 # before the merge (CONVENTIONS.md) still reads them. Add the
 # context `merge-gate` to the required checks of the integration branch (repo-settings.json rulesets, or by hand) to
 # make every merge go through it; the operator keeps an override, always annotated: `/merge-override <sha> <reason>`.
@@ -15,7 +15,7 @@ name: Merge gate (reusable)
 # required), one comment records it on the PR and asks the operator for the reason. Nothing is blocked after the fact.
 # Security: the gate script and its config are read from the integration branch (input `ref`, default: the
 # repository's default branch), never from the PR's head. Limits: anyone with write access can post a `merge-gate`
-# status through the API, and a `pull_request` run uses the PR's own `harness.yml`: when the check is required, pin
+# status through the API, and a `pull_request` run uses the PR's own `harness-pr.yml`: when the check is required, pin
 # its source to GitHub Actions (ruleset `integration_id` 15368; repo-settings.py does it for a `merge-gate` entry of
 # repo-settings.json, ADOPTION.md › Repository settings "as code"), and the post-merge run below records what went past.
 # Switch off: `.harness/config.json` › merge_gate.status_check: false (the job then only prints a notice).

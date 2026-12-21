@@ -151,14 +151,34 @@ jobs:
               echo "🟠 This branch was pushed by an earlier run whose pull request could not be created. This PR was opened by a later run and does not reproduce that run's sync log: the diff of the PR is the source of truth. Re-run \`harness-sync.sh\` at \`$TAG\` to see the report."
             else
               if [ "$STATUS" = 3 ]; then echo "🟠 **Conflicts**: harness files modified locally were left as they are (log below)."; echo; fi
-              if [ "$SYNC_WORKFLOWS" != "true" ]; then echo "🟠 Files under \`.github/workflows/\` not touched (\`--skip-workflows\`): update the \`@$TAG\` references of \`harness.yml\` and \`harness-pr.yml\` by hand, and copy any new seeded workflow, or this PR brings none of the reusable workflows' fixes. Set the repository variable \`HARNESS_SYNC_WORKFLOWS\` to \`true\` to have the sync do it."; echo; fi
+              if [ "$SYNC_WORKFLOWS" != "true" ]; then echo "🟠 Files under \`.github/workflows/\` not touched (\`--skip-workflows\`): update the \`@$TAG\` references of \`harness.yml\` and \`harness-pr.yml\` by hand, or this PR brings none of the reusable workflows' fixes. Set the repository variable \`HARNESS_SYNC_WORKFLOWS\` to \`true\` to have the sync bump those references."; echo; fi
+              # A seeded file is NEVER created by this sync: it always runs with `--skip-seed` (seed mode is
+              # all-or-nothing and would re-create every project file the repository deleted on purpose). A workflow
+              # added by a harness release therefore has to be copied by hand; say so while it is missing.
+              if [ ! -f .github/workflows/harness-pr.yml ]; then
+                echo "🟠 **\`.github/workflows/harness-pr.yml\` is missing**: harness 1.1.0 moved the \`pr\`, \`gate\` and \`steward\` jobs into that seeded workflow (#313). No sync creates it — this one always runs with \`--skip-seed\`, and \`HARNESS_SYNC_WORKFLOWS\` only bumps references. Copy \`templates/.github/workflows/harness-pr.yml\` from the harness, or run \`harness-sync.sh\` yourself without \`--skip-seed\`, in the same PR as the edit of your own \`harness.yml\` (CHANGELOG entry for #313)."; echo
+              fi
               # #313: harness.yml is a seeded project file the sync never rewrites. While its `pull_request` trigger
               # still carries a metadata action, a title, body or label edit decides its required checks, and the
               # sync alone cannot say so. The grep is on the trigger, not on a guard: that is the whole rule.
-              # Comments stripped, then only the lines of the `pull_request:` block, so the `issues:` types and the
-              # explanations around them never trip it; both the inline list and the block list are seen.
-              if [ -f .github/workflows/harness.yml ] && awk '{ sub(/#.*/, "") } /^  pull_request:/ { inpr = 1; next } inpr && /^  [^ ]/ { inpr = 0 } inpr' .github/workflows/harness.yml | grep -qE '\b(edited|labeled|unlabeled|closed)\b'; then
-                echo "🟠 **#313 not applied**: the \`pull_request\` trigger of your \`.github/workflows/harness.yml\` still lists \`edited\`, \`labeled\`, \`unlabeled\` or \`closed\`. That workflow owns your required \`docs / …\` and \`security / …\` checks, so a label or a body edit still decides them. Bumping the references does NOT fix it: see the CHANGELOG entry for #313 (move \`pr\`, \`gate\` and \`steward\` to \`harness-pr.yml\` and cut the trigger down to the code actions)."; echo
+              # The awk strips comments and quotes, then prints the `types:` of the `pull_request` (and
+              # `pull_request_target`) blocks and nothing else: inline list, flow mapping `pull_request: {types: […]}`
+              # and block list alike, at any indentation. So the `issues:` types, the explanations around them and a
+              # branch filter such as `branches: [closed-beta]` never trip it. Tested with mawk, the runner's awk.
+              if [ -f .github/workflows/harness.yml ] && awk '
+                { sub(/#.*/, ""); gsub(/["\047]/, ""); ind = match($0, /[^ \t]/) - 1; if (ind < 0) ind = -1 }
+                /^[ \t]*pull_request(_target)?[ \t]*:/ {
+                  prind = ind; inpr = 1; intypes = 0
+                  rest = $0; sub(/^[^:]*:/, "", rest)
+                  if (rest ~ /[^ \t]/) { if (rest ~ /types/) print rest; inpr = 0 }
+                  next
+                }
+                inpr && ind >= 0 && ind <= prind { inpr = 0; intypes = 0 }
+                inpr && /^[ \t]*types[ \t]*:/ { intypes = 1; tind = ind; print; next }
+                inpr && intypes && ind > tind { print; next }
+                inpr && ind >= 0 { intypes = 0 }
+              ' .github/workflows/harness.yml | grep -qE '\b(edited|labeled|unlabeled|closed)\b'; then
+                echo "🟠 **#313 not applied**: the \`pull_request\` trigger of your \`.github/workflows/harness.yml\` still lists \`edited\`, \`labeled\`, \`unlabeled\` or \`closed\`. That workflow owns your required \`docs / …\` and \`security / …\` checks, so a label or a body edit still decides them. Bumping the references does NOT fix it: see the CHANGELOG entry for #313 (copy \`harness-pr.yml\`, move \`pr\`, \`gate\` and \`steward\` into it, and cut the trigger down to the code actions)."; echo
               fi
               echo '```'; sed 's/`//g' "$RUNNER_TEMP/sync.log"; echo '```'
             fi

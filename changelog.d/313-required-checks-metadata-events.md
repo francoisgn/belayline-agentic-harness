@@ -36,10 +36,16 @@
   deviation is recorded there under § Recorded deviations with its reason.
   **Action**: two steps, in this order, both in the same PR. Neither is optional if you require `docs / …`,
   `security / …` or `rules / …`; doing neither leaves you exactly where 1.0.0 left you, bug included.
-  1. Bring the `@vX.Y.Z` references of your `.github/workflows/harness.yml` to this release, and let the sync seed
-     `.github/workflows/harness-pr.yml`. The weekly `harness-sync.yml` touches nothing under `.github/workflows/`
-     unless the repository variable `HARNESS_SYNC_WORKFLOWS` is `true`; its PR says so (🟠 note) and names the files
-     it left alone, so set that variable once or copy the new file and bump the references by hand.
+  1. Bring the `@vX.Y.Z` references of your `.github/workflows/harness.yml` to this release, and **copy
+     `templates/.github/workflows/harness-pr.yml` from the harness to `.github/workflows/harness-pr.yml`
+     yourself**. No automatic sync creates that file: the weekly `harness-sync.yml` always calls
+     `harness-sync.sh --skip-seed`, and it has to — seed mode is all-or-nothing and would also re-create every
+     other project file you deleted or never took (`README.md`, `CONTRIBUTING.md`, `docs/DECISIONS.md`, the
+     architecture diagrams, `.github/repo-settings.json`…). The repository variable `HARNESS_SYNC_WORKFLOWS` only
+     lets that sync rewrite the `@vX.Y.Z` references of the workflow files you already have; its PR names what it
+     left alone (🟠 notes), including this missing file. To have the script do the copy, run it yourself:
+     `scripts/harness-sync.sh --source <clone of the harness> --target .` (no `--skip-seed`). Check that
+     `.github/workflows/harness-pr.yml` exists before you start step 2.
   2. In your own `harness.yml` — a seeded project file the sync never rewrites:
      - remove `edited`, `labeled`, `unlabeled` and `closed` from the `types:` of its `pull_request` trigger,
        leaving `[opened, reopened, synchronize, ready_for_review]`, and remove the `issue_comment` and
@@ -50,6 +56,11 @@
      - delete `&& !contains(fromJSON('["edited", "labeled", "unlabeled", "closed"]'), github.event.action)` from
        the `if:` of each job you enabled among `docs`, `security`, `rules` and `review`, leaving
        `if: github.event_name == 'pull_request'` (`security` keeps its weekly `schedule` clause).
-  Step 1 alone changes nothing you can see: your `harness.yml` still carries the metadata actions, so the bug stays
-  and nothing warns you — the sync PR's 🟠 note is what tells you step 2 is still owed. Step 2 alone, without the
-  new file, loses the ledger check on a label, the gate's post-merge record and the doc steward.
+  Do not stop between the two steps. With `harness-pr.yml` in place and `harness.yml` not yet cut down, `pr` and
+  `gate` run twice on every PR: two `pr / Flow, issue, changelog` check runs, and the two `gate` jobs share
+  `merge-gate.yml`'s concurrency group with `cancel-in-progress`, so one of them shows up cancelled. The copied
+  `pr` also carries the template's model-A `flow` value, not yours, until you bring your `with:` across.
+  Step 1 without the file copy (references only) changes nothing you can see: your `harness.yml` still carries the
+  metadata actions, so the bug stays exactly as it was — the sync PR's 🟠 notes are what tell you what is still
+  owed. Step 2 without the file is the worst of the three: no PR hygiene and no merge gate run at all, so no
+  `merge-gate` status is posted on any PR and, where you made that status a required check, every merge is blocked.

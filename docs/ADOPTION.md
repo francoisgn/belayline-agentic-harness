@@ -36,7 +36,7 @@ Why this mechanism (vendoring + plugin + reusable workflows) and its limits: [AD
 | `.harness/lanes/` (`labels.json`, `drift.yml`, `ROADMAP.md`) | copy | Harness: lanes, drift brief, milestone gates; inert until the project opts in ([below](#optional-lanes-drift-brief-milestone-gates)) |
 | `.claude/settings.json` | merge | Project; the harness only **adds** its two hooks if they are missing |
 | `CLAUDE.md`, `AGENTS.md` | marked block | Project, except the block `<!-- harness:begin harness -->…<!-- harness:end harness -->` |
-| `.harness/config.json`, `.github/labels.local.json`, `.github/repo-settings.json`, `.github/pull_request_template.md`, `.github/ISSUE_TEMPLATE/config.yml`, `.github/ISSUE_TEMPLATE/feedback.yml`, `.github/ISSUE_TEMPLATE/bug.yml`, `.github/ISSUE_TEMPLATE/feature.yml`, `.github/ISSUE_TEMPLATE/task.yml`, `docs/lots/TEMPLATE.md`, `docs/compliance/TEMPLATE.md`, `docs/DECISIONS.md`, `.markdownlint-cli2.jsonc`, `.coderabbit.yaml`, `scripts/local-check.sh`, `README.md`, `CONTRIBUTING.md`, `docs/diagrams/architecture.json`, `docs/diagrams/architecture.svg`, `docs/diagrams/architecture.excalidraw`, `.github/workflows/harness.yml`, `.github/workflows/harness-pr.yml`, `.github/workflows/harness-sync.yml` | seed | Project: created if missing, never rewritten (except the `@vX.Y.Z` references of `harness.yml` and `harness-pr.yml`) |
+| `.harness/config.json`, `.github/labels.local.json`, `.github/repo-settings.json`, `.github/pull_request_template.md`, `.github/ISSUE_TEMPLATE/config.yml`, `.github/ISSUE_TEMPLATE/feedback.yml`, `.github/ISSUE_TEMPLATE/bug.yml`, `.github/ISSUE_TEMPLATE/feature.yml`, `.github/ISSUE_TEMPLATE/task.yml`, `docs/lots/TEMPLATE.md`, `docs/compliance/TEMPLATE.md`, `docs/DECISIONS.md`, `.markdownlint-cli2.jsonc`, `.coderabbit.yaml`, `scripts/local-check.sh`, `README.md`, `CONTRIBUTING.md`, `docs/diagrams/architecture.json`, `docs/diagrams/architecture.svg`, `docs/diagrams/architecture.excalidraw`, `.github/workflows/harness.yml`, `.github/workflows/harness-pr.yml`, `.github/workflows/harness-sync.yml` | seed | Project: created if missing, never rewritten (except the `@vX.Y.Z` references of `harness.yml` and `harness-pr.yml`). The weekly `harness-sync.yml` passes `--skip-seed`, so it creates **none** of them: a seeded file added by a release is copied by hand ([above](#optional-automatic-update-pr)) |
 | `.gitignore` | one line added | Project: the sync adds `**/.claude/settings.local.json` once at the end (created if missing); a tracked file or a `!` line is only reported |
 | `.harness/VERSION`, `.harness/lock` | generated | Version, harness commit, checksums of the copied files |
 | `.github/workflows/harness-relay.yml` | refbump only | Project, **on the default branch**, only when it is not the integration branch: never created by the sync, which only pins the references of a copy kept on the integration branch ([below](#integration-branch-that-is-not-the-default-branch)) |
@@ -143,6 +143,10 @@ adopted, a later sync never stops: it prints a 🟠 line.
   *Pull requests: write* on the project; *Workflows: write* if you also want the references of `harness.yml`, with the
   repository variable `HARNESS_SYNC_WORKFLOWS=true`);
 - with `GITHUB_TOKEN` alone: Settings → Actions → General → "Allow GitHub Actions to create and approve pull requests".
+- that sync never **creates** a file: it always runs `harness-sync.sh --skip-seed`, so a seeded file that a harness
+  release adds (`harness-pr.yml` in 1.1.0, #313) is copied by hand, or by a local run of the script without that
+  flag. `HARNESS_SYNC_WORKFLOWS=true` only lets it rewrite the `@vX.Y.Z` references of the files already there; its
+  PR says what it left alone, and names that file while it is missing.
 
 ### Optional: lanes, drift brief, milestone gates
 For a project with more PRs than its maintainers can read one by one ([CONVENTIONS](CONVENTIONS.md#lanes-drift-brief-milestone-gates-opt-in)).
@@ -366,26 +370,37 @@ script `.harness/scripts/repo-settings.py`) applies it at merge:
   ([CONVENTIONS](CONVENTIONS.md) §Pull requests). Write your own required jobs the same way: either keep the four
   metadata actions out of their workflow's `types:`, or give the job steps of its own and never a condition on
   `github.event.action`.
-- **Do not require `pr / Flow, issue, changelog` or `gate / Merge gate`.** They live in `harness-pr.yml`, which is
-  started by the metadata actions on purpose, and they are published `skipped` (green) on `edited`, `labeled`,
-  `unlabeled` and `closed`. What the merge gate offers as a required check is the commit **status** `merge-gate`
-  (below), which the gate's script posts and which no skipped job can fake. Requiring a `caller / called` context
-  of a workflow that any PR event starts gives you a check a label can satisfy.
+- **Requiring `pr / Flow, issue, changelog` or `gate / Merge gate` is not advised.** They live in `harness-pr.yml`,
+  which every PR event starts on purpose, so the suite that decides them is the one of the last label or body edit,
+  not the one of the last push. They are not green for nothing: `pr-hygiene.yml` really runs the hygiene on
+  `edited`, `labeled` and `unlabeled`, and publishes `skipped` (successful) only on `closed` or on a PR that is no
+  longer open; `merge-gate.yml` publishes `skipped` only on a `closed` PR that was not merged. What the merge gate
+  offers as a required check is the commit **status** `merge-gate` (below), which the gate's script posts and which
+  no skipped job can fake. If you **already** require `pr / Flow, issue, changelog`, the upgrade does not break it:
+  the context keeps its name and its app, and is published from the workflow "Harness PR" instead.
   `scripts/tests/test_required_checks_metadata.py` checks the templates and the harness's own workflows for all of
   this: no required context produced by a metadata-started workflow, no caller job reading `github.event.action`
   (through `needs:` included) unless it runs only after the fact, and the two template files kept apart.
   **Upgrading from 1.0.0 or earlier**: your seeded `harness.yml` still carries the four metadata actions in its
   `types:` and the `pr`, `gate` and `steward` jobs. See the CHANGELOG entry for #313 for the two steps; until you
-  take them, the bug stays exactly as it was (nothing new breaks). Immediate workaround on a PR already stuck:
+  take them, the bug stays exactly as it was (nothing new breaks). **No automatic sync creates
+  `.github/workflows/harness-pr.yml` for you**: the weekly `harness-sync.yml` always calls `harness-sync.sh
+  --skip-seed` (seed mode is all-or-nothing and would re-create every other project file you deleted), and
+  `HARNESS_SYNC_WORKFLOWS` only lets it rewrite the `@vX.Y.Z` references of workflow files you already have. Copy
+  the file from `templates/.github/workflows/harness-pr.yml`, or run `harness-sync.sh` yourself without
+  `--skip-seed`, and only then cut `harness.yml` down — the two steps belong in one PR (in between, `pr` and `gate`
+  run twice and one `gate` job is cancelled by the other's concurrency group). Immediate workaround on a PR already stuck:
   convert it to draft, then "Ready for review" again — a re-run of the metadata run does not help, it stays the
   latest.
 - **A promotion PR, or any PR whose head is the default branch tip, is more exposed** (#313). The `issues`,
-  `schedule` and `push` runs of `harness.yml` are attached to the default branch's tip, so on a PR whose head **is**
+  `schedule`, `workflow_dispatch` and `push` runs of `harness.yml` are attached to the default branch's tip (a
+  `workflow_dispatch` can be started on any branch, including a PR's head), so on a PR whose head **is**
   that tip (`develop → beta` in model A) they land on that PR's head. On those events the caller jobs are skipped by
   their own `github.event_name == 'pull_request'`, so such a run publishes **no** `docs / …` or `security / …` check
   run: if GitHub counted it as a newer run of the workflow, the contexts would go missing on that head. Two things
   limit it. GitHub evaluates only `push`, `pull_request`, `pull_request_review`, `pull_request_target`, `deployment`
-  and `deployment_status` runs for a PR (same documentation page), which leaves out `issues` and `schedule`; and
+  and `deployment_status` runs for a PR (same documentation page), which leaves out `issues`, `schedule` and
+  `workflow_dispatch`; and
   `harness.yml`'s `push` trigger is filtered to the default branch *and* to the label and settings files, so it fires
   rarely. Unverified: whether a run from an event outside that list can supersede a `pull_request` suite on the same
   sha. If you promote often, the safe shape is to require `merge-gate` (below) rather than the nested contexts: the

@@ -40,7 +40,11 @@ jobs:
   pr:
     # Open PRs only (a label set on a merged PR must not run the hygiene again): that guard is inside pr-hygiene.yml,
     # not here, so `pr / Flow, issue, changelog` is published on every PR event instead of disappearing on `closed`.
-    # Do not make this context required: it is `skipped` (green) on `edited`, `labeled`, `unlabeled` and `closed`.
+    # The hygiene really runs on `edited`, `labeled` and `unlabeled` — that is why this job is in this file; it is
+    # published `skipped` (green) on `closed`, and on any event where the PR is no longer open. Requiring this
+    # context is still not advised: every PR event starts this workflow, so its latest suite is decided by the last
+    # label rather than by the last push. If you already require `pr / Flow, issue, changelog`, it keeps working
+    # after the upgrade — same context name, same app, now published from the workflow "Harness PR".
     if: github.event_name == 'pull_request'
     permissions:
       contents: read

@@ -110,7 +110,8 @@ Stable (only a MAJOR breaks them):
   secret, the job names of the `harness.yml`, `harness-pr.yml`, `harness-relay.yml` and `harness-sync.yml`
   templates — the seeded workflows — and the `merge-gate` status context. **Which seeded file a job sits in is part
   of this**: moving a job from one to another leaves an adopter's own seeded copy untouched and therefore unfixed,
-  so it is a MAJOR (#313 moved `pr`, `gate` and `steward` out of `harness.yml` into `harness-pr.yml`);
+  so it is a MAJOR — except where a release is recorded below as a deviation: 1.1.0 moved `pr`, `gate` and
+  `steward` out of `harness.yml` into `harness-pr.yml` in a MINOR (#313, [§ Recorded deviations](#recorded-deviations));
 - the **job names of the reusable workflows** (`scan`'s `name:` and the others): a required context is
   `caller / called`, so renaming one of them breaks every ruleset that requires it. Their `if:` conditions are not
   stable;
@@ -143,8 +144,12 @@ left to be discovered in the diff. The rule it breaks stays in force for every l
   shape measured for the fix published that context as `skipped`, which GitHub counts as successful, and so would
   have turned a red or still-running security scan green on a label. The harness refuses that for its own gate
   (`flow-metrics.py`, `latest_runs`, #249/#280) and would not ship it here. 1.0.0 was one day old. What it costs
-  an adopter is step 2 of this release's **Action** in the CHANGELOG: an edit of their own seeded `harness.yml`,
-  which no sync performs for them.
+  an adopter is both steps of this release's **Action** in the CHANGELOG, and no sync performs either of them:
+  **copying `harness-pr.yml` into `.github/workflows/` by hand** (the weekly sync always runs with
+  `--skip-seed`, so it never creates a seeded file, whatever `HARNESS_SYNC_WORKFLOWS` is set to), then editing
+  their own seeded `harness.yml` to cut its trigger down and move three jobs out. Done apart, each half
+  misbehaves: the copy alone makes `pr` and `gate` run twice, the edit alone leaves the project with no PR
+  hygiene and no merge gate at all.
 
 ## Binary artefacts
 Heavy delivery outputs that are not code (store visuals, videos, signed builds, PDFs) never go in git, even on a
