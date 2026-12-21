@@ -84,6 +84,10 @@ class UnreadableTypes(ValueError):
     """A trigger the parser cannot read. Never silently treated as the default (fail closed)."""
 
 
+class DuplicateJob(ValueError):
+    """Two job blocks under one key. GitHub refuses the workflow, and merging them would hide a guard."""
+
+
 def _uncomment(line):
     """`  # security:` → `  security:`; a line that is not commented is returned as it is."""
     m = re.match(r"^(\s*)#\s?(.*)$", line)
@@ -222,7 +226,9 @@ def job_blocks(text):
         m = JOB_KEY.match(line)
         if m:
             current = m.group(1)
-            out.setdefault(current, "")
+            if current in out:
+                raise DuplicateJob(current)   # two blocks under one key: the second would silently inherit the first's `if:`
+            out[current] = ""
             continue
         bare = _uncomment(line)
         if current and (not line.strip() or len(bare) - len(bare.lstrip(" ")) > 2):
@@ -614,11 +620,22 @@ class RequiredChecksMetadata(unittest.TestCase):
         self.assertEqual(offending_required({"harness.yml": text}, {self.SECURITY}),
                          [("harness.yml", "security", self.SECURITY, "triggered by edited, labeled")])
 
+    def test_a_duplicate_job_key_is_refused(self):
+        """Merging two blocks under one key would let the first job's `if:` hide the second's guard."""
+        text = ("on:\n  pull_request:\n    types: [opened, edited]\n\njobs:\n"
+                "  # docs:\n  #   if: github.event_name == 'pull_request'\n"
+                "  #   uses: a/b/.github/workflows/docs-security.yml@v1\n"
+                "  docs:\n    if: github.event.action != 'edited'\n"
+                "    uses: a/b/.github/workflows/docs-security.yml@v1\n")
+        with self.assertRaises(DuplicateJob):
+            job_blocks(text)
+
     def test_every_workflow_in_scope_is_readable(self):
         """No workflow of the harness or of the template may defeat the parser in silence."""
         for name, text in every_workflow().items():
             with self.subTest(workflow=name):
                 pull_request_types(text)   # raises UnreadableTypes rather than returning a default
+                job_blocks(text)           # raises DuplicateJob rather than merging two blocks
 
 
 if __name__ == "__main__":
