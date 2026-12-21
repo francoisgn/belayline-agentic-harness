@@ -18,7 +18,11 @@ name: Doc steward (reusable)
 # agent and no PR code: it applies the steward's commits (never under `.github/` or `.harness/`) on the steward branch.
 # The agent never commits: the run stops if HEAD moved during its step, and its commit holds Markdown files only.
 # The merge pass needs ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN, or keyless workload identity federation (rule and
-# organization inputs set; the secrets are then not passed to the action): without any, skipped with a notice. A merged
+# organization inputs set; the secrets are then not passed to the action): without any, skipped with a notice.
+# `engine: api` replaces Claude Code by direct Messages API calls (scripts/claude-api.py: one call per named file, the
+# reply is the whole file or NO_CHANGE, parsed and applied to that file only; never run). For credit that pays for the
+# API but not for Claude Code (REVIEW-SERVICE.md §4); ANTHROPIC_API_KEY or federation, never CLAUDE_CODE_OAUTH_TOKEN. An
+# API failure (exchange, billing, outage) is a warning and the files not updated are listed as unplaced. A merged
 # fork PR is skipped whatever the credential (it runs in the fork's context). It is never a required check. Merges
 # queue in one concurrency group: several merges give one pass.
 # Settings → Actions → General: "Allow GitHub Actions to create and approve pull requests". A PR opened with the
@@ -48,6 +52,10 @@ on:
       max-turns:
         type: number
         default: 40
+      engine:
+        description: "`claude-code` (anthropics/claude-code-action) or `api` (direct Messages API calls, for credit that does not cover Claude Code: ANTHROPIC_API_KEY or keyless federation, not CLAUDE_CODE_OAUTH_TOKEN)"
+        type: string
+        default: "claude-code"
       prompt-file:
         description: Project instructions appended to the steward prompt (path in the repository; missing = ignored)
         type: string
@@ -105,10 +113,16 @@ jobs:
         name: Credentials present?
         env:
           HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' || secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          HAS_API_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+          ENGINE: ${{ inputs.engine }}
           FEDERATION_RULE: ${{ inputs.anthropic_federation_rule_id }}
           ORGANIZATION: ${{ inputs.anthropic_organization_id }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
+          case "$ENGINE" in
+            claude-code | api) ;;
+            *) echo "::error::engine is claude-code or api, not \"$ENGINE\"."; exit 1 ;;
+          esac
           # A merged fork PR runs in the fork's context (read-only token): skipped whatever the credential, as
           # ai-review.yml does; the next pass from this repository folds it.
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ] && [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
@@ -121,6 +135,9 @@ jobs:
             echo "::error::Set both anthropic_federation_rule_id and anthropic_organization_id, or neither."; exit 1
           elif [ "$HAS_KEY" != "true" ]; then
             echo "::notice::Doc steward skipped: no ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN or workload identity federation inputs (never required; a fork PR has no secret, its docs are folded by the next pass)."
+            echo "ok=false" >>"$GITHUB_OUTPUT"
+          elif [ "$ENGINE" = "api" ] && [ "$HAS_API_KEY" != "true" ]; then
+            echo "::notice::Doc steward skipped: engine api needs ANTHROPIC_API_KEY or workload identity federation inputs; CLAUDE_CODE_OAUTH_TOKEN is a Claude Code credential, not used by the api engine."
             echo "ok=false" >>"$GITHUB_OUTPUT"
           else
             echo "ok=true" >>"$GITHUB_OUTPUT"
@@ -291,7 +308,7 @@ jobs:
         run: echo "sha=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"
 
       - name: Update the declared docs
-        if: steps.prompt.outputs.run == 'true'
+        if: steps.prompt.outputs.run == 'true' && inputs.engine != 'api'
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           # Federation set → no static credential, or it would win over federation (the action's docs/setup.md)
@@ -307,6 +324,40 @@ jobs:
             --model ${{ inputs.model }}
             --max-turns ${{ inputs.max-turns }}
             --allowedTools "Read,Grep,Glob,Edit,Write,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh pr view:*),Bash(gh pr diff:*)"
+
+      - name: Update the declared docs (engine api, Messages API)
+        if: steps.prompt.outputs.run == 'true' && inputs.engine == 'api'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Federation set → the key is not used, as for the action
+          ANTHROPIC_API_KEY: ${{ inputs.anthropic_federation_rule_id == '' && secrets.ANTHROPIC_API_KEY || '' }}
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ inputs.anthropic_federation_rule_id }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ inputs.anthropic_organization_id }}
+          ANTHROPIC_WORKSPACE_ID: ${{ inputs.anthropic_workspace_id }}
+          MODEL: ${{ inputs.model }}
+          PROMPT_FILE: ${{ inputs.prompt-file }}
+          SCRIPT: ${{ inputs.script }}
+        run: |
+          set +e -uo pipefail   # +e: Actions starts bash with -e, which would end the step before its warning
+          # Optional reports exist, maybe empty: `collect` prints both under `set -e` when nothing changed
+          touch "$RUNNER_TEMP/contested.jsonl" .steward-unplaced.md
+          # Never a red run (the merge is done): a failure is a warning, and every file not updated is listed as
+          # unplaced in the docs PR (or the job summary), never dropped. Keyless (REVIEW-SERVICE.md §4): the script
+          # requests the GitHub OIDC token and exchanges it itself, because a pass can outlive one token.
+          unplace_all() {
+            jq -r --arg why "$1" '.docs[] | .number as $n | .files[] | "#\($n): \(.): not updated: \($why)"' \
+              "$RUNNER_TEMP/pending.json" >>.steward-unplaced.md
+            echo "::warning::Doc steward (engine api): $1; the docs named by the Docs: lines are listed as unplaced."
+          }
+          API="$(dirname "$SCRIPT")/claude-api.py"
+          if [ ! -f "$API" ]; then unplace_all "$API not vendored (run the harness sync)"; exit 0; fi
+          rc=0
+          python3 "$API" steward --pending "$RUNNER_TEMP/pending.json" \
+            --repo "$GITHUB_REPOSITORY" --model "$MODEL" --instructions "$PROMPT_FILE" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
+          if [ "$rc" -eq 2 ]; then unplace_all "nothing done by claude-api.py (see the log)"; fi
+          if [ "$rc" -eq 3 ]; then echo "::warning::Doc steward (engine api): the Messages API refused or was unavailable (billing, credential, model, outage: see the log); the files not updated are listed as unplaced."; fi
+          if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ] && [ "$rc" -ne 3 ]; then unplace_all "claude-api.py failed (exit $rc)"; fi
+          exit 0
 
       - id: collect
         name: Collect the commits

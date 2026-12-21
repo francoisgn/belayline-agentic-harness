@@ -117,8 +117,9 @@ Not covered (a MINOR may change them; the CHANGELOG says so, with its Action):
 - the content of the compliance agents: "(to verify)" identifiers and dated regulatory snapshots (#289);
 - the host handoff: `needs: host`, [MAC-HANDOFF](MAC-HANDOFF.md), `toolchain_parity`, `xcodebuild_signing`; it will
   be generalised after 1.0 (#279), keeping its links working;
-- the review service and keyless auth: `ai-review.yml`, the `anthropic_*` inputs, the `ANTHROPIC_API_KEY` and
-  `CLAUDE_CODE_OAUTH_TOKEN` secrets (also those of the opt-in `doc-steward.yml`), the CodeRabbit setup (its opt-in
+- the review service and keyless auth: all of `ai-review.yml`; in `doc-steward.yml` (its other inputs are stable), the
+  `engine` and `anthropic_*` inputs; for both workflows, the `api` engine (`claude-api.py`: flags, exit codes, caps,
+  behaviour) and the `ANTHROPIC_API_KEY` and `CLAUDE_CODE_OAUTH_TOKEN` secrets; the CodeRabbit setup (its opt-in
   workflow is still to do, #251);
 - the wording of `docs/`, the lessons, `communication/` and the comments in the workflow templates
   (those of `harness-relay.yml` included, not its job names);

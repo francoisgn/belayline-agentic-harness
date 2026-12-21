@@ -142,6 +142,9 @@ jobs:
   # AI review service (REVIEW-SERVICE.md): secret ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN; never required.
   # Keyless instead (REVIEW-SERVICE.md §Keyless auth (WIF)): drop `secrets:` and pass the `anthropic_*` inputs from
   # repository variables (the workspace one only for a rule enabled for several workspaces); `id-token: write` stays.
+  # Credit that pays for the API but not for Claude Code (REVIEW-SERVICE.md §4; harness 1.1.0 or later, an unknown input
+  # breaks every job of this file): `engine: api`, with ANTHROPIC_API_KEY or the keyless inputs (not
+  # CLAUDE_CODE_OAUTH_TOKEN), in `review` and `steward` alike.
   # review:
   #   if: github.event_name == 'pull_request' && !contains(fromJSON('["edited", "labeled", "unlabeled", "closed"]'), github.event.action)
   #   permissions:
@@ -154,6 +157,7 @@ jobs:
   #     ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
   #   with:
   #     model: claude-sonnet-5-5
+  #     # engine: api                                                             # Messages API instead of Claude Code
   #     # anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}   # keyless: both set, secret not used
   #     # anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
   #     # anthropic_workspace_id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}             # only for a multi-workspace rule
@@ -176,6 +180,7 @@ jobs:
   #   with:
   #     mode: ${{ github.event_name == 'schedule' && 'audit' || 'merge' }}
   #     model: claude-sonnet-5-5
+  #     # engine: api                                                             # Messages API instead of Claude Code
   #     # anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}   # keyless: both set, secret not used
   #     # anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
   #     # anthropic_workspace_id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}             # only for a multi-workspace rule

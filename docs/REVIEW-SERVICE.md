@@ -3,7 +3,8 @@
 Definition of the harness's automatic PR review service: the **code** review ("is the code correct and clean?",
 input = the diff). It **complements** the session's adversarial review, the **intent** review
 ([ORCHESTRATION](ORCHESTRATION.md) §3, [REVIEW-ROUNDS](REVIEW-ROUNDS.md) §The two reviews), and does not replace it. Implementation: reusable workflow
-`.github/workflows/ai-review.yml` (action `anthropics/claude-code-action`, pinned by SHA).
+`.github/workflows/ai-review.yml` (action `anthropics/claude-code-action`, pinned by SHA; or, with `engine: api`, one
+direct Messages API call, [§4](#credit-that-does-not-cover-claude-code-engine-api)).
 
 ## 1. Service contract
 
@@ -14,7 +15,7 @@ input = the diff). It **complements** the session's adversarial review, the **in
 | Output | **One** review comment per head: verdict `APPROVED` / `CHANGES REQUESTED`, numbered findings (High / Medium / Low / Nit, `file:line`, failure scenario, fix), "Verified" list |
 | Rights | Read the code; a PR **comment** only (`gh pr comment`), never a GitHub review: it cannot approve, even under prompt injection. No commit, no push, no merge |
 | Model | Tier ≥ the issue's, **other** than the author if possible; default: solid; frontier for risky flows |
-| Secrets | `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` (repository or organisation secret), or none with keyless workload identity federation ([§4](#keyless-auth-wif)); no credential → skipped with a notice |
+| Secrets | `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` (repository or organisation secret), or none with keyless workload identity federation ([§4](#keyless-auth-wif)); no credential → skipped with a notice. `engine: api`: the key or federation only |
 | Forks | Job skipped by its head repository, whatever the credential (a fork has no secret either); this is why the check is **never required** in the ruleset |
 | Cost | 1 Linux job + the tokens of one review; cancelled by a new push (`concurrency`); bounded turns |
 
@@ -104,6 +105,28 @@ because the OIDC token alone does not stop a fork: a fork's `pull_request` run g
 private repository can send write tokens to fork PRs
 ([GitHub: workflows for forks of private repositories](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#enabling-workflows-for-forks-of-private-repositories)).
 Switch-off: empty the variables (or drop the inputs).
+
+### Credit that does not cover Claude Code: `engine: api`
+
+Both workflows run Claude **Code** by default (`anthropics/claude-code-action`). Some Anthropic credit pays for the
+Claude API but not for Claude Code, e.g. a promotional "API credit" valid for the Agent SDK, the API, Batch, the
+Playground and managed agents: with it, the action fails with `400 billing_error` ("Credit balance is too low") while a
+plain Messages call with the same key or federated token succeeds (observed on 2026-12-17 on an organisation holding such credit; the credit's own terms list the products it
+covers). For that case both workflows take the input `engine: api` (default
+`claude-code`, unchanged), which replaces Claude Code (harness 1.1.0 or later) by direct calls to `POST /v1/messages`
+(`.harness/scripts/claude-api.py`, standard library, `anthropic-version: 2026-10-21`,
+[API versions](https://platform.claude.com/docs/en/api/versioning)):
+
+| | `claude-code` (default) | `api` |
+|---|---|---|
+| Credentials | `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` or federation | `ANTHROPIC_API_KEY` (`x-api-key`) or federation (the script exchanges a GitHub OIDC token itself and renews before expiry or once on a 401, always from a new OIDC token, so a pass may outlast one token, [token exchange](https://platform.claude.com/docs/en/manage-claude/wif-reference#token-exchange-request); both tokens masked, never on a command line). `CLAUDE_CODE_OAUTH_TOKEN` alone → skipped with a notice |
+| Review | an agent that reads the repository, incremental after its first review | one call over the diff (`base...head`, truncated past 150 kB and then said so), the rules (`CLAUDE.md`, `AGENTS.md`, `ESSENTIALS.md`, `LESSONS.md`, project instructions) and the script **read from the base branch**, never from the PR head; one comment per head (hidden marker `belayline-ai-review head=<sha>`, a re-run posts nothing), same format; the workflow writes the verdict line itself (model the API reports, reviewed head) and refuses a reply holding a second one or a harness marker (by design also a reply line that quotes the verdict format, or starts with a verdict word and holds "head": no comment, a warning). The PR's `.gitattributes` cannot hide a change (overridden in the runner's clone); the comment lists what the model was not shown (each binary file, the diff past the cap) and the workflow adds it to the verdict line's `unverified: N`, on top of the model's own count |
+| Doc steward | an agent edits the named files | one call per file a `Docs:` line names (at most 10 per pass, 48 kB each): the file, then per PR its title, body and diff excerpt (truncated). The reply is `NO_CHANGE`, `UNPLACED: <reason>` or the whole file between two marker lines carrying a per-run nonce; it is written to that path only (relative, `.md`, existing regular file, no symlink, never `.github/`, `.harness/`, `.git/`) and never run. A truncated reply, any other text, or a file shrunk by more than half is not applied. The summary gives the lines added and removed per file; an update that removes many (over 20 % of the file and at least 5, or 20 more than it adds) is applied and listed to be checked. CRLF files stay CRLF, a file that mixes line endings is left alone |
+| Failure | the step fails | a warning, never a red run: no review comment; the steward lists every file not updated as unplaced in its docs PR or, when the pass changed nothing and opens none, in the job summary. A refusal (billing, credential, permission, model, a redirect, never followed) or an outage after one retry stops the pass |
+| Cost | turns of the agent | tokens of the calls, with two thresholds for the steward, 400k tokens and 18 minutes per pass, checked before each call: the call under way may go past them (the job itself stops at 30 minutes); each call's `usage` in the job summary |
+
+PR text and diffs are untrusted data in both engines; in `api` the model only returns text, which the workflow parses
+and never executes. Switch-off: drop `engine: api`.
 
 ## 5. CodeRabbit in a harness project
 CodeRabbit's defaults break "one review per ready head": `reviews.auto_review.auto_incremental_review` defaults to

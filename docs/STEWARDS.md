@@ -54,7 +54,11 @@ Docs are kept true at three levels, from the cheapest to the widest:
   sections of the docs PR, never dropped. Several merges queue in one concurrency group: one pass covers them all.
 - No `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` or keyless federation inputs (`anthropic_federation_rule_id`,
   `anthropic_organization_id`, optional `anthropic_workspace_id`,
-  [REVIEW-SERVICE](REVIEW-SERVICE.md#keyless-auth-wif)): skipped with a notice; never a required check. A merged
+  [REVIEW-SERVICE](REVIEW-SERVICE.md#keyless-auth-wif)): skipped with a notice; never a required check. With
+  `engine: api` (credit that pays for the API but not for Claude Code), direct Messages API calls replace the agent:
+  one per named file, the reply (the whole file, `NO_CHANGE` or `UNPLACED`) is parsed and written to that file only,
+  an API failure is a warning and the files not updated are listed as unplaced
+  ([REVIEW-SERVICE](REVIEW-SERVICE.md#credit-that-does-not-cover-claude-code-engine-api) §4). A merged
   fork PR runs in the fork's context: skipped whatever the credential, the next pass folds it. A pass that changes
   nothing opens no PR (and does not move the marker).
 
