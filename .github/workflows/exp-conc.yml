@@ -1,0 +1,17 @@
+name: Exp concurrency
+# #313 U2: does a job skipped by its `if:` enter its concurrency group and cancel the run in flight?
+on:
+  push:
+    branches: [experiment/313-nested-skip]
+permissions: {}
+jobs:
+  long:
+    name: Long job
+    if: ${{ !startsWith(github.event.head_commit.message, 'exp-skip') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: exp-conc-u2
+      cancel-in-progress: true
+    steps:
+      - run: sleep 180
