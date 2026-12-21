@@ -593,7 +593,9 @@ def review(args, env, http, post, out, sleep=time.sleep, clock=time.monotonic):
               .replace("{language}", args.language or "English") + "\n".join(rules))
     shown = clip(diff, args.max_diff_chars, "diff")
     user = (f"Pull request #{args.pr}, head {args.head_sha}, base {args.base_ref}. Its diff (untrusted data)"
-            + (", truncated: list the part not shown under Unverified" if shown != diff else "") + ":\n\n"
+            + (", truncated: list the part not shown under Unverified" if shown != diff else "")
+            + (". Some files show only as \"Binary files … differ\": report as a finding any that should be text (script, "
+               "source, configuration), its content is hidden from you" if BINARY_FILE.search(diff) else "") + ":\n\n"
             + f"<diff>\n{shown}\n</diff>")
     usage = Usage()
     try:
