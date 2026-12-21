@@ -131,6 +131,21 @@ Not covered (a MINOR may change them; the CHANGELOG says so, with its Action):
 - the output text of the scripts: read their exit codes;
 - coding agents other than Claude Code: the `AGENTS.md` block is not verified with them.
 
+### Recorded deviations
+
+A deviation is a release that breaks a rule above on purpose. It is listed here, with its reason, rather than
+left to be discovered in the diff. The rule it breaks stays in force for every later release.
+
+- **1.1.0 (#313)** — moved `pr`, `gate` and `steward` out of `harness.yml` into the new seeded `harness-pr.yml`
+  without going to 2.0.0, against the rule that which seeded file a job sits in is stable. The maintainer took
+  that call knowing the cost. The bug fixed is a required check that a title, body or label edit left
+  "Expected — waiting for status to be reported", so a PR with everything green stayed `blocked`; the only other
+  shape measured for the fix published that context as `skipped`, which GitHub counts as successful, and so would
+  have turned a red or still-running security scan green on a label. The harness refuses that for its own gate
+  (`flow-metrics.py`, `latest_runs`, #249/#280) and would not ship it here. 1.0.0 was one day old. What it costs
+  an adopter is step 2 of this release's **Action** in the CHANGELOG: an edit of their own seeded `harness.yml`,
+  which no sync performs for them.
+
 ## Binary artefacts
 Heavy delivery outputs that are not code (store visuals, videos, signed builds, PDFs) never go in git, even on a
 separate branch or with LFS: no useful diff, every version weighs on history and clones, LFS spends a quota with no

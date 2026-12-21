@@ -31,6 +31,9 @@
   ADOPTION.md states the rule, the measurement and the promotion-PR exposure; CONVENTIONS.md §Pull requests reads
   `blocked` with every check green as a missing context rather than a missing approval; BRANCHING-RELEASE.md records
   that which seeded file a job sits in is part of the stable surface.
+  🔴 **This MINOR asks you for manual work, which a MINOR normally does not.** Moving jobs between seeded
+  workflow files is a MAJOR under BRANCHING-RELEASE.md; this release does it anyway, on purpose, and that
+  deviation is recorded there under § Recorded deviations with its reason.
   **Action**: two steps, in this order, both in the same PR. Neither is optional if you require `docs / …`,
   `security / …` or `rules / …`; doing neither leaves you exactly where 1.0.0 left you, bug included.
   1. Bring the `@vX.Y.Z` references of your `.github/workflows/harness.yml` to this release, and let the sync seed
