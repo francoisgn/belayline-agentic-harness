@@ -20,10 +20,12 @@ required checks. The setting now works, and a required status that is never post
 Then, in one PR (the weekly sync's PR will do), in this order; the entries below have the details:
 
 1. Copy `templates/.github/workflows/harness-pr.yml` from the harness at `v1.1.0` to `.github/workflows/`, with your own
-   `with:` values. On branch model B, set `flow: ""` in its `pr` job (#313, #312).
-2. **Then** sync, from a clone of the harness at `v1.1.0`: `<clone>/scripts/harness-sync.sh --target . --skip-seed`. It
-   pins the references of both workflow files to the release's commit. Run it again if you copy the file after a sync:
-   an unpinned copy turns the `docs` job red.
+   `with:` values. On branch model B, set `flow: ""` in its `pr` job. If your `harness.yml` has an active
+   `workflow_run` trigger, uncomment it in the copy with your own CI workflow names (#313, #312).
+2. **Then** sync, from a clean clone of the harness at `v1.1.0`: `<clone>/scripts/harness-sync.sh --target . --skip-seed`.
+   It pins the references of both workflow files to the release's commit; check that they show a commit SHA, not
+   `@v1.1.0` (a clone with local changes, or a file listed under `exclude`, is not pinned). Run it again if you copy
+   the file after a sync: an unpinned copy turns the `docs` job red.
 3. In your `harness.yml`, delete the `pr`, `gate` and `steward` jobs and cut the triggers down (#313).
 4. Run `python3 .harness/scripts/readme-check.py`. A README created from the 1.0.0 template fails it, and the `docs` job
    with it, until its header follows the new template or `"readme": {"header": false}` is set (#322). An unknown
@@ -124,7 +126,8 @@ merge gate may post no status (#312); and a green `AI review` check no longer me
   2. In your own `harness.yml` — a seeded project file the sync never rewrites:
      - remove `edited`, `labeled`, `unlabeled` and `closed` from the `types:` of its `pull_request` trigger,
        leaving `[opened, reopened, synchronize, ready_for_review]`, and remove the `issue_comment` and
-       `workflow_run` triggers if you had them;
+       `workflow_run` triggers if you had them. `workflow_run` is commented out in the new file: enable it there first,
+       with your CI workflow names, or a required `merge-gate` stays `pending` after CI until the next PR comment;
      - delete the `pr`, `gate` and `steward` jobs from it — they are now in `harness-pr.yml`, with the same keys,
        the same inputs and the same check names; copy your own `with:` values across (`flow`, `ledger-label`,
        `lanes`, `batch-prefix`, `ref`, the steward's model and secrets);
