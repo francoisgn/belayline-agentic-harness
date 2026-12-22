@@ -50,14 +50,14 @@ In text, eight steps in one loop; a gap is settled at the step where it appears:
 
 | Step | What happens | Gap settled there |
 |---|---|---|
-| 1. Intent | user story, errors, definition of done | missing product decision: `status: needs-decision`, no coding |
-| 2. Ready issue | labels, duplicates, dependencies | |
+| 1. Intent | user story, errors, definition of done | |
+| 2. Ready issue | labels, duplicates, dependencies | missing product decision: `status: needs-decision`, no coding |
 | 3. Lot in TDD | `/claim`, named agent; red test, code, green | test green without the change: refused |
-| 4. Reviews | lessons, adversarial, intent, compliance; findings back to the lot, one commit per round, at most 3 | lesson already known: tighten the self-review |
+| 4. Reviews | lessons, adversarial, intent, compliance; findings back to the lot, one commit per round, at most 3, a clean round ends it | |
 | 5. Ready PR | every verdict traced, ledger if kept | |
 | 6. CI and code review | tests, SAST, SCA, secrets, diff review | CI or review loop: stop, diagnose, reassign |
 | 7. Merge | per the project's policy | |
-| 8. Measure | problem PRs, effort, loops, cost; lessons back to the intent | |
+| 8. Measure | problem PRs, effort, loops, cost; lessons back to the intent | lesson already known: tighten the self-review |
 
 ## Quick start: using the harness in your project
 

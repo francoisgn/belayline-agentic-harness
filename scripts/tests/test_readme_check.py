@@ -109,11 +109,12 @@ class ReadmeCheckTests(unittest.TestCase):
                              'src="https://img.shields.io/badge/license-MIT-blue"></a>\n</p>')
         self.assertEqual(self.header_errors(badge), [])
 
-    def test_header_badges_sit_on_one_centred_row(self):
+    def test_header_badges_sit_in_a_centred_row(self):
         bare = GOOD.replace(BADGE_ROW, "![Swift](https://img.shields.io/badge/Swift-6.2-F05138)\n")
-        self.assertTrue(any("one centred row" in e for e in self.header_errors(bare)))
-        two = GOOD.replace(BADGE_ROW, BADGE_ROW + "\n" + BADGE_ROW)
-        self.assertTrue(any("one centred row" in e for e in self.header_errors(two)))
+        self.assertTrue(any("outside a centred row" in e for e in self.header_errors(bare)))
+        # a centred row with one bare Markdown badge line after it: that line is outside
+        after = GOOD.replace(BADGE_ROW, BADGE_ROW + "[![CI](https://x.test/badge.svg)](https://x.test)\n")
+        self.assertTrue(any("1 badge(s) outside" in e for e in self.header_errors(after)))
 
     def test_header_badges_link_to_their_evidence(self):
         unlinked = GOOD.replace('<a href="Package.swift"><img', "<img").replace('logoColor=white"></a>',
@@ -124,6 +125,65 @@ class ReadmeCheckTests(unittest.TestCase):
         line = BADGE_ROW.splitlines()[1]
         nine = GOOD.replace(BADGE_ROW, '<p align="center">\n' + "\n".join([line] * 9) + "\n</p>\n")
         self.assertTrue(any("at most 8" in e for e in self.header_errors(nine)))
+        # a centred badge table: the limit holds per table row
+        rows = "".join("<tr><td>" + " ".join([line.strip()] * 5) + "</td></tr>" for _ in range(3))
+        table = GOOD.replace(BADGE_ROW, '<div align="center"><table>' + rows + "</table></div>\n")
+        self.assertEqual(self.header_errors(table), [])
+
+    def test_header_banner_below_the_badges_is_late(self):
+        # #322 gap 1: the banner under the title and the badges
+        late = GOOD.replace(BANNER, "").replace(BADGE_ROW, BADGE_ROW + "\n" + BANNER)
+        self.assertTrue(any("banner" in e for e in self.header_errors(late)))
+        no_badges = GOOD.replace(BANNER, "").replace(BADGE_ROW, BANNER)
+        self.assertTrue(any("banner" in e for e in self.header_errors(no_badges)))
+
+    def test_header_logo_inside_the_title_is_not_a_late_banner(self):
+        logo = GOOD.replace('<h1 align="center">Project</h1>',
+                            '<h1 align="center"><img src="docs/assets/header.png" alt="logo" width="40"> Project</h1>')
+        self.assertEqual(self.header_errors(logo.replace(BANNER, "")), [])
+
+    def test_header_title_centred_by_a_wrapper_or_unquoted(self):
+        for title in ('<div align="center"><h1>Project</h1></div>', "<h1 align=center>Project</h1>"):
+            self.assertEqual(self.header_errors(GOOD.replace('<h1 align="center">Project</h1>', title)), [], title)
+
+    def test_header_support_row_and_badge_table_are_centred_blocks(self):
+        # house style: the coffee badge on its own centred row; an app's badges in a centred table
+        coffee = ('<p align="center"><a href="https://buymeacoffee.com/x"><img alt="Buy me a coffee" '
+                  'src="https://img.shields.io/badge/coffee-support-yellow"></a></p>\n')
+        self.assertEqual(self.header_errors(GOOD.replace(BADGE_ROW, BADGE_ROW + "\n" + coffee)), [])
+        table = ('<div align="center">\n<table><tr><td>' + BADGE_ROW.splitlines()[1].strip()
+                 + "</td></tr></table>\n</div>\n")
+        self.assertEqual(self.header_errors(GOOD.replace(BADGE_ROW, table)), [])
+
+    def test_header_badge_in_a_comment_does_not_count(self):
+        hidden = GOOD.replace(BADGE_ROW, BADGE_ROW + "<!-- ![x](https://img.shields.io/badge/x-1-blue) -->\n")
+        self.assertEqual(self.header_errors(hidden), [])
+
+    def test_header_markdown_link_and_shared_link_count_as_linked(self):
+        md = GOOD.replace(BADGE_ROW, '<p align="center">\n\n[![CI](https://github.com/o/r/actions/workflows/ci.yml/'
+                          'badge.svg)](https://github.com/o/r/actions/workflows/ci.yml)\n\n</p>\n')
+        self.assertEqual(self.header_errors(md), [])
+        two = GOOD.replace(BADGE_ROW, '<p align="center"><a href="Package.swift"><img alt="a" '
+                           'src="https://img.shields.io/badge/a-1-blue"> <img alt="b" '
+                           'src="https://img.shields.io/badge/b-1-blue"> Swift</a></p>\n')
+        self.assertEqual(self.header_errors(two), [])
+
+    def test_header_licence_link_forms(self):
+        line = '<p align="center"><sub>license <a href="LICENSE">MIT</a></sub></p>'
+        for target in ("https://github.com/o/r/blob/main/LICENSE", "COPYING", "LICENSE-MIT", "./LICENSE.md"):
+            text = GOOD.replace(line, line.replace('href="LICENSE"', f'href="{target}"'))
+            self.assertEqual(self.header_errors(text), [], target)
+        self.assertTrue(self.header_errors(GOOD.replace(line, line.replace('href="LICENSE"', 'href="NOTICE"'))))
+
+    def test_header_rules_are_switched_off_one_by_one(self):
+        gone = GOOD.replace('<p align="center"><sub>license <a href="LICENSE">MIT</a></sub></p>\n', "")
+        self.assertEqual(self.header_errors(gone, {"readme": {"header": {"licence": False}}}), [])
+        plain = GOOD.replace('<h1 align="center">Project</h1>', "# Project")
+        self.assertTrue(self.header_errors(plain, {"readme": {"header": {"licence": False}}}))
+        with self.assertRaisesRegex(ValueError, "header"):
+            rc.check(self.project(config={"readme": {"header": {"licence": "no"}}}))
+        with self.assertRaisesRegex(ValueError, "header"):
+            rc.check(self.project(config={"readme": {"header": {"logo": False}}}))
 
     def test_header_check_can_be_switched_off(self):
         plain = GOOD.replace('<h1 align="center">Project</h1>', "# Project").replace(
