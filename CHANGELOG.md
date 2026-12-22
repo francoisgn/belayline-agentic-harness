@@ -10,18 +10,29 @@ Pending changes are fragments in [`changelog.d/`](changelog.d/README.md), moved 
 ## 1.1.0 — 2026-12-22
 
 🔴 **Updating from 1.0.0 or earlier takes manual work**, which a MINOR normally does not. The PR jobs move to a new
-workflow file so that a label or a text edit no longer blocks a ready PR; this deviation from the stability rule is
-recorded in [BRANCHING-RELEASE §Recorded deviations](docs/BRANCHING-RELEASE.md#recorded-deviations). In one PR, in this
-order; each entry below has the details:
+workflow file so that a label or a text edit no longer blocks a ready PR (#313), and the README header is now checked
+by default (#322). Both are recorded in
+[BRANCHING-RELEASE §Recorded deviations](docs/BRANCHING-RELEASE.md#recorded-deviations).
 
-1. Sync the harness to `v1.1.0`, and bring the `@vX.Y.Z` references of your workflows to `v1.1.0`.
-2. Copy `templates/.github/workflows/harness-pr.yml` to `.github/workflows/`, with your own `with:` values. On branch
-   model B, set `flow: ""` in its `pr` job (#313, #312).
+**Before you start**: if `.harness/config.json` sets `merge_gate.status_check: false`, take `merge-gate` out of your
+required checks. The setting now works, and a required status that is never posted blocks every merge (#299).
+
+Then, in one PR (the weekly sync's PR will do), in this order; the entries below have the details:
+
+1. Copy `templates/.github/workflows/harness-pr.yml` from the harness at `v1.1.0` to `.github/workflows/`, with your own
+   `with:` values. On branch model B, set `flow: ""` in its `pr` job (#313, #312).
+2. **Then** sync, from a clone of the harness at `v1.1.0`: `<clone>/scripts/harness-sync.sh --target . --skip-seed`. It
+   pins the references of both workflow files to the release's commit. Run it again if you copy the file after a sync:
+   an unpinned copy turns the `docs` job red.
 3. In your `harness.yml`, delete the `pr`, `gate` and `steward` jobs and cut the triggers down (#313).
-4. Run `readme-check.py`. It now checks the README header and refuses an unknown `readme.architecture`, so the `docs`
-   job can turn red until the README follows the template or the rule is switched off (#322, #303).
-5. If you set `merge_gate.status_check: false`, take `merge-gate` out of your required checks first: the setting now
-   works, and a required status that is never posted blocks every merge (#299).
+4. Run `python3 .harness/scripts/readme-check.py`. A README created from the 1.0.0 template fails it, and the `docs` job
+   with it, until its header follows the new template or `"readme": {"header": false}` is set (#322). An unknown
+   `readme.architecture` value is refused too (#303).
+5. Optional: copy `templates/.github/workflows/harness-sync.yml` over yours to get the fixes of the weekly sync; no sync
+   updates that file (#299).
+
+**Check afterwards**: `integration_branch` in `.harness/config.json` names your real integration branch, or a failing
+merge gate may post no status (#312); and a green `AI review` check no longer means that a review ran (#329).
 
 - **A refused AI review is a warning with its cause, not a red check** (#329)
   With `engine: claude-code` (the default), a run that failed (billing, credential, rate limit, overload, outage) ended
@@ -108,7 +119,8 @@ order; each entry below has the details:
      run as `/harness-update` and as ADOPTION's manual update, and it also re-creates **every** other seeded file
      you deleted or never took, with the same all-or-nothing cost. To keep those out, list them under `exclude` in
      `.harness/config.json` before the run. Check that `.github/workflows/harness-pr.yml` exists before you start
-     step 2.
+     step 2. After a copy by hand, run the sync (`--skip-seed`): it pins the copy's references to the commit, which
+     the `docs` job (zizmor `unpinned-uses`) requires.
   2. In your own `harness.yml` — a seeded project file the sync never rewrites:
      - remove `edited`, `labeled`, `unlabeled` and `closed` from the `types:` of its `pull_request` trigger,
        leaving `[opened, reopened, synchronize, ready_for_review]`, and remove the `issue_comment` and
@@ -171,10 +183,11 @@ order; each entry below has the details:
   fresh `chore/harness-sync-<tag>-<run id>` branch; when the branch exists without a PR, the PR body says an earlier
   run built it and no longer claims this run's log. The `CLAUDE.md` block lists `/compliance-review` only when the
   skill is vendored (`compliance` is not `[]`).
-  **Action**: for the template `harness-sync.yml`, and for the `merge-gate.yml@vX.Y.Z` pin in `harness.yml` that
-  carries the opt-out fix, no action under a pinned version: run `harness-sync.sh` with `HARNESS_SYNC_WORKFLOWS=true`
-  (it updates both files under `.github/workflows/`, or copy them) to get the changes. For the `CLAUDE.md` block, run
-  `harness-sync.sh`: the block is rewritten. A project that set `merge_gate.status_check: false` and saw the status
+  **Action**: the opt-out fix comes with the `merge-gate.yml` reference, in `harness-pr.yml` since #313 (in `harness.yml`
+  before): `harness-sync.sh` moves it, or the weekly sync when the repository variable `HARNESS_SYNC_WORKFLOWS` is
+  `true`. The fixes of `harness-sync.yml` come only by copying `templates/.github/workflows/harness-sync.yml` over your
+  own: it is a seeded file, which no sync rewrites. For the `CLAUDE.md` block, run `harness-sync.sh`: the block is
+  rewritten. A project that set `merge_gate.status_check: false` and saw the status
   anyway will now see it off. If that project also lists `merge-gate` in the required checks of its ruleset or branch
   protection, **every merge will be blocked** (the required status is no longer posted): remove `merge-gate` from the
   required checks, or set the key back to `true`.
