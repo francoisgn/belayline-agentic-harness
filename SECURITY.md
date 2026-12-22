@@ -1,7 +1,7 @@
 # Security
 
 ## Supported versions
-The latest tagged version (`vX.Y.Z`, see [CHANGELOG](CHANGELOG.md)) and the `master` branch. Earlier versions get
+The latest 1.x tagged version (`vX.Y.Z`, see [CHANGELOG](CHANGELOG.md)) and the `master` branch. Earlier versions get
 no fix: the answer is to move to the latest ([ADOPTION](docs/ADOPTION.md) §Updates).
 
 ## Reporting a vulnerability

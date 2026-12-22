@@ -16,6 +16,11 @@ def run(root):
     return subprocess.run([sys.executable, str(CHECK), "--root", str(root)], capture_output=True, text=True)
 
 
+
+def banners(assets):
+    """The banner files of a copy of the harness: header.* (the name since #303) or banner.* (still accepted)."""
+    return [p for name in ("header", "banner") for p in sorted(assets.glob(f"{name}.*"))]
+
 class CheckFrameworkTests(unittest.TestCase):
     def setUp(self):
         self.tmp = pathlib.Path(tempfile.mkdtemp())
@@ -82,7 +87,7 @@ class CheckFrameworkTests(unittest.TestCase):
         self.assertEqual(run(self.tmp).returncode, 0)
 
     def test_banner_must_exist(self):
-        for banner in (self.tmp / "docs/assets").glob("banner.*"):
+        for banner in banners(self.tmp / "docs/assets"):
             banner.unlink()
         r = run(self.tmp)
         self.assertEqual(r.returncode, 1)
@@ -90,7 +95,7 @@ class CheckFrameworkTests(unittest.TestCase):
 
     def test_banner_may_be_svg_or_png(self):
         readme = self.tmp / "README.md"
-        for banner in (self.tmp / "docs/assets").glob("banner.*"):
+        for banner in banners(self.tmp / "docs/assets"):
             readme.write_text(readme.read_text().replace(f"docs/assets/{banner.name}", "docs/assets/BANNER"))
             banner.unlink()
         for ext in ("svg", "png"):
@@ -100,9 +105,29 @@ class CheckFrameworkTests(unittest.TestCase):
             (self.tmp / f"docs/assets/banner.{ext}").unlink()
             readme.write_text(readme.read_text().replace(f"docs/assets/banner.{ext}", "docs/assets/BANNER"))
 
+    def test_banner_may_be_named_header(self):
+        # #303: the seeded template names docs/assets/header.png; banner.* stays accepted
+        readme = self.tmp / "README.md"
+        for banner in banners(self.tmp / "docs/assets"):
+            readme.write_text(readme.read_text().replace(f"docs/assets/{banner.name}", "docs/assets/header.png"))
+            banner.unlink()
+        (self.tmp / "docs/assets/header.png").write_bytes(b"x")
+        self.assertEqual(run(self.tmp).returncode, 0)
+
+    def test_banner_inside_a_comment_is_not_shown(self):
+        # #303 review: the seeded slot names header.png inside a comment; only a visible reference counts
+        p = self.tmp / "README.md"
+        text = p.read_text()
+        for banner in banners(self.tmp / "docs/assets"):
+            text = text.replace(f"docs/assets/{banner.name}", "docs/assets/other.png")
+        p.write_text("<!-- <img src=\"docs/assets/header.png\"> <img src=\"docs/assets/header.svg\"> "
+                     "<img src=\"docs/assets/banner.png\"> -->\n" + text)
+        self.assertIn("is not shown", run(self.tmp).stdout)
+
     def test_readme_must_show_banner(self):
         p = self.tmp / "README.md"
-        p.write_text(p.read_text().replace("docs/assets/banner.", "docs/assets/other."))
+        p.write_text(p.read_text().replace("docs/assets/banner.", "docs/assets/other.")
+                     .replace("docs/assets/header.", "docs/assets/other."))
         self.assertIn("README.md", run(self.tmp).stdout)
 
     def test_social_preview_must_be_1280_by_640(self):
@@ -267,7 +292,7 @@ class CheckFrameworkTests(unittest.TestCase):
 
     def test_block_skill_list_must_match_the_plugin(self):
         p = self.tmp / "templates/CLAUDE.md.block"
-        p.write_text(p.read_text().replace(", `/lesson-propose`", "", 1))
+        p.write_text(p.read_text().replace("`/lesson-propose`, ", "", 1))
         self.assertIn("lesson-propose", run(self.tmp).stdout)
         shutil.rmtree(self.tmp / "plugins/harness/skills/status-report")
         self.assertIn("status-report", run(self.tmp).stdout)

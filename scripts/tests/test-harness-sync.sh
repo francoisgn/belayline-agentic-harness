@@ -14,6 +14,14 @@ fail() { printf '✘ %s\n' "$1"; exit 1; }
 ok() { PASS=$((PASS + 1)); printf '✔ %s\n' "$1"; }
 run() { "$SYNC" --source "$ROOT" --target "$T" "$@" >"$WORK/out" 2>&1; echo $?; }
 
+# --help prints the whole header comment block, Exit codes included (#285), and stops at the first line of code.
+"$SYNC" --help >"$WORK/help.out" 2>&1 || fail "--help must exit 0"
+grep -q '^Exit codes: 0 = ok' "$WORK/help.out" && grep -q '^4 = first adoption stopped' "$WORK/help.out" \
+  && grep -q '^Exit code 3 also covers' "$WORK/help.out" && grep -q '^Bash 3.2 compatible' "$WORK/help.out" \
+  || fail "--help cuts the header: $(tail -3 "$WORK/help.out")"
+! grep -q 'set -euo pipefail' "$WORK/help.out" || fail "--help prints code, not only the header"
+ok "--help prints the whole header"
+
 T="$WORK/project"
 mkdir -p "$T/.claude" && git -C "$T" init -q -b develop
 printf '# CLAUDE.md\n\nProject rule to keep.\n' >"$T/CLAUDE.md"
@@ -29,7 +37,7 @@ grep -q '@.harness/docs/ESSENTIALS.md' "$T/CLAUDE.md" || fail "ESSENTIALS import
 [ -x "$T/.harness/hooks/guard-git.py" ] || fail "hook not executable"
 [ -f "$T/.claude/agents/adversarial-reviewer.md" ] && [ -f "$T/.claude/agents/issue-steward.md" ] || fail "agents missing"
 # No .harness/config.json before the first sync: no compliance entry, so no compliance agent nor skill (#132)
-! find "$T/.claude/agents" -name 'compliance-*' | grep -q . && [ ! -e "$T/.claude/skills/compliance-review" ] \
+! grep -q . < <(find "$T/.claude/agents" -name 'compliance-*') && [ ! -e "$T/.claude/skills/compliance-review" ] \
   || fail "compliance agents or skill vendored without a compliance entry"
 [ -x "$T/scripts/local-check.sh" ] && grep -qF '# >>> steps' "$T/scripts/local-check.sh" || fail "local-check skeleton not seeded executable"
 [ -f "$T/.github/ISSUE_TEMPLATE/task.yml" ] && [ ! -e "$T/.github/ISSUE_TEMPLATE/tache.yml" ] || fail "task.yml template"
@@ -60,12 +68,196 @@ python3 "$T/.harness/scripts/xcodebuild-signing.py" --root "$T" >"$WORK/signing"
   || fail "xcodebuild-signing.py not vendored or failing without an xcodebuild call: $(cat "$WORK/signing")"
 PIN="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null) # v$(cat "$ROOT/VERSION")"
 if [ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ] || ! git -C "$ROOT" rev-parse HEAD >/dev/null 2>&1; then PIN="v$(cat "$ROOT/VERSION")"; fi
-[ "$(grep -c "belayline-agentic-harness/.github/workflows/.*@$PIN\$" "$T/.github/workflows/harness.yml")" = 11 ] || fail "refbump ($PIN)"
+# Both seeded workflows are refbumped, and every reference the template ships is pinned (counted from the template,
+# so moving a job from one file to the other, as #313 did, needs no number changed here).
+for W in harness.yml harness-pr.yml; do
+  EXPECTED="$(grep -c "belayline-agentic-harness/.github/workflows/.*@v" "$ROOT/templates/.github/workflows/$W")"
+  [ "$EXPECTED" -gt 0 ] || fail "no reference to refbump in templates/.github/workflows/$W"
+  [ "$(grep -c "belayline-agentic-harness/.github/workflows/.*@$PIN\$" "$T/.github/workflows/$W")" = "$EXPECTED" ] \
+    || fail "refbump of $W ($PIN): expected $EXPECTED"
+done
+[ -f "$T/.github/workflows/harness-pr.yml" ] || fail "harness-pr.yml not seeded (#313)"
 ok "first sync: block, docs, skills, hooks, JSON merge, refbump"
 
 [ "$(run)" = 0 ] && grep -q 'Up to date' "$WORK/out" || fail "second sync not idempotent: $(cat "$WORK/out")"
 [ "$(run --check)" = 0 ] || fail "--check after sync"
 ok "idempotence and --check"
+
+# Executable bit (#223): a vendored file that starts with a shebang is executable, whatever the mode of its source
+# (pre-commit's check-shebang-scripts-are-executable fails otherwise). The lock holds content digests only.
+shebang() { [ "$(LC_ALL=C head -c 2 "$1" 2>/dev/null | LC_ALL=C tr -d '\000')" = '#!' ]; }
+not_exec() {   # $1 = target: vendored files (lock) with a shebang and without the bit, on one line
+  awk -F'\t' '$1 == "file" { print $3 }' "$1/.harness/lock" | while IFS= read -r f; do
+    if shebang "$1/$f" && [ ! -x "$1/$f" ]; then printf '%s ' "$f"; fi
+  done
+}
+[ "$(awk -F'\t' '$1 == "file" { print $3 }' "$T/.harness/lock" | grep -c '^\.harness/scripts/.*\.py$')" -ge 10 ] \
+  || fail "exec bit: the lock lists no vendored script"
+[ -z "$(not_exec "$T")" ] || fail "exec bit: vendored with a shebang but not executable: $(not_exec "$T")"
+[ -x "$T/.harness/scripts/repo-settings.py" ] && [ -x "$T/.harness/scripts/diagrams-render.py" ] \
+  || fail "exec bit: repo-settings.py or diagrams-render.py"
+[ ! -x "$T/.harness/docs/ESSENTIALS.md" ] && [ ! -x "$T/.harness/lock" ] && [ ! -x "$T/CLAUDE.md" ] \
+  || fail "exec bit: set on a file without a shebang"
+# A source that lost its modes (archive, core.fileMode false): the shebang decides.
+XS="$WORK/exec-src"
+mkdir -p "$XS" && (cd "$ROOT" && git ls-files -z | xargs -0 tar -cf -) | tar -xf - -C "$XS"
+find "$XS" -type f -exec chmod a-x {} +
+XT="$WORK/exec-target"
+mkdir -p "$XT" && git -C "$XT" init -q -b develop
+bash "$XS/scripts/harness-sync.sh" --source "$XS" --target "$XT" >"$WORK/exec.out" 2>&1 \
+  || fail "exec bit: sync from a source without modes: $(cat "$WORK/exec.out")"
+[ -z "$(not_exec "$XT")" ] && [ -x "$XT/.harness/hooks/guard-git.py" ] && [ -x "$XT/scripts/local-check.sh" ] \
+  || fail "exec bit: source without modes: $(not_exec "$XT")"
+# Same content, bit lost in the project (vendored by an older harness): --check reports it and writes nothing, the
+# sync repairs it and leaves the lock as it is.
+cp "$T/.harness/lock" "$WORK/exec.lock"
+chmod a-x "$T/.harness/scripts/flow-metrics.py"
+[ "$(run --check)" = 1 ] && grep -qF '.harness/scripts/flow-metrics.py (executable bit)' "$WORK/out" \
+  && [ ! -x "$T/.harness/scripts/flow-metrics.py" ] || fail "exec bit: --check must report a missing bit and write nothing: $(cat "$WORK/out")"
+[ "$(run --dry-run)" = 0 ] && [ ! -x "$T/.harness/scripts/flow-metrics.py" ] || fail "exec bit: --dry-run must write nothing"
+[ "$(run)" = 0 ] && [ -x "$T/.harness/scripts/flow-metrics.py" ] && cmp -s "$T/.harness/lock" "$WORK/exec.lock" \
+  || fail "exec bit: the sync must restore the bit and keep the lock: $(cat "$WORK/out")"
+[ "$(run --check)" = 0 ] && grep -q 'Up to date' "$WORK/out" || fail "exec bit: --check after the repair: $(cat "$WORK/out")"
+ok "executable bit from the shebang: vendored scripts, source without modes, --check and repair"
+# Under a umask that masks the group and other x bits (0011), `chmod +x` sets only the owner's: the sync must set them
+# for all (a+x), on a first copy and on a repair. (0111 would also make new directories untraversable for non-root.)
+all_x() { [ -n "$(find "$1" -prune -perm -0111)" ]; }   # owner, group and other x bits all set
+UT="$WORK/umask-target"
+mkdir -p "$UT" && git -C "$UT" init -q -b develop
+(umask 0011 && "$SYNC" --source "$ROOT" --target "$UT" >"$WORK/umask.out" 2>&1) \
+  || fail "exec bit under umask 0011: first sync: $(cat "$WORK/umask.out")"
+all_x "$UT/.harness/hooks/guard-git.py" && all_x "$UT/.harness/scripts/flow-metrics.py" \
+  || fail "exec bit under umask 0011: first copy not executable for all"
+chmod a-x "$UT/.harness/scripts/flow-metrics.py"
+(umask 0011 && "$SYNC" --source "$ROOT" --target "$UT" >"$WORK/umask.out" 2>&1) \
+  && all_x "$UT/.harness/scripts/flow-metrics.py" \
+  || fail "exec bit under umask 0011: repair reported but not applied for all: $(cat "$WORK/umask.out")"
+ok "executable bit for all under umask 0011: first copy and repair"
+
+# core.fileMode=false (Windows default, some Git GUIs): `chmod` never reaches git's index, and pre-commit reads the
+# index (#258). The sync records the bit there itself: the index mode only for a tracked script (its staged content is
+# kept), `git add --chmod=+x` for a script it just created; nothing else is staged. --check reports a 100644 index mode.
+GITC=(git -c user.name=t -c user.email=t@example.invalid)
+imode() { git -C "$1" ls-files -s -- "$2" | cut -d' ' -f1; }   # index mode of $2 in repo $1 (empty if untracked)
+FM="$WORK/filemode-off"
+mkdir -p "$FM" && git -C "$FM" init -q -b develop && git -C "$FM" config core.fileMode false
+printf 'project\n' >"$FM/README.md" && git -C "$FM" add README.md && "${GITC[@]}" -C "$FM" commit -q -m base
+printf 'changed\n' >>"$FM/README.md" && printf 'untracked\n' >"$FM/notes.txt"
+"$SYNC" --source "$ROOT" --target "$FM" >"$WORK/fm.out" 2>&1 || fail "fileMode false: first sync: $(cat "$WORK/fm.out")"
+[ "$(imode "$FM" .harness/scripts/flow-metrics.py)" = 100755 ] && [ "$(imode "$FM" .harness/hooks/guard-git.py)" = 100755 ] \
+  && [ "$(imode "$FM" scripts/local-check.sh)" = 100755 ] \
+  || fail "fileMode false: new vendored scripts not 100755 in the index: $(git -C "$FM" ls-files -s)"
+git -C "$FM" diff --cached --name-only >"$WORK/fm.staged"
+while IFS= read -r f; do
+  shebang "$FM/$f" && [ "$(imode "$FM" "$f")" = 100755 ] || fail "fileMode false: staged something else than a new script: $f"
+done <"$WORK/fm.staged"
+! grep -qxF -e README.md -e notes.txt -e .harness/lock -e .harness/docs/ESSENTIALS.md "$WORK/fm.staged" \
+  || fail "fileMode false: a project file or a file without a shebang was staged: $(cat "$WORK/fm.staged")"
+git -C "$FM" add -A && "${GITC[@]}" -C "$FM" commit -q -m sync
+[ "$(imode "$FM" .harness/lock)" = 100644 ] || fail "fileMode false: the lock must stay 100644"
+# Tracked script committed 100644 by an older harness, content rewritten by this sync: the index gets 100755 for the
+# blob it already held (no content staged), --check and --dry-run report it and write nothing.
+F=.harness/scripts/flow-metrics.py
+printf '#!/usr/bin/env python3\n# older\n' >"$FM/$F"
+OLDSHA="$(sha256sum "$FM/$F" 2>/dev/null | cut -d' ' -f1 || shasum -a 256 "$FM/$F" | cut -d' ' -f1)"
+awk -F'\t' -v OFS='\t' -v p="$F" -v s="$OLDSHA" '$1 == "file" && $3 == p { $2 = s } { print }' "$FM/.harness/lock" >"$WORK/fm.lock"
+cp "$WORK/fm.lock" "$FM/.harness/lock"
+git -C "$FM" add -A && git -C "$FM" update-index --chmod=-x -- "$F" && "${GITC[@]}" -C "$FM" commit -q -m older
+OLDBLOB="$(git -C "$FM" rev-parse ":$F")"
+[ "$(imode "$FM" "$F")" = 100644 ] || fail "fileMode false: setup"
+T_SAVE="$T"; T="$FM"
+[ "$(run --check)" = 1 ] && [ "$(imode "$FM" "$F")" = 100644 ] || fail "fileMode false: --check on an older script: $(cat "$WORK/out")"
+cp "$FM/$F" "$WORK/fm.older"
+[ "$(run --dry-run)" = 0 ] && [ "$(imode "$FM" "$F")" = 100644 ] && cmp -s "$FM/$F" "$WORK/fm.older" \
+  || fail "fileMode false: --dry-run must write nothing: $(cat "$WORK/out")"
+[ "$(run)" = 0 ] && [ "$(imode "$FM" "$F")" = 100755 ] && [ "$(git -C "$FM" rev-parse ":$F")" = "$OLDBLOB" ] \
+  && cmp -s "$FM/$F" "$T_SAVE/$F" || fail "fileMode false: tracked script: mode recorded, staged content kept: $(cat "$WORK/out")"
+[ "$(git -C "$FM" diff --cached --name-only)" = "$F" ] || fail "fileMode false: staged more than the mode: $(git -C "$FM" diff --cached --name-only)"
+git -C "$FM" add -A && "${GITC[@]}" -C "$FM" commit -q -m resync
+[ "$(imode "$FM" "$F")" = 100755 ] || fail "fileMode false: git add lost the recorded mode"
+# Same content, index mode 100644 (worktree bit present, so only the index tells): --check reports it, the sync fixes it.
+git -C "$FM" update-index --chmod=-x -- "$F" && "${GITC[@]}" -C "$FM" commit -q -m lost
+[ "$(run --check)" = 1 ] && grep -qF "$F (executable bit in the git index)" "$WORK/out" \
+  || fail "fileMode false: --check must report an index mode 100644: $(cat "$WORK/out")"
+[ "$(run)" = 0 ] && [ "$(imode "$FM" "$F")" = 100755 ] || fail "fileMode false: index mode not repaired: $(cat "$WORK/out")"
+"${GITC[@]}" -C "$FM" commit -q -m fixed
+[ "$(run --check)" = 0 ] && grep -q 'Up to date' "$WORK/out" || fail "fileMode false: --check after the repair: $(cat "$WORK/out")"
+T="$T_SAVE"
+# core.fileMode=true: unchanged, nothing staged (git reads the bit from the work tree).
+FT="$WORK/filemode-on"
+mkdir -p "$FT" && git -C "$FT" init -q -b develop && git -C "$FT" config core.fileMode true
+"$SYNC" --source "$ROOT" --target "$FT" >"$WORK/ft.out" 2>&1 || fail "fileMode true: first sync: $(cat "$WORK/ft.out")"
+[ -z "$(git -C "$FT" ls-files)" ] || fail "fileMode true: the sync staged files: $(git -C "$FT" ls-files | head -3)"
+git -C "$FT" add -A && [ "$(imode "$FT" .harness/scripts/flow-metrics.py)" = 100755 ] || fail "fileMode true: mode from the work tree"
+ok "executable bit in the git index with core.fileMode=false: new and tracked scripts, --check, nothing else staged; fileMode=true unchanged"
+
+# Index entries the sync must not rewrite (#258 review): an unmerged path (stages 1-3 would be replaced by the base
+# blob), a skip-worktree or intent-to-add entry (--cacheinfo would drop the flag). A failing update-index (index.lock)
+# is a conflict (exit 3), never git's exit 128. A target in a subdirectory of the repository gets the same repair.
+FX="$WORK/filemode-off-edge"
+mkdir -p "$FX" && git -C "$FX" init -q -b develop && git -C "$FX" config core.fileMode false
+"$SYNC" --source "$ROOT" --target "$FX" >"$WORK/fx.out" 2>&1 || fail "index edge: first sync: $(cat "$WORK/fx.out")"
+git -C "$FX" add -A && git -C "$FX" update-index --chmod=-x -- "$F" && "${GITC[@]}" -C "$FX" commit -q -m base
+T_SAVE="$T"; T="$FX"
+git -C "$FX" checkout -q -b side && printf '# side\n' >>"$FX/$F" && git -C "$FX" add -- "$F" && "${GITC[@]}" -C "$FX" commit -q -m side
+git -C "$FX" checkout -q develop && printf '# ours\n' >>"$FX/$F" && git -C "$FX" add -- "$F" && "${GITC[@]}" -C "$FX" commit -q -m ours
+"${GITC[@]}" -C "$FX" merge -q side >/dev/null 2>&1; cp "$T_SAVE/$F" "$FX/$F"
+[ "$(git -C "$FX" ls-files -s -- "$F" | wc -l | tr -d ' ')" = 3 ] || fail "index edge: setup of the unmerged path"
+[ "$(run)" = 0 ] && [ "$(git -C "$FX" ls-files -s -- "$F" | wc -l | tr -d ' ')" = 3 ] && grep -qF "$F: unmerged" "$WORK/out" \
+  || fail "index edge: an unmerged path must be left alone: $(cat "$WORK/out"; git -C "$FX" ls-files -s -- "$F")"
+git -C "$FX" merge --abort && git -C "$FX" checkout -q -- "$F" && cp "$T_SAVE/$F" "$FX/$F"
+# skip-worktree and intent-to-add: left alone, flags kept.
+git -C "$FX" update-index --skip-worktree -- "$F"
+[ "$(run)" = 0 ] && [ "$(git -C "$FX" ls-files -t -- "$F" | cut -c1)" = S ] && [ "$(imode "$FX" "$F")" = 100644 ] \
+  || fail "index edge: a skip-worktree entry must be left alone: $(cat "$WORK/out"; git -C "$FX" ls-files -t -s -- "$F")"
+git -C "$FX" update-index --no-skip-worktree -- "$F"
+git -C "$FX" rm -q --cached -- "$F" && git -C "$FX" add -N -- "$F"
+[ "$(run)" = 0 ] && [ "$(git -C "$FX" rev-parse ":$F")" = "$(git hash-object -t blob /dev/null)" ] && [ "$(imode "$FX" "$F")" = 100644 ] \
+  && [ -n "$(git -C "$FX" diff-files --name-only --diff-filter=A -- "$F")" ] \
+  || fail "index edge: an intent-to-add entry must be left alone: $(cat "$WORK/out"; git -C "$FX" ls-files -s -- "$F")"
+git -C "$FX" reset -q -- "$F"
+# A locked index: a conflict (exit 3), the rest of the sync done, never git's exit 128.
+[ "$(imode "$FX" "$F")" = 100644 ] || fail "index edge: setup of the locked index"
+: >"$FX/.git/index.lock"
+# The conflict names the manual remedy that keeps the staged content (a re-run says "Up to date" once the file is in place).
+[ "$(run)" = 3 ] && grep -qF "$F" "$WORK/out" && [ "$(imode "$FX" "$F")" = 100644 ] \
+  && grep -qF "git update-index --cacheinfo \"100755,$(git -C "$FX" rev-parse ":$F"),$F\"" "$WORK/out" \
+  || fail "index edge: locked index must be a conflict naming the remedy: $(cat "$WORK/out")"
+rm -f "$FX/.git/index.lock"
+[ "$(run)" = 0 ] && [ "$(imode "$FX" "$F")" = 100755 ] || fail "index edge: repair once unlocked: $(cat "$WORK/out")"
+# Race (#258 review): another git client stages a newer blob between the sync's read of the entry and its write. The
+# sync re-reads the entry just before writing and leaves it alone (a conflict), never puts back the earlier blob.
+# The shim stages that blob when the sync runs `ls-files -v` on the script, which comes after the first read.
+git -C "$FX" update-index --chmod=-x -- "$F" && [ "$(imode "$FX" "$F")" = 100644 ] || fail "index edge: setup of the race"
+NEWBLOB="$(printf '#!/bin/sh\n# staged by another client\n' | git -C "$FX" hash-object -w --stdin)"
+mkdir -p "$WORK/shim" && REALGIT="$(command -v git)"
+cat >"$WORK/shim/git" <<SHIM
+#!/usr/bin/env bash
+case " \$* " in *" ls-files -v -- \$RACE_PATH "*) "$REALGIT" -C "\$RACE_REPO" update-index --cacheinfo "100644,\$RACE_BLOB,\$RACE_PATH" ;; esac
+exec "$REALGIT" "\$@"
+SHIM
+chmod +x "$WORK/shim/git"
+RC="$(export PATH="$WORK/shim:$PATH" RACE_REPO="$FX" RACE_PATH="$F" RACE_BLOB="$NEWBLOB"; run)"
+[ "$RC" = 3 ] && [ "$(git -C "$FX" ls-files -s -- "$F" | cut -f1)" = "100644 $NEWBLOB 0" ] && grep -qF "$F: index entry changed" "$WORK/out" \
+  || fail "index edge: an entry staged during the sync must be kept: $(cat "$WORK/out"; git -C "$FX" ls-files -s -- "$F")"
+git -C "$FX" update-index --chmod=+x -- "$F"
+T="$T_SAVE"
+# Target in a subdirectory of the repository (paths of --cacheinfo are relative to the repository's root).
+FS="$WORK/filemode-off-sub"
+mkdir -p "$FS/sub" && git -C "$FS" init -q -b develop && git -C "$FS" config core.fileMode false
+"$SYNC" --source "$ROOT" --target "$FS/sub" >"$WORK/fs.out" 2>&1 && [ "$(imode "$FS" "sub/$F")" = 100755 ] \
+  || fail "index edge: subdirectory target, first sync: $(cat "$WORK/fs.out")"
+git -C "$FS" add -A && git -C "$FS" update-index --chmod=-x -- "sub/$F" && "${GITC[@]}" -C "$FS" commit -q -m base
+"$SYNC" --source "$ROOT" --target "$FS/sub" >"$WORK/fs.out" 2>&1 && [ "$(imode "$FS" "sub/$F")" = 100755 ] \
+  && [ "$(git -C "$FS" diff --cached --name-only)" = "sub/$F" ] || fail "index edge: subdirectory target, repair: $(cat "$WORK/fs.out")"
+# A script created by this run with a locked index: the conflict names `git add --chmod=+x` (a re-run finds the file in
+# place, untracked, and says "Up to date").
+FL="$WORK/filemode-off-locked"
+mkdir -p "$FL" && git -C "$FL" init -q -b develop && git -C "$FL" config core.fileMode false && : >"$FL/.git/index.lock"
+"$SYNC" --source "$ROOT" --target "$FL" >"$WORK/fl.out" 2>&1; RC=$?
+[ "$RC" = 3 ] && grep -qF 'git add --chmod=+x -- ".harness/hooks/guard-git.py"' "$WORK/fl.out" \
+  || fail "index edge: new script, locked index: the conflict must name git add --chmod=+x ($RC): $(cat "$WORK/fl.out")"
+ok "index entries left alone (unmerged, skip-worktree, intent-to-add, changed during the sync), locked index a conflict naming the remedy, subdirectory target"
 
 # CodeRabbit template (REVIEW-SERVICE.md §3): seeded once with one review per ready head, never rewritten after.
 grep -qE '^ +auto_incremental_review: false' "$T/.coderabbit.yaml" 2>/dev/null \
@@ -98,13 +290,13 @@ EVENTS="$(awk '/^on:/ { on = 1; next } on && /^[^ #]/ { on = 0 } on && /^  [a-z_
 grep -qx 'permissions: {}' "$RELAY_TPL" || fail "relay: top-level permissions must be {}"
 [ "$(grep -c 'uses: actions/checkout@' "$RELAY_TPL")" = "$(grep -c 'persist-credentials: false' "$RELAY_TPL")" ] \
   || fail "relay: every checkout needs persist-credentials: false"
-grep -E '^ +uses: actions/' "$RELAY_TPL" | grep -vqE '@[0-9a-f]{40} # v' && fail "relay: actions must be pinned by SHA"
+grep -vqE '@[0-9a-f]{40} # v' < <(grep -E '^ +uses: actions/' "$RELAY_TPL") && fail "relay: actions must be pinned by SHA"
 awk '/^ +run: /{ r = 1; ind = match($0, /[^ ]/); if ($0 ~ /\$\{\{/) bad = 1; next }
      r && NF && match($0, /[^ ]/) <= ind { r = 0 }
      r && /\$\{\{/ { bad = 1 } END { exit bad }' "$RELAY_TPL" || fail "relay: \${{ }} inside a run: block"
 awk '/^ +runs-on:/ { n++ } /^ +timeout-minutes:/ { t++ } END { exit !(n > 0 && n == t) }' "$RELAY_TPL" \
   || fail "relay: every job that runs on a runner needs timeout-minutes"
-grep -E '^ +ref:' "$RELAY_TPL" | grep -qvE 'env\.INTEGRATION_BRANCH|needs\.config\.outputs\.branch' \
+grep -qvE 'env\.INTEGRATION_BRANCH|needs\.config\.outputs\.branch' < <(grep -E '^ +ref:' "$RELAY_TPL") \
   && fail "relay: checks out something other than the integration branch"
 grep -qE 'head_ref|pull_request\.head|refs/pull' "$RELAY_TPL" && fail "relay: must never reference PR code"
 ok "relay: events, permissions, pinning, no event data in run:, no persisted token"
@@ -133,7 +325,7 @@ ok "former block id \"cadre\" migrated to \"harness\""
 
 echo "local" >>"$T/.harness/docs/LESSONS.md"
 [ "$(run --check)" = 3 ] || fail "--check must report the conflict"
-[ "$(run)" = 3 ] && tail -1 "$T/.harness/docs/LESSONS.md" | grep -qx local || fail "modified file overwritten without --force"
+[ "$(run)" = 3 ] && grep -qx local < <(tail -1 "$T/.harness/docs/LESSONS.md") || fail "modified file overwritten without --force"
 [ "$(run --force)" = 0 ] && ! grep -qx local "$T/.harness/docs/LESSONS.md" || fail "--force"
 ok "local modification detected, kept, --force"
 
@@ -163,14 +355,20 @@ has5() { [ -f "$T5/.claude/agents/compliance-$1.md" ]; }
 skill5() { [ -f "$T5/.claude/skills/compliance-review/SKILL.md" ]; }
 c5 '[]'
 [ "$(run5)" = 0 ] || fail "compliance: first sync: $(cat "$WORK/out")"
-! find "$T5/.claude/agents" -name 'compliance-*' | grep -q . && ! skill5 && [ -f "$T5/.claude/agents/adversarial-reviewer.md" ] \
+! grep -q . < <(find "$T5/.claude/agents" -name 'compliance-*') && ! skill5 && [ -f "$T5/.claude/agents/adversarial-reviewer.md" ] \
   && [ -f "$T5/.harness/scripts/compliance-plan.py" ] || fail "compliance: [] must vendor no compliance agent nor skill"
 ! grep -q 'compliance-gdpr' "$T5/.harness/lock" || fail "compliance: a gated agent recorded in the lock"
+# The managed block lists /compliance-review only when the skill is vendored (#299).
+blk5() { grep -qF "\`/compliance-review\`" "$T5/CLAUDE.md"; }
+! blk5 && grep -qF "\`/status-report\`, \`/lesson-propose\`, \`/harness-update\`" "$T5/CLAUDE.md" \
+  || fail "compliance: CLAUDE.md block must not list /compliance-review when compliance is []"
 c5 '["gdpr", {"id": "pci", "agent": ".claude/agents/acme-pci.md"}, {"id": "nis2", "enabled": false}]'
 [ "$(run5)" = 0 ] || fail "compliance: enable gdpr: $(cat "$WORK/out")"
 has5 gdpr && skill5 && ! has5 pci && ! has5 nis2 && ! has5 reviewer && ! has5 soc2 \
   || fail "compliance: only gdpr and the skill expected ($(find "$T5/.claude/agents" -name 'compliance-*' | tr '\n' ' '))"
 grep -q 'compliance-gdpr.md' "$T5/.harness/lock" || fail "compliance: enabled agent not recorded in the lock"
+blk5 && grep -qF "\`/status-report\`, \`/compliance-review\`, \`/lesson-propose\`" "$T5/CLAUDE.md" \
+  || fail "compliance: CLAUDE.md block must list /compliance-review once the skill is vendored"
 c5 '["gdpr", {"id": "soc2"}, {"id": "dora", "spec": "docs/compliance/dora.md"}]'
 [ "$(run5)" = 0 ] && has5 gdpr && has5 soc2 && has5 reviewer || fail "compliance: object id or spec entry not vendored"
 [ "$(run5 --check)" = 0 ] || fail "compliance: --check after enabling: $(cat "$WORK/out")"
@@ -183,6 +381,7 @@ c5 '[{"id": "dora", "spec": "docs/compliance/dora.md"}]'
 grep -q 'compliance-soc2.md: .*compliance' "$WORK/out" || fail "compliance: the report must say compliance is not enabled"
 c5 '[]'
 [ "$(run5)" = 0 ] && ! skill5 && ! has5 reviewer && has5 soc2 || fail "compliance: skill and reviewer not removed, or project copy lost"
+! blk5 || fail "compliance: CLAUDE.md block still lists /compliance-review once the skill is removed"
 [ "$(run5)" = 0 ] && grep -q 'Up to date' "$WORK/out" || fail "compliance: not idempotent once disabled"
 c5 '"gdpr"'
 [ "$(run5 --check)" = 2 ] || fail "compliance: a non-list compliance must be a usage error (2)"
@@ -200,6 +399,79 @@ ok "unreadable config.json refused"
 
 [ "$(run --skip-workflows --skip-seed)" = 0 ] || fail "--skip-workflows"
 ok "--skip-workflows / --skip-seed"
+
+# #313: harness-pr.yml is seeded, so a run with --skip-seed never creates it. The note is on the script's stdout, not
+# only in the harness-sync.yml of this release: an adopter whose own harness-sync.yml predates 1.1.0 runs THIS script
+# from its weekly sync and pastes this log into the PR body, so that adopter is warned too. The body strips backticks
+# (`sed 's/`//g'`), hence none in the note.
+NOTE313='harness-pr.yml is missing'
+[ "$(run --skip-seed)" = 0 ] && ! grep -q "$NOTE313" "$WORK/out" || fail "#313 note printed while harness-pr.yml is there"
+mv "$T/.github/workflows/harness-pr.yml" "$WORK/harness-pr.yml"
+[ "$(run --skip-seed --skip-workflows)" = 0 ] && grep -q "$NOTE313" "$WORK/out" || fail "#313: missing harness-pr.yml not reported"
+grep -q '`' <<<"$(grep "$NOTE313" "$WORK/out")" && fail "#313 note carries a backtick: the sync PR body strips them"
+[ "$(run --skip-seed)" = 0 ] && grep -q "$NOTE313" "$WORK/out" || fail "#313 note must not depend on --skip-workflows"
+mv "$T/.github/workflows/harness.yml" "$WORK/harness.yml"
+[ "$(run --skip-seed)" = 0 ] && ! grep -q "$NOTE313" "$WORK/out" || fail "#313 note on a target without harness.yml (first adoption)"
+mv "$WORK/harness.yml" "$T/.github/workflows/harness.yml"
+python3 -c 'import json,sys; p=sys.argv[1]; c=json.load(open(p)); c.setdefault("exclude",[]).append(".github/workflows/harness-pr.yml"); json.dump(c,open(p,"w"))' "$T/.harness/config.json"
+[ "$(run --skip-seed)" = 0 ] && ! grep -q "$NOTE313" "$WORK/out" || fail "#313 note on an excluded harness-pr.yml"
+cp "$WORK/config.good" "$T/.harness/config.json"
+[ "$(run)" = 0 ] && ! grep -q "$NOTE313" "$WORK/out" || fail "#313 note on a seeding run, which creates the file"
+[ -f "$T/.github/workflows/harness-pr.yml" ] || fail "#313: a seeding run must re-create harness-pr.yml"
+ok "#313: missing harness-pr.yml named on stdout, only when no run of the sync will create it"
+
+# #312: branch model B has one integration branch, so the seeded `flow` must be empty; model A keeps the template's.
+# The sync also names a `flow` that contradicts `branch_model`, in harness-pr.yml and in a pre-1.1.0 harness.yml that
+# still holds the pr job: adopters read that line in the body of their weekly sync PR, which strips backticks.
+T_KEEP="$T"
+FLOW_A='beta:develop beta:hotfix/* master:beta master:hotfix/*'
+NOTE312='contradicts branch_model'
+model() { mkdir -p "$T/.harness"; printf '{"integration_branch": "master", "branch_model": "%s"}\n' "$1" >"$T/.harness/config.json"; }
+flow_of() { sed -n 's/^      flow: //p' "$1"; }
+notes() { grep "$NOTE312" "$WORK/out"; }
+T="$WORK/model-b"; git init -q -b master "$T"; model B
+[ "$(run)" = 0 ] || fail "#312 model B adoption: $(cat "$WORK/out")"
+[ "$(flow_of "$T/.github/workflows/harness-pr.yml")" = '""' ] || fail "#312: model B seed carries flow $(flow_of "$T/.github/workflows/harness-pr.yml")"
+! notes || fail "#312: note on a freshly seeded model B project"
+[ "$(run --check)" = 0 ] || fail "#312: model B seed is not stable under --check: $(cat "$WORK/out")"
+T="$WORK/model-a"; git init -q -b develop "$T"; mkdir -p "$T/.harness"; cp "$ROOT/templates/.harness/config.json" "$T/.harness/config.json"
+[ "$(run)" = 0 ] || fail "#312 model A adoption: $(cat "$WORK/out")"
+[ "$(flow_of "$T/.github/workflows/harness-pr.yml")" = "\"$FLOW_A\"" ] || fail "#312: model A seed lost its flow"
+! notes || fail "#312: note on a model A project that keeps the seed"
+W="$T/.github/workflows/harness-pr.yml"; cp "$W" "$WORK/pr.a"
+# Model A with the guard emptied
+sed 's/^      flow: .*/      flow: ""/' "$WORK/pr.a" >"$W"
+[ "$(run --skip-seed)" = 0 ] && grep -q 'harness-pr.yml' <<<"$(notes)" || fail "#312: empty flow on model A not reported: $(cat "$WORK/out")"
+# Copied by hand on a model B project: the model A value, reported in every mode, exit codes unchanged
+cp "$WORK/pr.a" "$W"; model B
+for MODE_FLAG in --skip-seed --dry-run --check; do
+  RC="$(run $MODE_FLAG)"
+  [ "$RC" = 0 ] && grep -q 'harness-pr.yml' <<<"$(notes)" || fail "#312 $MODE_FLAG (exit $RC): model A flow on model B not reported: $(cat "$WORK/out")"
+  ! grep -q '`' <<<"$(notes)" || fail "#312 note carries a backtick: the sync PR body strips them"
+done
+# A flow of the project's own, naming no model A promotion, is left alone on model B
+sed 's|^      flow: .*|      flow: "master:feat/* master:fix/*"|' "$WORK/pr.a" >"$W"
+[ "$(run --skip-seed)" = 0 ] && ! notes || fail "#312: project-specific model B flow reported"
+# 1.0.0 layout: the pr job is still in harness.yml, with no harness-pr.yml (and no workflow update allowed)
+rm "$W"
+cat >"$T/.github/workflows/harness.yml" <<'YML'
+name: Harness
+on:
+  pull_request:
+jobs:
+  pr:
+    uses: francoisgn/belayline-agentic-harness/.github/workflows/pr-hygiene.yml@v1.0.0
+    with:
+      # flow: ""
+      flow: 'beta:develop beta:hotfix/* master:beta master:hotfix/*'   # seeded
+      ledger-label: ""
+YML
+[ "$(run --skip-seed --skip-workflows)" = 0 ] && [ "$(notes | wc -l | tr -d ' ')" = 1 ] && grep -q 'workflows/harness.yml' <<<"$(notes)" \
+  || fail "#312: model A flow in a 1.0.0 harness.yml not reported: $(cat "$WORK/out")"
+sed 's/^      flow: .*/      flow: ""/' "$T/.github/workflows/harness.yml" >"$WORK/h" && cp "$WORK/h" "$T/.github/workflows/harness.yml"
+[ "$(run --skip-seed)" = 0 ] && ! notes || fail "#312: note on model B with an empty flow"
+T="$T_KEEP"
+ok "#312: flow seeded from branch_model; a contradicting flow is named, exit codes unchanged"
 
 # Claude Code's local settings file stays out of git (#113): .gitignore created, or completed once at its end with the
 # project's lines kept in order; a tracked or deliberately un-ignored file is reported and left alone (no git rm).
@@ -242,15 +514,15 @@ dbsync() { "$SYNC" --source "$ROOT" --target "$T3" "$@" >"$WORK/out3" 2>&1; echo
 dbhook() { CLAUDE_PROJECT_DIR="$T3" bash "$SS" vendored >"$WORK/hook.out" 2>&1; cat "$WORK/hook.out"; }
 nothing_written() { [ ! -e "$T3/.harness/lock" ] && [ ! -e "$T3/CLAUDE.md" ] && [ ! -e "$T3/.claude" ] && [ ! -e "$T3/.github" ]; }
 # Undeterminable (no origin/HEAD): "could not check", never "OK", never blocks a first adoption.
-dbhook | grep -q 'Could not check' || fail "session-start: undeterminable default branch must say \"could not check\""
+grep -q 'Could not check' < <(dbhook) || fail "session-start: undeterminable default branch must say \"could not check\""
 BASE_RC="$(dbsync --check)"
 [ "$BASE_RC" = 1 ] || fail "first adoption, undeterminable default branch: --check must only report the drift ($BASE_RC)"
 grep -q 'Could not check' "$WORK/out3" || fail "sync: undeterminable default branch must say \"could not check\""
 # Mismatch on a first adoption (no lock yet): stopped before writing, in every mode, with the two ways out.
 git -C "$T3" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
 [ "$(dbhook | grep -c '🟠 Integration branch')" = 1 ] || fail "session-start: one warning line on mismatch"
-dbhook | grep 'Integration branch' | grep -q '"develop".*"main"' || fail "session-start: warning must name both branches"
-dbhook | grep 'Integration branch' | grep -q 'issue_comment' || fail "session-start: warning must name the silent workflows"
+grep -q '"develop".*"main"' < <(dbhook | grep 'Integration branch') || fail "session-start: warning must name both branches"
+grep -q 'issue_comment' < <(dbhook | grep 'Integration branch') || fail "session-start: warning must name the silent workflows"
 [ "$(dbsync)" = 4 ] || fail "first adoption on mismatch must stop with exit code 4: $(cat "$WORK/out3")"
 nothing_written || fail "a stopped first adoption must write nothing"
 grep -q '"develop".*"main"' "$WORK/out3" && grep -q 'issue_comment' "$WORK/out3" && grep -q 'schedule' "$WORK/out3" \
@@ -272,7 +544,7 @@ printf '{ "integration_branch": "develop", "default_branch_check": false }\n' >"
 [ "$(dbsync)" = 0 ] || fail "default_branch_check false: first adoption must go on: $(cat "$WORK/out3")"
 grep -q 'will not run' "$WORK/out3" && grep -q 'issue_comment' "$WORK/out3" || fail "silenced first adoption: must say once what will not run"
 [ -f "$T3/.harness/lock" ] || fail "silenced first adoption: lock not written"
-! dbhook | grep -qE 'Integration branch|Could not check' || fail "session-start: default_branch_check false must silence"
+! grep -qE 'Integration branch|Could not check' < <(dbhook) || fail "session-start: default_branch_check false must silence"
 dbsync --check >/dev/null; ! grep -qE 'Integration branch|Could not check|will not run' "$WORK/out3" || fail "sync: default_branch_check false must silence later syncs"
 # Later sync on an adopted project (lock present): a warning that names the relay, exit code unchanged.
 printf '{ "integration_branch": "develop" }\n' >"$T3/.harness/config.json"
@@ -281,7 +553,7 @@ grep -q '🟠 Integration branch "develop"' "$WORK/out3" && grep -q 'harness-rel
 dbsync --dry-run >/dev/null; grep -q '🟠 Integration branch' "$WORK/out3" || fail "sync --dry-run: mismatch warning missing"
 # Match: nothing printed.
 git -C "$T3" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/develop
-! dbhook | grep -qE 'Integration branch|Could not check' || fail "session-start: must stay silent when the branches match"
+! grep -qE 'Integration branch|Could not check' < <(dbhook) || fail "session-start: must stay silent when the branches match"
 dbsync --check >/dev/null; ! grep -qE 'Integration branch|Could not check' "$WORK/out3" || fail "sync: must stay silent when the branches match"
 grep -q 'default_branch' "$ROOT/.github/workflows/pr-hygiene.yml" && grep -q '::warning::\|core.warning' "$ROOT/.github/workflows/pr-hygiene.yml" \
   || fail "pr-hygiene: default branch warning missing"

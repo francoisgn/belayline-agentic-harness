@@ -11,9 +11,17 @@ name: AI review (reusable)
 # even if some text in the PR tries to push it to (prompt injection); the verdict stays text.
 # Security: `pull_request` (never `pull_request_target`): a fork PR does not have the secret, the job is skipped. So
 # this check is NEVER required in the ruleset; the session's adversarial review remains the guarantee.
+# A review that could not run (engine claude-code: refused API call, outage, and also a caller defect the action
+# refuses) is a warning with its cause and a line in the job summary, not a red check: the verdict is the comment, never
+# this check's colour (REVIEW-SERVICE.md §4).
 # Credentials: ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN, or keyless workload identity federation (rule and
 # organization inputs set: the job's GitHub OIDC token is exchanged for a short-lived Anthropic token, and the secrets
 # are not passed, since a static credential would take precedence). None → skipped with a notice (REVIEW-SERVICE.md).
+# `engine: api` replaces Claude Code by ONE direct Messages API call over the PR diff (.harness/scripts/claude-api.py,
+# for credit that pays for the API but not for Claude Code, REVIEW-SERVICE.md §4): the script and the rules (CLAUDE.md,
+# ESSENTIALS, LESSONS, the project instructions) are read from the BASE branch, never from the PR head; one comment per
+# head (hidden marker), same format; ANTHROPIC_API_KEY or federation, never CLAUDE_CODE_OAUTH_TOKEN; any failure is a
+# warning, no comment. It sees the diff only (no repository reads, no incremental review).
 on:
   workflow_call:
     inputs:
@@ -24,6 +32,14 @@ on:
       max-turns:
         type: number
         default: 30
+      engine:
+        description: "`claude-code` (anthropics/claude-code-action) or `api` (one direct Messages API call over the diff, for credit that does not cover Claude Code: ANTHROPIC_API_KEY or keyless federation, not CLAUDE_CODE_OAUTH_TOKEN)"
+        type: string
+        default: "claude-code"
+      script:
+        description: Script of the `api` engine, read from the base branch (doc-steward.py, which it imports, is next to it)
+        type: string
+        default: ".harness/scripts/claude-api.py"
       prompt-file:
         description: Project instructions appended to the harness prompt (path in the repository; missing = ignored)
         type: string
@@ -72,14 +88,23 @@ jobs:
         name: Credentials
         env:
           HAS_SECRET: ${{ secrets.ANTHROPIC_API_KEY != '' || secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          HAS_API_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+          ENGINE: ${{ inputs.engine }}
           FEDERATION_RULE: ${{ inputs.anthropic_federation_rule_id }}
           ORGANIZATION: ${{ inputs.anthropic_organization_id }}
         run: |
+          case "$ENGINE" in
+            claude-code | api) ;;
+            *) echo "::error::engine is claude-code or api, not \"$ENGINE\"."; exit 1 ;;
+          esac
           if [ -n "$FEDERATION_RULE" ] && [ -n "$ORGANIZATION" ]; then
             echo "Keyless auth: workload identity federation (the secrets, if any, are not used)."
             echo "ok=true" >>"$GITHUB_OUTPUT"
           elif [ -n "$FEDERATION_RULE" ] || [ -n "$ORGANIZATION" ]; then
             echo "::error::Set both anthropic_federation_rule_id and anthropic_organization_id, or neither."; exit 1
+          elif [ "$ENGINE" = "api" ] && [ "$HAS_SECRET" = "true" ] && [ "$HAS_API_KEY" != "true" ]; then
+            echo "::notice::AI review skipped: engine api needs ANTHROPIC_API_KEY or workload identity federation inputs; CLAUDE_CODE_OAUTH_TOKEN is a Claude Code credential, not used by the api engine."
+            echo "ok=false" >>"$GITHUB_OUTPUT"
           elif [ "$HAS_SECRET" = "true" ]; then
             echo "ok=true" >>"$GITHUB_OUTPUT"
           else
@@ -94,7 +119,7 @@ jobs:
           fetch-depth: 0
 
       - name: Instructions
-        if: steps.auth.outputs.ok == 'true'
+        if: steps.auth.outputs.ok == 'true' && inputs.engine != 'api'
         env:
           PROMPT_FILE: ${{ inputs.prompt-file }}
           PR: ${{ github.event.pull_request.number }}
@@ -113,12 +138,14 @@ jobs:
             echo "linter catches; no finding without an execution path; group the cases of one class."
             echo "Also check: tests that would fail without the change (LESSONS L01), hard-coded secrets, personal"
             echo "data, docs updated in the same commit (L09), sources cited for every external fact (L21)."
-            echo "Exploitable security flaw: only \"CHANGES REQUESTED: security finding, details sent"
-            echo "privately\", with no public detail."
+            echo "Exploitable security flaw: only \"CHANGES REQUESTED: security finding,"
+            echo "detail withheld; re-run the review in a session\", with no public detail."
             echo "Format: **AI review (<model>): APPROVED | CHANGES REQUESTED**, head <sha>, numbered findings,"
             echo "Verified list, Unverified list (claims you could not check; then end the first line with"
-            echo "\"· unverified: N\"); under 400 words; in the project's language (.harness/config.json › language, default"
-            echo "English); end with the harness footer:"
+            echo "\"· unverified: N\"); give each finding what the author needs to act on it and no more,"
+            echo "do not restate the diff;"
+            echo "in the project's language (.harness/config.json › language, default English);"
+            echo "end with the harness footer:"
             echo "---"
             echo "_Generated by [Claude Code](https://claude.ai/code)_"
             if [ -f "$PROMPT_FILE" ]; then echo; echo "Project instructions:"; cat "$PROMPT_FILE"; fi
@@ -126,7 +153,7 @@ jobs:
 
       - id: prompt
         name: Read the instructions
-        if: steps.auth.outputs.ok == 'true'
+        if: steps.auth.outputs.ok == 'true' && inputs.engine != 'api'
         run: |
           {
             echo "text<<HARNESS_EOF"
@@ -135,7 +162,10 @@ jobs:
           } >>"$GITHUB_OUTPUT"
 
       - name: Review
-        if: steps.auth.outputs.ok == 'true'
+        id: review
+        if: steps.auth.outputs.ok == 'true' && inputs.engine != 'api'
+        # Not red for a run that could not happen: the next step says why
+        continue-on-error: true
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           # Federation set → no static credential, or it would win over federation (the action's docs/setup.md)
@@ -151,3 +181,94 @@ jobs:
             --model ${{ inputs.model }}
             --max-turns ${{ inputs.max-turns }}
             --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*)"
+
+      - name: No review (engine claude-code, not run)
+        if: steps.review.outcome == 'failure'
+        env:
+          EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set +e -uo pipefail   # +e: whatever happens here, the warning is printed
+          # The action's own path, in case its output is lost with the failure
+          FILE="${EXECUTION_FILE:-$RUNNER_TEMP/claude-execution-output.json}"
+          # Only the error fields of the SDK messages, never the prompt or a tool result. API or model text: credentials
+          # redacted, one line, 300 characters, no `::` or `##[` for the runner to read as a command
+          CAUSE=$(jq -r '
+            [.[]? | objects] as $m
+            | ([$m[] | select(.type == "result")] | last) as $r
+            # .error of the last assistant message only: an error followed by an answer was recovered from
+            | [ ([$m[] | select(.type == "assistant")] | last | .error | strings),
+                ($r.api_error_status | numbers | "HTTP \(.)"),
+                ($r.subtype | strings | select(. != "success")),
+                (select($r.is_error == true) | $r.result | strings),
+                ($r.errors | arrays | .[] | strings) ]
+            | map(strings) | join(": ")
+            | gsub("[[:cntrl:]]+"; " ")   # before redaction: a tab after Bearer is a space there
+            | gsub("(?i)(?<k>(bearer|basic) +|x-api-key[\": =]+|token\"?[=:][ \"]*)[^ \",&]+"; "\(.k)***")
+            | gsub("(sk-ant-|gh[pousr]_|github_pat_)[A-Za-z0-9_-]+|eyJ[A-Za-z0-9_.-]+"; "***")
+            | gsub(":(?=:)"; ": ") | gsub("##\\["; "## [")
+            | .[0:300]' "$FILE" 2>/dev/null)
+          HINT=""
+          if [[ "${CAUSE,,}" =~ billing_error|credit\ balance ]]; then
+            HINT=" Billing: if the credit pays for the Messages API but not for Claude Code, set \`engine: api\` (harness 1.1.0 or later; API key or federation, REVIEW-SERVICE.md §4)."
+          fi
+          WHY=${CAUSE:-"no error text from Claude: see the error annotation of the Review step (a missing input or permission of the caller also fails there)"}
+          echo "::warning::AI review (engine claude-code): the run failed, no complete review is confirmed for head $HEAD_SHA. ${WHY//\%/%25}$HINT"
+          {
+            echo "### AI review: no complete review confirmed for head \`$HEAD_SHA\`"
+            echo
+            echo "The Claude Code run failed. A review comment it may have posted before failing may be incomplete."
+            echo
+            echo "    $WHY"
+            echo
+            if [ -n "$HINT" ]; then echo "${HINT# }"; fi
+          } >>"$GITHUB_STEP_SUMMARY"
+          exit 0
+
+      - name: Review (engine api, Messages API)
+        if: steps.auth.outputs.ok == 'true' && inputs.engine == 'api'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Federation set → the key is not used, as for the action
+          ANTHROPIC_API_KEY: ${{ inputs.anthropic_federation_rule_id == '' && secrets.ANTHROPIC_API_KEY || '' }}
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ inputs.anthropic_federation_rule_id }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ inputs.anthropic_organization_id }}
+          ANTHROPIC_WORKSPACE_ID: ${{ inputs.anthropic_workspace_id }}
+          MODEL: ${{ inputs.model }}
+          SCRIPT: ${{ inputs.script }}
+          PROMPT_FILE: ${{ inputs.prompt-file }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          set +e -uo pipefail   # +e: Actions starts bash with -e, which would end the step before its warning
+          # Never a red run, never a comment on failure: a warning (the check is never required).
+          D="$RUNNER_TEMP/claude-api"; mkdir -p "$D"
+          # Script and rules from the base branch: the PR under review cannot change its reviewer. Full ref name: a tag
+          # named origin/<base> would win over the short one
+          BASE="refs/remotes/origin/$BASE_REF"
+          for f in "$SCRIPT" "$(dirname "$SCRIPT")/doc-steward.py"; do
+            if ! git show "$BASE:$f" >"$D/$(basename "$f")" 2>/dev/null; then
+              echo "::warning::AI review (engine api): $f is not on $BASE_REF (run the harness sync): no review."; exit 0
+            fi
+          done
+          ARGS=()
+          for f in CLAUDE.md AGENTS.md .harness/docs/ESSENTIALS.md .harness/docs/LESSONS.md "$PROMPT_FILE"; do
+            out="$D/rules-$(printf '%s' "$f" | tr '/' '_')"
+            if git show "$BASE:$f" >"$out" 2>/dev/null; then ARGS+=(--instructions "$out"); fi
+          done
+          LANGUAGE=$(git show "$BASE:.harness/config.json" 2>/dev/null | jq -r '.language // empty' 2>/dev/null || true)
+          # The PR's own .gitattributes (`* -diff`) must not hide its changes: info/attributes wins over it. Git then
+          # decides by content, so a real binary stays one line; `--text` would fill the size cap with its bytes.
+          ATTRIBUTES=$(git rev-parse --git-path info/attributes)
+          if ! { mkdir -p "$(dirname "$ATTRIBUTES")" && printf '* !diff\n' >"$ATTRIBUTES"; } \
+              || ! git diff --no-ext-diff --no-textconv "$BASE...HEAD" >"$D/pr.diff"; then
+            echo "::warning::AI review (engine api): no diff against origin/$BASE_REF: no review."; exit 0
+          fi
+          # Keyless (REVIEW-SERVICE.md §4): the script requests the GitHub OIDC token and exchanges it itself
+          rc=0
+          python3 "$D/$(basename "$SCRIPT")" review --repo "$GITHUB_REPOSITORY" --pr "$PR" \
+            --head-sha "$HEAD_SHA" --base-ref "$BASE_REF" --diff "$D/pr.diff" --model "$MODEL" --language "$LANGUAGE" \
+            "${ARGS[@]}" --summary "$GITHUB_STEP_SUMMARY" || rc=$?
+          if [ "$rc" -ne 0 ]; then echo "::warning::AI review (engine api): no review posted (exit $rc: billing, credential, model, outage or an unusable reply; see the log and the job summary)."; fi
+          exit 0

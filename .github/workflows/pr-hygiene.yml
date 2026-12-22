@@ -97,6 +97,10 @@ permissions:
 jobs:
   check:
     name: Flow, issue, changelog
+    # Open PRs only: a label set on a merged PR (`ledger: done` by the steward) must not run the hygiene
+    # again. The guard lives here, not on the caller job, so the `caller / Flow, issue, changelog` check run
+    # exists (skipped = successful) instead of vanishing on a `closed` event (#313).
+    if: github.event_name != 'pull_request' || (github.event.action != 'closed' && github.event.pull_request.state == 'open')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -186,7 +190,18 @@ jobs:
                 const [b, h] = pair.split(':');
                 return b === base && globToRegExp(h || '').test(head);
               });
-              if (!ok) errors.push(`forbidden flow: ${head} → ${base} (allowed: ${process.env.FLOW})`);
+              if (!ok) {
+                // #312: the model A flow on a model B project refuses every PR to its integration branch; say what to
+                // edit. The config is read on the base; unreadable = no hint, the failure stands either way.
+                let hint = '';
+                if (words(process.env.FLOW).some((pair) => pair === 'beta:develop' || pair === 'master:beta')) {
+                  const model = await github.rest.repos.getContent({ ...context.repo, path: '.harness/config.json', ref: pr.base.sha })
+                    .then((r) => JSON.parse(Buffer.from(r.data.content || '', r.data.encoding || 'base64').toString('utf8')).branch_model)
+                    .catch(() => '');
+                  if (String(model || '').toUpperCase() === 'B') hint = '. This flow is model A and .harness/config.json says branch_model B: set flow: "" in the pr job of .github/workflows/harness-pr.yml (harness.yml before 1.1.0)';
+                }
+                errors.push(`forbidden flow: ${head} → ${base} (allowed: ${process.env.FLOW})${hint}`);
+              }
             }
 
             const exempt = words(process.env.EXEMPT_AUTHORS).includes(pr.user.login)

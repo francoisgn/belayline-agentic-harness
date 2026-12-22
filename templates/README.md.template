@@ -1,24 +1,47 @@
-# <Project name>
+<!-- Banner: docs/assets/header.png (1280×360 source rendered at 2x), its twin docs/assets/social-preview.png
+     (1280×640) for link previews. Uncomment once the image exists; never an invented image.
+<p align="center">
+  <img src="docs/assets/header.png" width="100%" alt="PROJECT banner: WHAT THE IMAGE SHOWS">
+</p>
+-->
 
-<!-- Technology badges: one per real building block of the project (language, framework, platform, CI, license).
-     Format: https://img.shields.io/badge/<name>-<version>-<colour>?logo=<simpleicons.org slug>&logoColor=white
-     A status badge (CI, version) points to a live source, never a number written by hand. -->
-![Language](https://img.shields.io/badge/language-version-informational)
-![Platform](https://img.shields.io/badge/platform-version-informational)
-![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF?logo=githubactions&logoColor=white)
+<h1 align="center"><Project name></h1>
 
-> <One sentence: what the product does, for whom.>
+<p align="center">
+  <strong><One sentence: what the product does, for whom.></strong><br>
+  <sub><capability> · <capability> · <capability></sub>
+</p>
 
-<!-- A screenshot or an image of the product in use (docs/images/…), with alternative text that describes it. -->
+<p align="center"><sub>license <a href="LICENSE">SPDX-ID</a></sub></p>
 
-**TL;DR**: <the problem, the product's answer, where it stands, in three lines.>
+<!-- Technology badges: one per real building block (language, framework, platform), each linked to its evidence
+     (manifest, workflow, licence file), on one centred row, at most 8. A status badge (CI, release) is live, never a
+     number written by hand. Format: https://img.shields.io/badge/<name>-<version>-<colour>?logo=<simpleicons slug>.
+     The CI badge links to the workflow's runs page. Replace the UPPERCASE placeholders (OWNER, REPO, WORKFLOW_FILE,
+     e.g. ci.yml, MANIFEST, LANGUAGE, VERSION, SPDX-ID). -->
+<p align="center">
+  <a href="https://github.com/OWNER/REPO/actions/workflows/WORKFLOW_FILE"><img alt="CI" src="https://github.com/OWNER/REPO/actions/workflows/WORKFLOW_FILE/badge.svg"></a>
+  <a href="MANIFEST"><img alt="LANGUAGE VERSION" src="https://img.shields.io/badge/LANGUAGE-VERSION-informational"></a>
+  <a href="LICENSE"><img alt="license: SPDX-ID" src="https://img.shields.io/badge/license-SPDX--ID-blue"></a>
+</p>
 
-## Architecture
+**TL;DR**
 
-![Project architecture: interface, engine, data, external services, CI, agents](docs/diagrams/architecture.svg)
+- 🟢 <what it does well>
+- 🟠 <a known limit>
+- 🔴 <what it never does>
+
+## How it works
+
+![<Project name> architecture: interface, engine, data, external services](docs/diagrams/architecture.svg)
 
 <!-- Source: docs/diagrams/architecture.json → `python3 .harness/scripts/diagrams-render.py` → .svg and .excalidraw
-     (scene editable on excalidraw.com). Commit the three files together. -->
+     (scene editable on excalidraw.com). Commit the three files together. An agent does not see the image: say the
+     same in text below (boxes → rows, arrows → verbs). -->
+
+| Part | Role |
+|---|---|
+| <part> | <what it does, what it talks to> |
 
 ## Progress
 
@@ -36,6 +59,18 @@ States: ⚪ to do · 🔵 in progress · 🟠 in review · 🔴 blocked · 🟢 
 ```bash
 # Exact commands: install, run, test.
 ```
+
+## Source map
+
+<!-- One line per top-level entry: what it is for and where to start, not its file list. -->
+<!-- readme:begin sitemap -->
+```text
+.harness/        — Belayline: rules and tools for the coding agents that work on this repository
+CONTRIBUTING.md  — how to contribute (issue, branch, checks, PR)
+docs/            — diagrams and their sources, design notes
+README.md        — this page
+```
+<!-- readme:end sitemap -->
 
 ## Contributing
 

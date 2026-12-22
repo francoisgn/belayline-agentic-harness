@@ -103,7 +103,9 @@ def anti_bloat_gaps(root):
                 errors.append(f"README.md: announces {m.group(2)} agents, plugins/harness/ holds {len(agents)}")
     block = root / "templates/CLAUDE.md.block"
     if block.is_file():
-        m = re.search(r"^Skills: (.+)$", block.read_text(encoding="utf-8"), re.M)
+        # {{COMPLIANCE_REVIEW}} is rendered by harness-sync.sh as `/compliance-review`, when that skill is vendored (#299)
+        text = block.read_text(encoding="utf-8").replace("{{COMPLIANCE_REVIEW}}", "`/compliance-review`, ")
+        m = re.search(r"^Skills: (.+)$", text, re.M)
         listed = set(re.findall(r"`/([a-z0-9-]+)`", m.group(1))) if m else set()
         actual = {p.parent.name for p in skills}
         errors += [f"templates/CLAUDE.md.block: skill /{n} is not in the skill list" for n in sorted(actual - listed)]
@@ -231,11 +233,20 @@ def check(root):
         errors += [f".github/repo-settings.json: {gap}"
                    for gap in rs.identity_gaps(json.loads(settings.read_text(encoding="utf-8")))]
     social = root / "docs/assets/social-preview.png"
-    banners = [f"docs/assets/banner.{ext}" for ext in ("svg", "png") if (root / f"docs/assets/banner.{ext}").is_file()]
+
+    def shown(path):
+        """The README as a reader sees it (readme-check.py `visible`): a banner named in a comment is not shown."""
+        spec = importlib.util.spec_from_file_location("readme_check", root / "scripts/readme-check.py")
+        rc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(rc)
+        return rc.visible(path.read_text(encoding="utf-8"))
+
+    banners = [f"docs/assets/{name}.{ext}" for name in ("header", "banner") for ext in ("png", "svg")
+               if (root / f"docs/assets/{name}.{ext}").is_file()]   # header.* seeded since #303, banner.* accepted
     readme = root / "README.md"
     if not banners:
-        errors.append("docs/assets/banner.svg (or .png): README banner not found")
-    elif readme.is_file() and not any(b in readme.read_text(encoding="utf-8") for b in banners):
+        errors.append("docs/assets/header.png (or docs/assets/banner.svg, .png): README banner not found")
+    elif readme.is_file() and not any(b in shown(readme) for b in banners):
         errors.append(f"README.md: the banner {banners[0]} is not shown in it")
     if not social.is_file():
         errors.append("docs/assets/social-preview.png: social preview not found")

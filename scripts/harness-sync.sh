@@ -28,12 +28,15 @@
 #                                 compliance-reviewer.md only for an enabled `spec` entry, .claude/skills/compliance-review/
 #                                 only if an entry is enabled (no config: none). A disabled one already vendored is removed
 #                                 if unmodified, otherwise reported (docs/COMPLIANCE.md §2). Must be a list.
+#   "branch_model": "B"           the seeded harness-pr.yml gets an empty `flow`; every run names a `flow` that
+#                                 contradicts the model, in harness-pr.yml or harness.yml (#312; exit codes unchanged)
 # ("language" in that file is the project's language for agents; it does not select the harness sources.)
 # Migration: a managed block still marked with the former id `cadre` gets its two marker lines rewritten to `harness`.
 # .gitignore: gets **/.claude/settings.local.json once (Claude Code's local settings can hold secrets); a tracked file
 # or a `!` line is only reported.
 # Exit codes: 0 = ok; 1 = --check found drift; 2 = usage or error; 3 = conflicts (files left as they are);
 # 4 = first adoption stopped, nothing written: the integration branch is not the default branch.
+# Exit code 3 also covers an executable bit that could not be recorded in the git index (git's message shown).
 # Bash 3.2 compatible (macOS); python3 only for the jsonmerge mode and to read .harness/config.json.
 set -euo pipefail
 
@@ -52,7 +55,7 @@ while [ $# -gt 0 ]; do
     --force) FORCE=1 ;;
     --skip-workflows) SKIP_WF=1 ;;
     --skip-seed) SKIP_SEED=1 ;;
-    -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) awk 'NR > 1 { if ($0 !~ /^#/) exit; sub(/^# ?/, ""); print }' "$0"; exit 0 ;;  # the whole header comment block
     *) die "unknown option: $1" ;;
   esac
   shift
@@ -80,9 +83,10 @@ if [ "$COMMIT" != unknown ] && [ -n "$(git -C "$SRC" status --porcelain 2>/dev/n
 LOCK_REL=".harness/lock"
 : >"$WORK/exclude"
 : >"$WORK/compliance-keep"
+: >"$WORK/branch-model"
 if [ -f "$TARGET/.harness/config.json" ]; then
   command -v python3 >/dev/null 2>&1 || die "python3 is required to read .harness/config.json"
-  python3 - "$TARGET/.harness/config.json" "$WORK/exclude" "$WORK/compliance-keep" <<'PY' || die "cannot read .harness/config.json"
+  python3 - "$TARGET/.harness/config.json" "$WORK/exclude" "$WORK/compliance-keep" "$WORK/branch-model" <<'PY' || die "cannot read .harness/config.json"
 import json, sys
 config = json.load(open(sys.argv[1], encoding="utf-8"))
 with open(sys.argv[2], "w", encoding="utf-8") as f:
@@ -107,8 +111,11 @@ for raw in entries:
         keep.add(f"compliance-{entry['id'].strip()}.md")
 with open(sys.argv[3], "w", encoding="utf-8") as f:
     f.writelines(k + "\n" for k in sorted(keep))
+with open(sys.argv[4], "w", encoding="utf-8") as f:
+    f.write(str(config.get("branch_model") or "").strip().upper() + "\n")
 PY
 fi
+BRANCH_MODEL="$(cat "$WORK/branch-model")"   # "A", "B", or empty when the project does not say
 LOCK_VERSION="" LOCK_COMMIT=""
 if [ -f "$TARGET/$LOCK_REL" ]; then
   LOCK_VERSION="$(awk -F'\t' '$1 == "version" { print $2; exit }' "$TARGET/$LOCK_REL")"
@@ -144,31 +151,103 @@ is_gated() {
 legacy_id() { case "$1" in harness) printf cadre ;; esac; }
 is_workflow() { case "$1" in .github/workflows/*) return 0 ;; *) return 1 ;; esac; }
 
-# Writes $2 (temporary file) to $1 (relative to the target) if it differs; $3 = 1 to make it executable.
+# A file is vendored executable when its source is (file mode) or starts with a shebang (#223): the mode is lost in a
+# source that is not a git clone (archive, core.fileMode false), the shebang is not. LC_ALL=C: bytes, not text.
+wants_exec() {
+  [ -x "$1" ] || [ "$(LC_ALL=C head -c 2 "$1" 2>/dev/null | LC_ALL=C tr -d '\000')" = '#!' ]
+}
+
+# With core.fileMode=false (Windows default, some Git GUIs), `chmod` never reaches git's index: `git add` records 100644
+# and pre-commit's check-shebang-scripts-are-executable reads the index (#258). The sync then records the bit there.
+# INDEX_PREFIX: the target's path in the repository (--cacheinfo paths are relative to its root, not to the target).
+INDEX_EXEC=0 INDEX_PREFIX=""
+if [ "$(git -C "$TARGET" rev-parse --is-inside-work-tree 2>/dev/null)" = true ] \
+  && [ "$(git -C "$TARGET" config --bool core.fileMode 2>/dev/null)" = false ]; then
+  INDEX_EXEC=1
+  INDEX_PREFIX="$(git -C "$TARGET" rev-parse --show-prefix 2>/dev/null)" || INDEX_PREFIX=""
+fi
+
+# Executable script $1 (relative to the target) in the index of a core.fileMode=false clone. $2 = 1 if put() just
+# created the file, $3 = 1 if put() already reported a change for it.
+# - one stage-0 entry, mode 100644, no skip-worktree nor intent-to-add flag: a change (--check reports it); the sync
+#   records 100755 for the blob the index already holds, so no content is staged;
+# - no entry and created by this run: `git add --chmod=+x` stages that file only (no other way to give it an index
+#   mode), unless .gitignore ignores it;
+# - unmerged (stages 1-3): left alone, said; skip-worktree, assume-unchanged or intent-to-add (rewriting would drop the
+#   flag), another mode (symlink, submodule), or untracked but not created by this run: left alone.
+# A git command that fails (a locked index) is a conflict (exit 3), never git's own exit code.
+index_exec() {
+  local rel="$1" created="$2" reported="$3" entries err
+  [ "$INDEX_EXEC" = 1 ] || return 0
+  entries="$(git -C "$TARGET" ls-files -s -- "$rel" 2>/dev/null)" || entries=""
+  if [ -z "$entries" ]; then
+    if [ "$created" = 1 ] && [ "$MODE" = apply ] && ! git -C "$TARGET" check-ignore -q -- "$rel" 2>/dev/null; then
+      err="$(git -C "$TARGET" add --chmod=+x -- "$rel" 2>&1)" \
+        || conflict "$rel" "executable bit not recorded in the git index: $(printf '%s\n' "$err" | head -1); once the index is writable, run in the target: git add --chmod=+x -- \"$rel\""
+    fi
+    return 0
+  fi
+  # `ls-files -s`: "<mode> <blob> <stage>\t<path>", one line per stage.
+  if [ "$(printf '%s\n' "$entries" | wc -l | tr -d ' ')" != 1 ] || [ "$(printf '%s\n' "$entries" | cut -f1 | cut -d' ' -f3)" != 0 ]; then
+    say "·" "$rel: unmerged in the git index, executable bit left to the merge"
+    return 0
+  fi
+  case "$entries" in 100644\ *) ;; *) return 0 ;; esac
+  # `ls-files -v`: H = plain entry (not S skip-worktree, h assume-unchanged...); diff-files A = intent-to-add.
+  case "$(git -C "$TARGET" ls-files -v -- "$rel" 2>/dev/null)" in H\ *) ;; *) return 0 ;; esac
+  [ -z "$(git -C "$TARGET" diff-files --name-only --diff-filter=A -- "$rel" 2>/dev/null)" ] || return 0
+  if [ "$reported" = 0 ]; then
+    CHANGES=$((CHANGES + 1))
+    say "~" "$rel (executable bit in the git index)"
+  fi
+  [ "$MODE" = apply ] || return 0
+  # Another git client may have staged the file since the first read: the write would put back the earlier blob.
+  # Re-read just before it and leave a changed entry alone (git has no compare-and-swap on the index, so a window of
+  # one command remains).
+  if [ "$(git -C "$TARGET" ls-files -s -- "$rel" 2>/dev/null)" != "$entries" ]; then
+    conflict "$rel" "index entry changed during the sync, executable bit not recorded; re-run the sync"
+    return 0
+  fi
+  entries="${entries#100644 }"
+  # The remedy keeps the staged blob: `update-index --chmod` and `git add --chmod` would stage the work tree content.
+  err="$(git -C "$TARGET" update-index --cacheinfo "100755,${entries%% *},$INDEX_PREFIX$rel" 2>&1)" \
+    || conflict "$rel" "executable bit not recorded in the git index: $(printf '%s\n' "$err" | head -1); once the index is writable, run: git update-index --cacheinfo \"100755,${entries%% *},$INDEX_PREFIX$rel\" (keeps the staged content)"
+}
+
+# Writes $2 (source or temporary file) to $1 (relative to the target) if it differs, executable when $2 asks for it
+# (wants_exec). Same content but the bit missing: a change too, so --check reports it and the sync repairs it; same
+# for the index mode under core.fileMode=false (index_exec).
 put() {
-  local rel="$1" content="$2" exec_bit="${3:-0}" dest="$TARGET/$1"
+  local rel="$1" content="$2" dest="$TARGET/$1" exec_bit=0 created=0
+  if wants_exec "$content"; then exec_bit=1; fi
   if [ -f "$dest" ] && cmp -s "$content" "$dest"; then
-    if [ "$exec_bit" = 1 ] && [ ! -x "$dest" ] && [ "$MODE" = apply ]; then chmod +x "$dest"; fi
+    [ "$exec_bit" = 1 ] || return 0
+    if [ -x "$dest" ]; then index_exec "$rel" 0 0; return 0; fi
+    CHANGES=$((CHANGES + 1))
+    say "~" "$rel (executable bit)"
+    if [ "$MODE" = apply ]; then chmod a+x "$dest"; fi
+    index_exec "$rel" 0 1
     return 0
   fi
   CHANGES=$((CHANGES + 1))
-  if [ -f "$dest" ]; then say "~" "$rel"; else say "+" "$rel"; fi
-  [ "$MODE" = apply ] || return 0
-  mkdir -p "$(dirname "$dest")"
-  cp "$content" "$dest"
-  if [ "$exec_bit" = 1 ]; then chmod +x "$dest"; fi
+  if [ -f "$dest" ]; then say "~" "$rel"; else say "+" "$rel"; created=1; fi
+  if [ "$MODE" = apply ]; then
+    mkdir -p "$(dirname "$dest")"
+    cp "$content" "$dest"
+    if [ "$exec_bit" = 1 ]; then chmod a+x "$dest"; fi
+  fi
+  if [ "$exec_bit" = 1 ]; then index_exec "$rel" "$created" 1; fi
 }
 
 conflict() { CONFLICTS=$((CONFLICTS + 1)); say "!" "$1: $2"; }
 
 # File owned by the harness (copy and tree modes).
 copy_one() {
-  local src="$1" rel="$2" dest="$TARGET/$2" new recorded current exec_bit=0
+  local src="$1" rel="$2" dest="$TARGET/$2" new recorded current
   if [ "$SKIP_WF" = 1 ] && is_workflow "$rel"; then SKIPPED=$((SKIPPED + 1)); return 0; fi
   if is_excluded "$rel" || is_gated "$rel"; then return 0; fi
   new="$(sha "$src")"
   recorded="$(old_sha "$rel")"
-  [ -x "$src" ] && exec_bit=1
   if [ -f "$dest" ] && ! cmp -s "$src" "$dest" && [ "$FORCE" = 0 ]; then
     current="$(sha "$dest")"
     if [ -z "$recorded" ]; then
@@ -180,7 +259,7 @@ copy_one() {
       return 0
     fi
   fi
-  put "$rel" "$src" "$exec_bit"
+  put "$rel" "$src"
   printf 'file\t%s\t%s\n' "$new" "$rel" >>"$NEW"
 }
 
@@ -195,7 +274,11 @@ do_block() {
   local src="$1" rel="$2" id="$3" tpl="${4:-}" dest="$TARGET/$2" begin end base out nb ne legacy
   begin="<!-- harness:begin $id -->"
   end="<!-- harness:end $id -->"
-  { printf '%s\n' "$begin"; sed "s/{{HARNESS_VERSION}}/$VERSION/g" "$SRC/$src"; printf '%s\n' "$end"; } >"$WORK/block"
+  # {{COMPLIANCE_REVIEW}}: the `/compliance-review` skill is listed only when it is vendored (#299).
+  local cr=""
+  # shellcheck disable=SC2016 # literal backticks (Markdown), nothing to expand
+  if grep -qxF skill "$WORK/compliance-keep"; then cr='`/compliance-review`, '; fi
+  { printf '%s\n' "$begin"; sed -e "s/{{HARNESS_VERSION}}/$VERSION/g" -e "s|{{COMPLIANCE_REVIEW}}|$cr|g" "$SRC/$src"; printf '%s\n' "$end"; } >"$WORK/block"
   base="$WORK/base" out="$WORK/out"
   if [ -f "$dest" ]; then cp "$dest" "$base"
   elif [ -n "$tpl" ] && [ "$SKIP_SEED" = 0 ]; then cp "$SRC/$tpl" "$base"
@@ -226,7 +309,12 @@ do_seed() {
   local src="$1" rel="$2"
   if [ "$SKIP_SEED" = 1 ] || [ -e "$TARGET/$rel" ]; then return 0; fi
   src="$SRC/$src"
-  put "$rel" "$src" "$([ -x "$src" ] && echo 1 || echo 0)"
+  # #312: the template carries the model A flow; on model B (one integration branch) it would refuse every PR to it.
+  if [ "$rel" = .github/workflows/harness-pr.yml ] && [ "$BRANCH_MODEL" = B ]; then
+    sed -E 's|^([[:space:]]*flow:)[[:space:]]*"[^"]*"|\1 ""|' "$src" >"$WORK/seed"
+    src="$WORK/seed"
+  fi
+  put "$rel" "$src"
 }
 
 do_jsonmerge() {
@@ -341,6 +429,42 @@ default_branch_alert() {
   return 0
 }
 
+# #312: a `flow` of the PR hygiene job that contradicts branch_model, in harness-pr.yml or in a pre-1.1.0 harness.yml.
+# Both are project files the sync never rewrites, so it says so, on stdout and without a backtick: the weekly sync PR
+# body carries this log. Informational: the exit code does not change.
+flow_report() {
+  [ -n "$BRANCH_MODEL" ] || return 0
+  python3 - "$TARGET" "$BRANCH_MODEL" >"$WORK/flow" <<'PY' || return 0
+import re, sys
+root, model = sys.argv[1:3]
+for rel in (".github/workflows/harness-pr.yml", ".github/workflows/harness.yml"):
+    try:
+        with open(f"{root}/{rel}", encoding="utf-8") as f:
+            text = "\n".join(line for line in f.read().splitlines() if not line.lstrip().startswith("#"))
+    except (OSError, UnicodeError):
+        continue
+    jobs = re.search(r"^jobs:[^\n]*\n\s*?^([ \t]+)", text, re.M)
+    if not jobs:
+        continue
+    for block in re.split(rf"\n(?={jobs.group(1)}\S)", text[jobs.start():]):
+        if "/.github/workflows/pr-hygiene.yml@" not in block or re.search(r"\{[^}\n]*\bflow:", block):
+            continue
+        m = re.search(r"^[ \t]+flow:[ \t]*(.*)$", block, re.M)
+        value = re.sub(r"(^|\s+)#.*$", "", m.group(1)).strip() if m else ""
+        if model == "B" and re.search(r"(?<![\w/-])(beta:develop|master:beta)(?![\w/-])", value):
+            print(f"B {rel}")
+        elif model == "A" and value in ("", '""', "''"):
+            print(f"A {rel}")
+PY
+  local model rel
+  while read -r model rel; do
+    case "$model" in
+      B) printf '🟠 %s: the flow of the pr job contradicts branch_model B of .harness/config.json: it carries the model A pairs, so a PR to master or main is refused as forbidden flow. Set flow: "" in that file, on the integration branch (#312).\n' "$rel" ;;
+      A) printf '🟠 %s: the flow of the pr job contradicts branch_model A of .harness/config.json: it is empty, so nothing guards beta and master. Restore the flow of templates/.github/workflows/harness-pr.yml of the harness, or set branch_model to B if the project has one integration branch (#312).\n' "$rel" ;;
+    esac
+  done <"$WORK/flow"
+}
+
 # How far the project is behind this harness clone (#68), from the version and commit the lock recorded. Offline: only
 # the clone's own history is read, never a fetch. Says "could not compare" whenever it cannot count, never a guess.
 gap_report() {
@@ -441,6 +565,14 @@ put ".harness/VERSION" "$WORK/version"
 put "$LOCK_REL" "$WORK/lock"
 
 default_branch_alert
+# #313: harness-pr.yml is a seeded file, and this run creates no seeded file (--skip-seed), so say it is missing.
+# Said here, on stdout, and not only in the harness-sync.yml of this release: the weekly sync of an adopter still on
+# an older harness-sync.yml runs THIS script and pastes its log into the PR body, so that adopter is warned too.
+if [ "$SKIP_SEED" = 1 ] && [ -f "$TARGET/.github/workflows/harness.yml" ] \
+  && [ ! -f "$TARGET/.github/workflows/harness-pr.yml" ] && ! is_excluded ".github/workflows/harness-pr.yml"; then
+  printf '🟠 .github/workflows/harness-pr.yml is missing: 1.1.0 moved the pr, gate and steward jobs into that seeded workflow (#313). No automatic sync creates it. Copy templates/.github/workflows/harness-pr.yml from the harness, or run harness-sync.sh yourself without --skip-seed, and cut your own harness.yml down in the same PR. See the CHANGELOG entry for #313.\n'
+fi
+flow_report
 [ -z "$GITIGNORE_NOTE" ] || printf '%s\n' "$GITIGNORE_NOTE"
 [ "$MODE" != check ] || gap_report
 [ "$SKIPPED" = 0 ] || printf '  (%s entry(ies) under .github/workflows/ skipped: --skip-workflows)\n' "$SKIPPED"

@@ -1,18 +1,25 @@
-# Belayline
+<p align="center">
+  <img src="docs/assets/header.png" width="100%" alt="Belayline, &quot;Keep coding agents on track&quot;: a compass whose needle holds its heading while a dashed agent trajectory crosses its rings from one waypoint to the next; intent, TDD, review, merge">
+</p>
 
-[![CI](https://github.com/francoisgn/belayline-agentic-harness/actions/workflows/ci.yml/badge.svg)](https://github.com/francoisgn/belayline-agentic-harness/actions/workflows/ci.yml)
-![Python, standard library only](https://img.shields.io/badge/Python-3_stdlib-3776AB?logo=python&logoColor=white)
-![Bash](https://img.shields.io/badge/Bash-ShellCheck-4EAA25?logo=gnubash&logoColor=white)
-![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-reusable_workflows-2088FF?logo=githubactions&logoColor=white)
-![Claude Code](https://img.shields.io/badge/Claude_Code-plugin-D97757?logo=claude&logoColor=white)
-![AGENTS.md](https://img.shields.io/badge/AGENTS.md-any_agent-111111)
-![Excalidraw](https://img.shields.io/badge/Excalidraw-diagrams-6965DB?logo=excalidraw&logoColor=white)
+<h1 align="center">Belayline</h1>
 
-![Belayline, "Keep coding agents on track": a compass whose needle holds its heading while a dashed agent trajectory crosses its rings from one waypoint to the next; intent, TDD, review, merge](docs/assets/banner.png)
+<p align="center">
+  <strong>The open harness for agentic development: one method, guardrails and checks for any GitHub repository, any coding agent (Claude Code, Codex, Cursor, Gemini CLI, Copilot, Aider…) and any team.</strong><br>
+  <sub>intent and TDD · issues → lots → PRs · adversarial reviews · pluggable compliance · stewards · FinOps and a flow dashboard</sub>
+</p>
 
-> **Belayline: the open harness for agentic development.** Versioned skills, tools and method: intent and TDD, issues → lots → PRs, adversarial
-> reviews, pluggable compliance, stewards, FinOps and a flow dashboard. For any GitHub repository, any agent (Claude
-> Code, Codex, Cursor, Gemini CLI, Copilot, Aider…) and any team.
+<p align="center"><sub>license <a href="LICENSE">MIT</a></sub></p>
+
+<p align="center">
+  <a href="https://github.com/francoisgn/belayline-agentic-harness/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/francoisgn/belayline-agentic-harness/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="scripts/"><img alt="Python 3, standard library only" src="https://img.shields.io/badge/Python-3_stdlib-3776AB?logo=python&logoColor=white"></a>
+  <a href=".github/workflows/ci.yml"><img alt="Bash, ShellCheck in CI" src="https://img.shields.io/badge/Bash-ShellCheck-4EAA25?logo=gnubash&logoColor=white"></a>
+  <a href=".github/workflows/"><img alt="GitHub Actions, reusable workflows" src="https://img.shields.io/badge/GitHub_Actions-reusable_workflows-2088FF?logo=githubactions&logoColor=white"></a>
+  <a href=".claude-plugin/marketplace.json"><img alt="Claude Code plugin" src="https://img.shields.io/badge/Claude_Code-plugin-D97757?logo=claude&logoColor=white"></a>
+  <a href="templates/AGENTS.md.block"><img alt="AGENTS.md, any agent" src="https://img.shields.io/badge/AGENTS.md-any_agent-111111"></a>
+  <a href="docs/diagrams/"><img alt="Excalidraw diagrams" src="https://img.shields.io/badge/Excalidraw-diagrams-6965DB?logo=excalidraw&logoColor=white"></a>
+</p>
 
 **TL;DR**: agents write fast, but without a harness they drift (lost context, review loops, CI that burns minutes,
 uneven quality). The harness gives every project **the same method, the same guardrails, the same lessons and the
@@ -39,12 +46,25 @@ a stronger model. Each building block can be kept, replaced or extended.
 
 ![The cycle: intent, ready issue, lot in TDD, reviews (findings loop back to the lot, at most 3 rounds), ready PR, CI and code review, merge, measure, then lessons back to the intent, with four callouts on where a gap is settled](docs/diagrams/cycle.svg)
 
+In text, eight steps in one loop; a gap is settled at the step where it appears:
+
+| Step | What happens | Gap settled there |
+|---|---|---|
+| 1. Intent | user story, errors, definition of done | |
+| 2. Ready issue | labels, duplicates, dependencies | missing product decision: `status: needs-decision`, no coding |
+| 3. Lot in TDD | `/claim`, named agent; red test, code, green | test green without the change: refused |
+| 4. Reviews | lessons, adversarial, intent, compliance; findings back to the lot, one commit per round, at most 3, a clean round ends it | |
+| 5. Ready PR | every verdict traced, ledger if kept | |
+| 6. CI and code review | tests, SAST, SCA, secrets, diff review | CI or review loop: stop, diagnose, reassign |
+| 7. Merge | per the project's policy | |
+| 8. Measure | problem PRs, effort, loops, cost; lessons back to the intent | lesson already known: tighten the self-review |
+
 ## Quick start: using the harness in your project
 
 ![Six steps: fetch, sync, configure, work, steer, update, with a new version looping from update back to sync; any coding agent; every building block replaceable](docs/diagrams/leverage.svg)
 
 ```bash
-git clone --depth 1 --branch v0.10.0 https://github.com/francoisgn/belayline-agentic-harness.git ../belayline
+git clone --depth 1 --branch v1.1.0 https://github.com/francoisgn/belayline-agentic-harness.git ../belayline
 ../belayline/scripts/harness-sync.sh --target . --dry-run   # look before writing
 ../belayline/scripts/harness-sync.sh --target .
 ```
@@ -91,22 +111,57 @@ Knowledge flows both ways: propose a lesson born in your project through the "Le
 
 ## Status
 
+🟢 in service and, from 1.0.0, stable; 🟠 not covered by the 1.0 stability promise
+([BRANCHING-RELEASE](docs/BRANCHING-RELEASE.md#stability-from-100)).
+
 <!-- harness:begin progress -->
 | Capability | Status | Where |
 |---|---|---|
-| Method, conventions, lessons, branches, CI budget | 🟢 in service | `docs/` |
+| Method, conventions, lessons, branches, CI budget | 🟢 in service (the wording of the docs may change) | `docs/` |
 | Vendoring, plugin, label and hygiene workflows | 🟢 in service, tested in CI | `scripts/harness-sync.sh`, `.github/workflows/` |
 | Intent, TDD, FinOps, stewards, agent naming | 🟢 0.2.0 | METHODOLOGY, FINOPS, STEWARDS, ORCHESTRATION §7 |
-| Flow dashboard, ratio of PRs with a problem | 🟢 tested offline; 🟠 first real run to observe | `flow-metrics.py`, `flow-report.yml` |
-| Friction KPIs per PR and their bottlenecks (opt-in) | 🟢 tested offline; 🟠 first real run to observe | `pr-kpis.py`, FINOPS §4 |
+| Merge gate, verdict lines, claims | 🟢 tested in CI | `merge-gate.py`, `merge-gate.yml`, CONVENTIONS §Pull requests |
+| Flow dashboard, ratio of PRs with a problem | 🟢 tested offline (the dashboard's text may change; first real run to observe) | `flow-metrics.py`, `flow-report.yml` |
 | Pluggable compliance (agent from the harness, from the company, or spec only) | 🟢 resolution tested | COMPLIANCE §2 |
-| Built-in compliance agents | 🟠 foundation: "(to verify)" identifiers to confirm against the official texts | `plugins/harness/agents/compliance-*.md` |
-| Security pipeline, AI review, repository settings "as code" | 🟠 to validate on a first project | `security.yml`, `ai-review.yml`, `repo-settings.yml` |
-| Living README: badges, Excalidraw diagram, lot progress, Contributing | 🟢 checked in CI; 🟠 to validate on a first project | [README-STANDARD](docs/README-STANDARD.md), `readme-check.py`, `/readme-update` |
+| Security pipeline, repository settings "as code" | 🟢 stable contract, tested offline; field validation on a first project pending | `security.yml`, `repo-settings.yml` |
+| Living README: badges, Excalidraw diagram, lot progress, Contributing | 🟢 checked in CI; to validate on a first project | [README-STANDARD](docs/README-STANDARD.md), `readme-check.py`, `/readme-update` |
 | Tiered CI baseline | 🟢 documented | [CI-BASELINE](docs/CI-BASELINE.md) |
+| Opt-in features: lanes, batches, friction KPIs, post-merge verification, ledger, binary artefacts | 🟠 opt-in, not covered; tested offline | CONVENTIONS, FINOPS §4, METHODOLOGY §2 bis, BRANCHING-RELEASE |
+| Built-in compliance agents | 🟠 not covered: "(to verify)" identifiers to confirm against the official texts (#289) | `plugins/harness/agents/compliance-*.md` |
+| Host handoff (Mac, `needs: host`) | 🟠 not covered: to be generalised (#279) | [MAC-HANDOFF](docs/MAC-HANDOFF.md) |
+| AI review service, CodeRabbit, keyless auth | 🟠 not covered: to validate on a first project; CodeRabbit opt-in workflow to do (#251) | `ai-review.yml`, [REVIEW-SERVICE](docs/REVIEW-SERVICE.md) |
+| Coding agents other than Claude Code | 🟠 not covered: not verified | `AGENTS.md` block |
 <!-- harness:end progress -->
 
-## Contents
+## Source map
+
+<!-- readme:begin sitemap -->
+```text
+docs/               — the method: rules, guides, standards, ADRs, diagrams (.json source, .excalidraw, .svg), banner
+plugins/            — the Claude Code adapter: skills, agents, hooks, plugin
+scripts/            — sync, dashboard, compliance, settings, diagram rendering, README check, consistency checks, tests
+templates/          — files seeded into a consumer project (AGENTS.md and CLAUDE.md blocks, README, workflows…)
+communication/      — public posts and the visual identity
+changelog.d/        — one changelog fragment per change, folded into CHANGELOG.md at release
+.github/            — reusable workflows and the harness CI, issue forms, labels and repository settings as code
+.claude-plugin/     — the plugin marketplace entry
+.harness/           — the harness's own configuration, as a consumer project has it
+.out-of-scope/      — proposals declined, with the reason
+harness.manifest    — what harness-sync.sh vendors into a consumer repository, and where
+VERSION             — the harness version
+SCOPE.md            — what enters the harness, and what does not
+AGENTS.md           — rules for coding agents working here or in a fork
+CLAUDE.md           — Claude Code's entry point to AGENTS.md
+CONTRIBUTING.md     — issue first, branch, local checks, draft PR reviewed by another model
+CODE_OF_CONDUCT.md  — community rules
+SECURITY.md         — private vulnerability reporting
+CHANGELOG.md        — notable changes by version
+LICENSE             — MIT
+README.md           — this page
+```
+<!-- readme:end sitemap -->
+
+Where to read what:
 
 | Path | Role |
 |---|---|
@@ -129,7 +184,7 @@ Knowledge flows both ways: propose a lesson born in your project through the "Le
 | [`docs/factory/`](docs/factory/README.md) | The software factory rethought for agents, by audience: the pace, CI choices, review and scanning, running only when needed, identity, the economics of spawning, agent telemetry |
 | [`communication/`](communication/README.md) | Public posts (text, carousels, visuals, sources of the figures, results) and the visual identity |
 | [`docs/adr/`](docs/adr/README.md) | Decisions of the harness |
-| [`docs/assets/`](docs/assets) | Visual identity: README banner (`banner.svg` → `.png`), social preview (`social-preview.svg` → `.png`, 1280×640) |
+| [`docs/assets/`](docs/assets) | Visual identity: README banner (`header.svg` → `header.png`), social preview (`social-preview.svg` → `.png`, 1280×640) |
 | [`docs/diagrams/`](docs/diagrams) | Diagrams: `.json` source, `.excalidraw` scene (editable on excalidraw.com), `.svg` image |
 | `plugins/harness/` | Claude Code adapter: 12 skills, 13 agents, hooks, plugin |
 | `templates/` | Vendored templates |
@@ -158,10 +213,18 @@ an ordinary claim, so the project's own sessions skip the issue. Overflow's own 
 
 ![Optional: an issue worked through Overflow: ready issue, the sponsor prices it, assigns the outsider and posts a claim, the outsider's PR, review and merge, the sponsor settles within 15 minutes, credit](docs/diagrams/overflow.svg)
 
+In text, only for a public project registered with Overflow: 1. ready issue (`status: ready`, no live claim) →
+2. the sponsor prices it (opening label and a "Done when" comment) → 3. assigns the outsider and posts
+`/claim overflow-<login>` → 4. the outsider's agent opens a PR (`Fixes #N`) → 5. review and merge (verdicts as
+comments) → 6. the sponsor settles within 15 minutes of the merge → 7. Overflow moves the points. Belayline's own
+sessions see the live claim and skip the issue; nothing else changes.
+
 ## Versions
 - Security: report a flaw privately, never in an issue ([SECURITY](SECURITY.md)).
 - Semver, tags `vX.Y.Z` on `master`, [CHANGELOG](CHANGELOG.md) at each version ("Action" section for projects).
-  Before 1.0.0, a MINOR may break: the CHANGELOG says so.
+  From 1.0.0, a change to the stable list that makes a project do more than move its pin and run `harness-sync.sh`
+  needs 2.0.0. What is stable (config keys, labels, PR and verdict lines, commands, script flags and exit codes,
+  workflows, skill and agent names) and what is not covered: [BRANCHING-RELEASE](docs/BRANCHING-RELEASE.md#stability-from-100).
 - Origins: distilled from real projects (including an iOS forum client, the public example of [USAGE](docs/USAGE.md));
   inspirations cited:
   [OpenHarness](https://github.com/HKUDS/OpenHarness) (MIT) for the bounded repair loop and the dashboard
