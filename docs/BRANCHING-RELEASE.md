@@ -160,7 +160,8 @@ left to be discovered in the diff. The rule it breaks stays in force for every l
 - **1.1.0 (#322)** — `readme-check.py` checks the README header by default. What a check verifies is not on the stable
   list, but the effect is the one a MINOR should not have: a README created from the 1.0.0 template passes at 1.0.0 and
   fails after a sync, and the `docs` job turns red until the header is edited or `"readme": {"header": false}` is set in
-  `.harness/config.json`. Kept because README-STANDARD already stated these rules and nothing checked them.
+  `.harness/config.json`. Kept because the README template and README-STANDARD state these
+  rules from the same release (#303), and nothing would check them otherwise.
 
 ## Binary artefacts
 Heavy delivery outputs that are not code (store visuals, videos, signed builds, PDFs) never go in git, even on a
