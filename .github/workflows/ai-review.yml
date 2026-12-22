@@ -11,6 +11,9 @@ name: AI review (reusable)
 # even if some text in the PR tries to push it to (prompt injection); the verdict stays text.
 # Security: `pull_request` (never `pull_request_target`): a fork PR does not have the secret, the job is skipped. So
 # this check is NEVER required in the ruleset; the session's adversarial review remains the guarantee.
+# A review that could not run (engine claude-code: refused API call, outage, and also a caller defect the action
+# refuses) is a warning with its cause and a line in the job summary, not a red check: the verdict is the comment, never
+# this check's colour (REVIEW-SERVICE.md §4).
 # Credentials: ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN, or keyless workload identity federation (rule and
 # organization inputs set: the job's GitHub OIDC token is exchanged for a short-lived Anthropic token, and the secrets
 # are not passed, since a static credential would take precedence). None → skipped with a notice (REVIEW-SERVICE.md).
@@ -159,7 +162,10 @@ jobs:
           } >>"$GITHUB_OUTPUT"
 
       - name: Review
+        id: review
         if: steps.auth.outputs.ok == 'true' && inputs.engine != 'api'
+        # Not red for a run that could not happen: the next step says why
+        continue-on-error: true
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           # Federation set → no static credential, or it would win over federation (the action's docs/setup.md)
@@ -175,6 +181,49 @@ jobs:
             --model ${{ inputs.model }}
             --max-turns ${{ inputs.max-turns }}
             --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*)"
+
+      - name: No review (engine claude-code, not run)
+        if: steps.review.outcome == 'failure'
+        env:
+          EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set +e -uo pipefail   # +e: whatever happens here, the warning is printed
+          # The action's own path, in case its output is lost with the failure
+          FILE="${EXECUTION_FILE:-$RUNNER_TEMP/claude-execution-output.json}"
+          # Only the error fields of the SDK messages, never the prompt or a tool result. API or model text: credentials
+          # redacted, one line, 300 characters, no `::` or `##[` for the runner to read as a command
+          CAUSE=$(jq -r '
+            [.[]? | objects] as $m
+            | ([$m[] | select(.type == "result")] | last) as $r
+            # .error of the last assistant message only: an error followed by an answer was recovered from
+            | [ ([$m[] | select(.type == "assistant")] | last | .error | strings),
+                ($r.api_error_status | numbers | "HTTP \(.)"),
+                ($r.subtype | strings | select(. != "success")),
+                (select($r.is_error == true) | $r.result | strings),
+                ($r.errors | arrays | .[] | strings) ]
+            | map(strings) | join(": ")
+            | gsub("[[:cntrl:]]+"; " ")   # before redaction: a tab after Bearer is a space there
+            | gsub("(?i)(?<k>(bearer|basic) +|x-api-key[\": =]+|token\"?[=:][ \"]*)[^ \",&]+"; "\(.k)***")
+            | gsub("(sk-ant-|gh[pousr]_|github_pat_)[A-Za-z0-9_-]+|eyJ[A-Za-z0-9_.-]+"; "***")
+            | .[0:300]
+            | gsub(":(?=:)"; ": ") | gsub("##\\["; "## [")' "$FILE" 2>/dev/null)
+          HINT=""
+          if [[ "${CAUSE,,}" =~ billing_error|credit\ balance ]]; then
+            HINT=" Billing: if the credit pays for the Messages API but not for Claude Code, set \`engine: api\` (harness 1.1.0 or later; API key or federation, REVIEW-SERVICE.md §4)."
+          fi
+          WHY=${CAUSE:-"no error text from Claude: see the error annotation of the Review step (a missing input or permission of the caller also fails there)"}
+          echo "::warning::AI review (engine claude-code): the run failed, no complete review is confirmed for head $HEAD_SHA. ${WHY//\%/%25}$HINT"
+          {
+            echo "### AI review: no complete review confirmed for head \`$HEAD_SHA\`"
+            echo
+            echo "The Claude Code run failed. A review comment it may have posted before failing may be incomplete."
+            echo
+            echo "    $WHY"
+            echo
+            if [ -n "$HINT" ]; then echo "${HINT# }"; fi
+          } >>"$GITHUB_STEP_SUMMARY"
+          exit 0
 
       - name: Review (engine api, Messages API)
         if: steps.auth.outputs.ok == 'true' && inputs.engine == 'api'
