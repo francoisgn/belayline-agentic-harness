@@ -132,11 +132,21 @@ and never executes. Switch-off: drop `engine: api`.
 
 With either engine, `ai-review.yml` does not end red when the review could not run (call refused: billing,
 authentication, rate limit, overload; outage): a red check would point at the PR. The verdict is the review comment,
-never the colour of the check: a green `AI review` with no comment on the head means **not reviewed**, and the merge
-gate does not read it as a review.
+never the colour of the check: a green `AI review` with no comment on the head means **not reviewed**.
 
-- `claude-code` (default): a `::warning::` and a job summary line naming the head as not reviewed, with the error fields
-  of the action's execution file (error kind, HTTP status, message: 300 characters, credentials redacted; never the
+**The merge gate no longer stops on such a run.** Its CI line (`merge-gate.py`) judges every check run on the head,
+this one included: a failed `claude-code` run, a turn limit that the PR's size caused included, used to be red there
+and is now green. The gate has no line for the code review, so none of its lines reports that it is missing. Its
+approval line is unchanged: the adversarial review verdict on the head is asked for as before, with the same
+exceptions ([CONVENTIONS](CONVENTIONS.md) §Pull requests). Before merging, look for the `**AI review (…)**` comment
+naming the head.
+
+One case has no warning: a run still going at the job's `timeout-minutes` (20), such as a call that hangs, is
+cancelled. The check is then not green.
+
+- `claude-code` (default): a `::warning::` and a job summary line saying that no complete review is confirmed for the head (a comment posted
+  before the failure may be incomplete), with the error fields
+  of the action's execution file (error kind of the last answer, HTTP status, message: 300 characters, credentials redacted; never the
   prompt). A billing refusal points to `engine: api`. The same applies to what the action refuses before it calls
   Claude (a permission of the caller, a bot actor, its installation): no error text then, and the cause is in the
   error annotation of the `Review` step, which the run keeps. A turn limit (`max-turns`) is reported the same way.

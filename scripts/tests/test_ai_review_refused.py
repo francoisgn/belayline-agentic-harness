@@ -58,8 +58,10 @@ class NotRunStepTests(unittest.TestCase):
         self.assertEqual(len(lines), 1, log)
         self.assertTrue(lines[0].startswith("::warning::AI review (engine claude-code): "), log)
         self.assertIn("abc1234", lines[0])
-        self.assertIn("not reviewed", lines[0])
-        self.assertIn("not reviewed", summary)
+        self.assertIn("no complete review is confirmed for head abc1234", lines[0])
+        self.assertIn("no complete review confirmed for head `abc1234`", summary.splitlines()[0])
+        self.assertNotIn("not reviewed", log + summary)   # a review may have been posted before the failure
+        self.assertIn("A review comment it may have posted before failing may be incomplete", summary)
         self.assertNotIn("SECRET-PROMPT", log + summary)
         self.assertEqual(flow.verdict_matches(summary), [])
         return lines[0], summary
@@ -119,15 +121,58 @@ class NotRunStepTests(unittest.TestCase):
         self.assertTrue(quoted[0].startswith("    "), summary)   # an indented code block, one line
         self.assertRegex(summary, r"\n\n    \S")
 
-    def test_long_text_is_bounded_and_credentials_are_redacted(self):
-        secrets = ["sk-ant-api03-AAAA_bbbb-1", "eyJhbGciOi.eyJzdWIi.sig-_1", "ghs_ABCdef123",
-                   "github_pat_11AA_zz", "opaque-bearer-value", "opaque-key-value"]
-        text = (f"bad {secrets[0]} {secrets[1]} {secrets[2]} {secrets[3]} Authorization: Bearer {secrets[4]} "
-                f"x-api-key: {secrets[5]} " + "y" * 5000)
-        line, summary = self.warning(refused(text, "unknown", None))
-        for secret in secrets:
-            self.assertNotIn(secret, line + summary)
-        self.assertLess(len(line), 900)
+    def test_billing_kind_alone_points_to_the_api_engine(self):
+        line, _ = self.warning(refused("refused", "billing_error"))
+        self.assertIn("engine: api", line)
+
+    def test_the_success_subtype_is_not_printed(self):
+        line, _ = self.warning(refused())
+        self.assertNotIn("success", line)
+
+    def test_the_last_result_and_the_last_assistant_message_are_read(self):
+        line, _ = self.warning(refused("first refusal", "rate_limit", 429) + refused("final refusal", "overloaded", 529))
+        for part in ("overloaded", "HTTP 529", "final refusal"):
+            self.assertIn(part, line)
+        for part in ("rate_limit", "HTTP 429", "first refusal"):
+            self.assertNotIn(part, line)
+
+    def test_a_recovered_error_is_not_printed_as_the_cause(self):
+        line, _ = self.warning([
+            {"type": "assistant", "error": "rate_limit", "message": {"content": []}},
+            {"type": "assistant", "message": {"content": [{"type": "text", "text": "back at work"}]}},
+            {"type": "result", "subtype": "error_max_turns", "is_error": True,
+             "errors": ["Reached maximum number of turns (30)"]}])
+        self.assertIn("error_max_turns", line)
+        self.assertNotIn("rate_limit", line)
+
+    def test_an_element_that_is_not_a_message_is_skipped(self):
+        line, _ = self.warning(["a", 1, None, *refused()])
+        self.assertIn("billing_error", line)
+
+    def test_credentials_are_redacted(self):
+        for text, secret in (
+                ("sk-ant-api03-AAAA_bbbb-1", None), ("eyJhbGciOi.eyJzdWIi.sig-_1", None),
+                ("ghp_ABCdef123", None), ("gho_ABCdef123", None), ("ghu_ABCdef123", None), ("ghs_ABCdef123", None),
+                ("ghr_ABCdef123", None), ("github_pat_11AA_zz", None),
+                ("Authorization: Bearer opaque-value", "opaque-value"),
+                ("Authorization: Bearer\topaque-value", "opaque-value"),
+                ("Authorization: Basic b3BhcXVlOnZhbHVl", "b3BhcXVlOnZhbHVl"),
+                ("x-api-key: opaque-value", "opaque-value"), ("?token=opaque-value&a=1", "opaque-value"),
+                ('{"access_token": "opaque-value"}', "opaque-value")):
+            with self.subTest(text):
+                line, summary = self.warning(refused(f"bad {text} end", "unknown", None))
+                self.assertNotIn(secret or text, line + summary)
+                self.assertIn("***", line)
+
+    def test_a_token_named_in_prose_is_not_redacted(self):
+        line, _ = self.warning(refused("OIDC token exchange failed", "unknown", None))
+        self.assertIn("OIDC token exchange failed", line)
+
+    def test_the_cause_is_bounded_to_300_characters(self):
+        _, summary = self.warning(refused("y" * 5000, "unknown", None))
+        quoted = [row for row in summary.splitlines() if row.startswith("    ")]
+        self.assertEqual(len(quoted), 1, summary)
+        self.assertEqual(len(quoted[0]) - 4, 300)
 
 
 class WiringTests(unittest.TestCase):

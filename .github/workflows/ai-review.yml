@@ -196,26 +196,28 @@ jobs:
           CAUSE=$(jq -r '
             [.[]? | objects] as $m
             | ([$m[] | select(.type == "result")] | last) as $r
-            | [ ([$m[] | select(.type == "assistant") | .error | strings] | last),
+            # .error of the last assistant message only: an error followed by an answer was recovered from
+            | [ ([$m[] | select(.type == "assistant")] | last | .error | strings),
                 ($r.api_error_status | numbers | "HTTP \(.)"),
                 ($r.subtype | strings | select(. != "success")),
                 (select($r.is_error == true) | $r.result | strings),
                 ($r.errors | arrays | .[] | strings) ]
             | map(strings) | join(": ")
-            | gsub("(?i)(?<k>bearer +|x-api-key[\": =]+)[^ \",]+"; "\(.k)***")
+            | gsub("[[:cntrl:]]+"; " ")   # before redaction: a tab after Bearer is a space there
+            | gsub("(?i)(?<k>(bearer|basic) +|x-api-key[\": =]+|token\"?[=:][ \"]*)[^ \",&]+"; "\(.k)***")
             | gsub("(sk-ant-|gh[pousr]_|github_pat_)[A-Za-z0-9_-]+|eyJ[A-Za-z0-9_.-]+"; "***")
-            | gsub("[[:cntrl:]]+"; " ") | .[0:300]
+            | .[0:300]
             | gsub(":(?=:)"; ": ") | gsub("##\\["; "## [")' "$FILE" 2>/dev/null)
           HINT=""
           if [[ "${CAUSE,,}" =~ billing_error|credit\ balance ]]; then
             HINT=" Billing: if the credit pays for the Messages API but not for Claude Code, set \`engine: api\` (harness 1.1.0 or later; API key or federation, REVIEW-SERVICE.md §4)."
           fi
           WHY=${CAUSE:-"no error text from Claude: see the error annotation of the Review step (a missing input or permission of the caller also fails there)"}
-          echo "::warning::AI review (engine claude-code): the run failed, head $HEAD_SHA is not reviewed. ${WHY//\%/%25}$HINT"
+          echo "::warning::AI review (engine claude-code): the run failed, no complete review is confirmed for head $HEAD_SHA. ${WHY//\%/%25}$HINT"
           {
-            echo "### AI review: head \`$HEAD_SHA\` not reviewed"
+            echo "### AI review: no complete review confirmed for head \`$HEAD_SHA\`"
             echo
-            echo "The Claude Code run failed. A comment it may have posted before failing is not a complete review."
+            echo "The Claude Code run failed. A review comment it may have posted before failing may be incomplete."
             echo
             echo "    $WHY"
             echo
