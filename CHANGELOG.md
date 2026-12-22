@@ -7,6 +7,191 @@ Pending changes are fragments in [`changelog.d/`](changelog.d/README.md), moved 
 
 ## Unreleased
 
+## 1.1.0 — 2026-12-22
+
+🔴 **Updating from 1.0.0 or earlier takes manual work**, which a MINOR normally does not. The PR jobs move to a new
+workflow file so that a label or a text edit no longer blocks a ready PR; this deviation from the stability rule is
+recorded in [BRANCHING-RELEASE §Recorded deviations](docs/BRANCHING-RELEASE.md#recorded-deviations). In one PR, in this
+order; each entry below has the details:
+
+1. Sync the harness to `v1.1.0`, and bring the `@vX.Y.Z` references of your workflows to `v1.1.0`.
+2. Copy `templates/.github/workflows/harness-pr.yml` to `.github/workflows/`, with your own `with:` values. On branch
+   model B, set `flow: ""` in its `pr` job (#313, #312).
+3. In your `harness.yml`, delete the `pr`, `gate` and `steward` jobs and cut the triggers down (#313).
+4. Run `readme-check.py`. It now checks the README header and refuses an unknown `readme.architecture`, so the `docs`
+   job can turn red until the README follows the template or the rule is switched off (#322, #303).
+5. If you set `merge_gate.status_check: false`, take `merge-gate` out of your required checks first: the setting now
+   works, and a required status that is never posted blocks every merge (#299).
+
+- **A refused AI review is a warning with its cause, not a red check** (#329)
+  With `engine: claude-code` (the default), a run that failed (billing, credential, rate limit, overload, outage) ended
+  `ai-review.yml` red with no cause in the log. It now ends with a `::warning::` and a job summary line that say no
+  complete review is confirmed for the head and give the error text of the action's execution file (bounded, escaped, credentials redacted,
+  never the prompt); a billing refusal points to `engine: api`. Every failure of that step is treated so, a turn limit
+  and what the action refuses before calling Claude (a permission of the caller, a bot actor) included: their cause
+  stays in the step's error annotation. A run cancelled by the job's 20-minute timeout gets no warning.
+  `doc-steward.yml` is unchanged.
+  The merge gate is affected: its CI line judges every check run on the head, so such a failure used to make it say
+  "not ready" and no longer does (`orch-state.py` and `flow-metrics.py` see it as passed too), and none of its lines reports the missing code review. The adversarial review
+  verdict on the head is asked for as before. The verdict of the AI review is its comment: a green check without one
+  is not a review.
+  **Action**: if you relied on the red `AI review` check to hold a merge (the gate's CI line, or a ruleset that
+  requires the check, which REVIEW-SERVICE.md advises against), look for the `**AI review (…)**` comment naming the head
+  before merging, and for the warning on the run: with the warning, the comment does not prove a complete review, so get
+  one that completes.
+
+- **`readme-check.py` checks the header's shape; Belayline's README follows it** (#322)
+  A new `header` check (on by default) reports, each as its own rule: a title that is not a centred `<h1>` (`title`),
+  the banner `docs/assets/header.*` or `banner.*` placed after the title (`banner`), a header without a link to the
+  licence file or a licence badge (`licence`), a badge outside a centred block, row or table (`row`), a badge outside
+  a link to its evidence (`links`), more than 8 badges on one row (`max`). README-STANDARD §1-2 stated these rules
+  and nothing checked them. This repository's README now has that header; its banner is `docs/assets/header.png` (was
+  `banner.png`), its "Contents" section is a `## Source map` with the house-style markers, and the cycle and Overflow
+  diagrams are followed by the same facts in text.
+  **Action**: on update, a consumer README with a bare `# Title`, its banner under the title, bare or unlinked badges,
+  no licence line or more than 8 badges on a row gets errors from `readme-check.py` until its header follows
+  `templates/README.md.template`. To keep a rule off, set it in `.harness/config.json`: `"readme": {"header":
+  {"licence": false}}` (a repository without a licence), or `"header": false` for all six.
+
+- **A PR's text or labels no longer decide its required checks** (#313)
+  Editing the title, the body or the labels of a ready PR started a `harness.yml` run where the `docs`, `security`,
+  `rules` and `review` **caller** jobs skipped themselves; a skipped caller publishes no `caller / called` check run,
+  and that run, being the latest check suite of the workflow, superseded the green one: `security / …` and
+  `docs / …` fell back to "Expected — waiting for status to be reported" and the PR stayed `blocked` with everything
+  green. Moving the guard into the reusable workflows was tried and **rejected**: a job skipped there still
+  publishes its check run, with conclusion `skipped`, which GitHub counts as successful — so a label on a PR whose
+  `security / SAST · SCA · secrets` was red or still running would have published that context green in a newer
+  suite and satisfied the ruleset. That is fail-open on a security scan, triggerable by anyone who can add a label,
+  and the harness already refuses it for its own gate (`flow-metrics.py`, `latest_runs`: a `skipped` run never
+  supersedes a run that ran, #249/#280).
+  The fix is the split. `templates/.github/workflows/harness.yml` keeps the jobs that produce required contexts
+  (`docs`, `security`, `rules`, `review`) and its `pull_request` trigger now lists **code actions only**
+  (`opened`, `reopened`, `synchronize`, `ready_for_review`): no run of it exists for a label or a body edit, so
+  nothing can supersede anything, and nothing is paid either. A new seeded
+  `templates/.github/workflows/harness-pr.yml` takes the full `pull_request` list, `issue_comment` and the weekly
+  `schedule`, and holds the three jobs that must see those actions — `pr` (ledger label, body lines), `gate`
+  (`review: bypass` label, post-merge record) and the opt-in `steward` (`closed` + merged, weekly audit). It owns no
+  required check. No job key is in both files, so no two workflows publish the same check name
+  (CONVENTIONS.md §Pull requests), and no context changes name: `docs / …`, `security / …`, `pr / …`, `gate / …`
+  and the `merge-gate` status are all as they were.
+  Measured on run `50803878670` of this repository, 2026-12-21: a job with steps reports `skipped` in 0 s while a
+  skipped caller publishes nothing at all. The reusable workflows are back to their 1.0.0 conditions, except
+  `pr-hygiene.yml` and `merge-gate.yml`, whose open-PR and merged-only guards moved off the caller so that
+  `pr / …` and `gate / …` stay published on every PR event — which is also why ADOPTION.md now says **not** to
+  require those two contexts; require the `merge-gate` status instead.
+  `scripts/tests/test_required_checks_metadata.py` fails if a required context is produced by a workflow a metadata
+  action can start, if a caller job reads `github.event.action` at all (through a `needs:` chain included) unless it
+  runs only after the fact, or if the two template files drift back together. It reads `types:` in all three YAML
+  forms — including `pull_request: {types: [...]}` — and raises rather than assuming the default.
+  ADOPTION.md states the rule, the measurement and the promotion-PR exposure; CONVENTIONS.md §Pull requests reads
+  `blocked` with every check green as a missing context rather than a missing approval; BRANCHING-RELEASE.md records
+  that which seeded file a job sits in is part of the stable surface.
+  🔴 **This MINOR asks you for manual work, which a MINOR normally does not.** Moving jobs between seeded
+  workflow files is a MAJOR under BRANCHING-RELEASE.md; this release does it anyway, on purpose, and that
+  deviation is recorded there under § Recorded deviations with its reason.
+  **Action**: two steps, in this order, both in the same PR. Neither is optional if you require `docs / …`,
+  `security / …` or `rules / …`; doing neither leaves you exactly where 1.0.0 left you, bug included.
+  1. Bring the `@vX.Y.Z` references of your `.github/workflows/harness.yml` to this release, and **copy
+     `templates/.github/workflows/harness-pr.yml` from the harness to `.github/workflows/harness-pr.yml`
+     yourself**. No automatic sync creates that file: the weekly `harness-sync.yml` always calls
+     `harness-sync.sh --skip-seed`, and it has to — seed mode is all-or-nothing and would also re-create every
+     other project file you deleted or never took (`README.md`, `CONTRIBUTING.md`, `docs/DECISIONS.md`, the
+     architecture diagrams, `.github/repo-settings.json`…). The repository variable `HARNESS_SYNC_WORKFLOWS` only
+     lets that sync rewrite the `@vX.Y.Z` references of the workflow files you already have.
+     **Your next sync PR says so**, even on a 1.0.0 `harness-sync.yml`: that workflow clones the harness at the
+     new tag and runs **that release's** `harness-sync.sh`, then pastes its log into the PR body — and the script
+     names the missing `harness-pr.yml` on its stdout, in both states of `HARNESS_SYNC_WORKFLOWS`. It is a line
+     inside the log's code fence, not a bold paragraph: the 🟠 notes outside the fence are printed by your own copy
+     of the workflow, so those appear only once that copy comes from 1.1.0 or later.
+     To have the script do the copy, run it yourself, from a clone of the harness:
+     `<clone>/scripts/harness-sync.sh --target .` (or `--ref v1.1.0`), with no `--skip-seed` — that is the same
+     run as `/harness-update` and as ADOPTION's manual update, and it also re-creates **every** other seeded file
+     you deleted or never took, with the same all-or-nothing cost. To keep those out, list them under `exclude` in
+     `.harness/config.json` before the run. Check that `.github/workflows/harness-pr.yml` exists before you start
+     step 2.
+  2. In your own `harness.yml` — a seeded project file the sync never rewrites:
+     - remove `edited`, `labeled`, `unlabeled` and `closed` from the `types:` of its `pull_request` trigger,
+       leaving `[opened, reopened, synchronize, ready_for_review]`, and remove the `issue_comment` and
+       `workflow_run` triggers if you had them;
+     - delete the `pr`, `gate` and `steward` jobs from it — they are now in `harness-pr.yml`, with the same keys,
+       the same inputs and the same check names; copy your own `with:` values across (`flow`, `ledger-label`,
+       `lanes`, `batch-prefix`, `ref`, the steward's model and secrets);
+     - delete `&& !contains(fromJSON('["edited", "labeled", "unlabeled", "closed"]'), github.event.action)` from
+       the `if:` of each job you enabled among `docs`, `security`, `rules` and `review`, leaving
+       `if: github.event_name == 'pull_request'` (`security` keeps its weekly `schedule` clause).
+  Do not stop between the two steps. With `harness-pr.yml` in place and `harness.yml` not yet cut down, `pr` and
+  `gate` run twice on every PR: two `pr / Flow, issue, changelog` check runs, and the two `gate` jobs share
+  `merge-gate.yml`'s concurrency group with `cancel-in-progress`, so one of them shows up cancelled. The copied
+  `pr` also carries the template's model-A `flow` value, not yours, until you bring your `with:` across.
+  Step 1 without the file copy (references only) changes nothing you can see: your `harness.yml` still carries the
+  metadata actions, so the bug stays exactly as it was — your sync PR goes on naming the missing file, and the
+  separate note on a `types:` still carrying the metadata actions needs a `harness-sync.yml` of 1.1.0. Step 2
+  without the file is the worst of the three: no PR hygiene and no merge gate run at all, so no
+  `merge-gate` status is posted on any PR and, where you made that status a required check, every merge is blocked.
+
+- **Model B projects get no model A branch flow; a comment no longer turns a promotion PR red** (#312)
+  The seeded `harness-pr.yml` carried the model A `flow` whatever the project's `branch_model`, so on model B the
+  `pr / Flow, issue, changelog` check refused PRs to `master` or `main` as `forbidden flow`. `harness-sync.sh` now
+  empties `flow` when it creates that file on `branch_model` B (model A: unchanged). Every run of the sync also names,
+  in `harness-pr.yml` or in an older `harness.yml` that still holds the `pr` job, a `flow` that contradicts
+  `branch_model` (model A pairs on B, an empty flow on A), without changing its exit code, and the failing check says
+  what to edit. From #299: the template's `issue_comment` and `workflow_run` triggers carry a reasoned
+  `zizmor: ignore[dangerous-triggers]`, so a first sync no longer turns the docs job red. The `merge-gate` status is
+  now scoped to PRs into the integration branch, `hotfix/*` PRs and batch slices: on any other PR, a `develop → beta`
+  promotion for one, only a real green is published, never a red status (a status already on the head becomes
+  `pending`); where `merge-gate` is required on such a branch, the merge still waits for a green or a
+  `/merge-override`.
+  **Action**: on branch model B (`.harness/config.json` › `branch_model` is `B`), open a PR that sets `flow: ""` in the
+  `with:` of the `pr` job: in `.github/workflows/harness-pr.yml`, or in `.github/workflows/harness.yml` if your `pr`
+  job is still there (before the #313 move). The sync never rewrites that value. If you copy
+  `templates/.github/workflows/harness-pr.yml` by hand, set it to `""` in the copy. On model A, nothing to change.
+  Check that `integration_branch` in `.harness/config.json` names your real integration branch: the merge gate reads
+  its scope from it. If `zizmor` fails on your own `harness-pr.yml` or `harness.yml` at the `issue_comment:` line, add
+  `# zizmor: ignore[dangerous-triggers]` at the end of that line, with the reason in a comment above. The pin bump of
+  `merge-gate.yml` and `pr-hygiene.yml` brings the rest.
+
+- **README template in the house style; unknown `readme.architecture` value refused** (#303)
+  The seeded `README.md` gets a commented banner slot, a centred title and tagline, one centred row of badges linked
+  to their evidence, `## How it works` with the diagram and the same facts as text, and a `## Source map`.
+  `readme-check.py` ignores images inside HTML comments and refuses an unknown `architecture` value (such as
+  `"ascii"`, which was silently checked as `"excalidraw"`). The banner is `docs/assets/header.png`; `banner.svg` and
+  `banner.png` stay accepted (CONVENTIONS §Repository identity, doc steward, `check-framework.py`).
+  **Action**: a project whose `.harness/config.json` sets `"readme": {"architecture": "ascii"}` (or any value other
+  than `"excalidraw"`, `true`, `"any"`, `false`, such as `null` or `""`) gets an error until it picks one: `"excalidraw"`,
+  `"any"` (any image or a Mermaid block) or `false` (an ASCII diagram in a code block is not checked). The seeded
+  template applies only to new READMEs; its CI badge links to the workflow's runs page through a `WORKFLOW_FILE`
+  placeholder.
+
+- **Merge-gate opt-out and harness-sync edge cases** (#299)
+  `merge_gate.status_check: false` now switches the `merge-gate` status off: `merge-gate.yml` read it with jq's `//`,
+  which treats `false` as missing. In the `harness-sync.yml` template, only a PR from a branch of this repository counts
+  as the sync PR of a tag (a fork's PR from a same-named branch no longer stops the sync); only an open PR acknowledges
+  a tag for good: a merged PR whose tag is no longer in `.harness/VERSION` (reverted) is offered again, and a PR closed
+  without merge stays quiet for the weekly schedule but is offered again by a manual run of the workflow, both from a
+  fresh `chore/harness-sync-<tag>-<run id>` branch; when the branch exists without a PR, the PR body says an earlier
+  run built it and no longer claims this run's log. The `CLAUDE.md` block lists `/compliance-review` only when the
+  skill is vendored (`compliance` is not `[]`).
+  **Action**: for the template `harness-sync.yml`, and for the `merge-gate.yml@vX.Y.Z` pin in `harness.yml` that
+  carries the opt-out fix, no action under a pinned version: run `harness-sync.sh` with `HARNESS_SYNC_WORKFLOWS=true`
+  (it updates both files under `.github/workflows/`, or copy them) to get the changes. For the `CLAUDE.md` block, run
+  `harness-sync.sh`: the block is rewritten. A project that set `merge_gate.status_check: false` and saw the status
+  anyway will now see it off. If that project also lists `merge-gate` in the required checks of its ruleset or branch
+  protection, **every merge will be blocked** (the required status is no longer posted): remove `merge-gate` from the
+  required checks, or set the key back to `true`.
+
+- **`engine: api` for the doc steward and the AI review: the Messages API instead of Claude Code** (#272)
+  Some Anthropic credit (a promotional "API credit") pays for the API but not for Claude Code: `doc-steward.yml` and
+  `ai-review.yml` then failed with `billing_error`. Both take a new input `engine` (default `claude-code`, unchanged);
+  `api` calls `POST /v1/messages` directly through the new vendored `.harness/scripts/claude-api.py`, with
+  `ANTHROPIC_API_KEY` or keyless federation, its token renewed during a long pass (not
+  `CLAUDE_CODE_OAUTH_TOKEN`). Steward: one call per file a `Docs:`
+  line names, the reply (whole file, `NO_CHANGE` or `UNPLACED`) parsed and written to that Markdown file only, with
+  caps on files, size, tokens and time. Review: one call over the diff, rules and script read from the base branch,
+  one comment per head. A failure is a warning, never a red run; the steward lists what it did not update as
+  unplaced.
+  **Action**: none (opt-in). To use it: sync the harness (the script is vendored), then add `engine: api` to the
+  `review` job of `harness.yml` and to the `steward` job of `harness-pr.yml` (REVIEW-SERVICE.md §4).
+
 ## 1.0.0 — 2026-12-19
 
 First stable release: from now on, a change to the stable list that makes a project do more than move its pin and

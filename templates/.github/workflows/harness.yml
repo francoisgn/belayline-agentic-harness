@@ -40,7 +40,7 @@ jobs:
     permissions:
       contents: read
       issues: write
-    uses: francoisgn/belayline-agentic-harness/.github/workflows/labels-sync.yml@v1.0.0
+    uses: francoisgn/belayline-agentic-harness/.github/workflows/labels-sync.yml@v1.1.0
     with:
       apply-aliases: false   # true to rename old labels (e.g. `P1 🔴` → `priority: high`), once the project's workflows and docs use the new names
       # lanes: true   # also create the `lane:` labels (CONVENTIONS.md §Lanes, opt-in)
@@ -50,7 +50,7 @@ jobs:
     permissions:
       contents: read
       issues: write
-    uses: francoisgn/belayline-agentic-harness/.github/workflows/issue-hygiene.yml@v1.0.0
+    uses: francoisgn/belayline-agentic-harness/.github/workflows/issue-hygiene.yml@v1.1.0
 
   # PR hygiene (`pr`) and the merge gate (`gate`) are in harness-pr.yml: they must see `edited`, `labeled`,
   # `unlabeled` and `closed`, and no workflow started by those actions may own a required check (#313).
@@ -62,7 +62,7 @@ jobs:
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.event.schedule == '47 5 * * 1')
     permissions:
       contents: read
-    uses: francoisgn/belayline-agentic-harness/.github/workflows/repo-settings.yml@v1.0.0
+    uses: francoisgn/belayline-agentic-harness/.github/workflows/repo-settings.yml@v1.1.0
     with:
       apply: ${{ github.event_name != 'schedule' }}
       # require-token: false   # settings applied by hand on purpose
@@ -77,21 +77,21 @@ jobs:
       issues: write
       pull-requests: read
       actions: read
-    uses: francoisgn/belayline-agentic-harness/.github/workflows/flow-report.yml@v1.0.0
+    uses: francoisgn/belayline-agentic-harness/.github/workflows/flow-report.yml@v1.1.0
 
   # Docs + security baseline, if the project does not have it already (otherwise delete these jobs: do not pay twice).
   # docs:
   #   if: github.event_name == 'pull_request'   # #313: no action guard, and no metadata action in the trigger above
   #   permissions:
   #     contents: read
-  #   uses: francoisgn/belayline-agentic-harness/.github/workflows/docs-security.yml@v1.0.0
+  #   uses: francoisgn/belayline-agentic-harness/.github/workflows/docs-security.yml@v1.1.0
   #   with:
   #     gitleaks: false   # already in the security job
   # security:   # SAST (Semgrep) + SCA (Trivy) + secrets (gitleaks), CI-BUDGET.md §3
   #   if: github.event_name == 'pull_request' || (github.event_name == 'schedule' && github.event.schedule == '47 5 * * 1')   # #313: no action guard
   #   permissions:
   #     contents: read
-  #   uses: francoisgn/belayline-agentic-harness/.github/workflows/security.yml@v1.0.0
+  #   uses: francoisgn/belayline-agentic-harness/.github/workflows/security.yml@v1.1.0
   #   with:
   #     semgrep-configs: "p/default p/secrets p/github-actions"   # + p/swift, p/python…
   #     # trivy-ignorefile: .trivyignore   # dated list of accepted advisories (CI-BUDGET.md §3)
@@ -102,7 +102,7 @@ jobs:
   #   if: github.event_name == 'pull_request'   # #313: no action guard, and no metadata action in the trigger above
   #   permissions:
   #     contents: read
-  #   uses: francoisgn/belayline-agentic-harness/.github/workflows/rules-check.yml@v1.0.0
+  #   uses: francoisgn/belayline-agentic-harness/.github/workflows/rules-check.yml@v1.1.0
 
   # AI review service (REVIEW-SERVICE.md): secret ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN; never required.
   # Keyless instead (REVIEW-SERVICE.md §Keyless auth (WIF)): drop `secrets:` and pass the `anthropic_*` inputs from
@@ -117,7 +117,7 @@ jobs:
   #     pull-requests: write
   #     issues: read
   #     id-token: write
-  #   uses: francoisgn/belayline-agentic-harness/.github/workflows/ai-review.yml@v1.0.0
+  #   uses: francoisgn/belayline-agentic-harness/.github/workflows/ai-review.yml@v1.1.0
   #   secrets:
   #     ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
   #   with:
