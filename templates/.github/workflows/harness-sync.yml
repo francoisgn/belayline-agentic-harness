@@ -162,18 +162,23 @@ jobs:
               # still carries a metadata action, a title, body or label edit decides its required checks, and the
               # sync alone cannot say so. The grep is on the trigger, not on a guard: that is the whole rule.
               # The awk strips CRs, comments and quotes, then prints the `types:` of the `pull_request` (and
-              # `pull_request_target`) triggers and nothing else, at any indentation: inline list, scalar, block
-              # list indented under `types:` or at its own indent (what many YAML emitters write), and flow
-              # mapping — `pull_request: {types: […]}`, `on: {pull_request: {types: […]}}` and a flow mapping
-              # opened on one line and closed on a later one. Only a real `types:` key is printed, so the
-              # `issues:` types, the explanations around them and a branch filter such as `branches:
-              # [types-closed]` never trip it. Tested with mawk, the runner's awk.
+              # `pull_request_target`) triggers, at any indentation: inline list (wrapped over several lines
+              # included), scalar, block list indented under `types:` or at its own indent (what many YAML
+              # emitters write), and flow mapping — `pull_request: {types: […]}`, `on: {pull_request: {types:
+              # […]}}` and a flow mapping opened on one line and closed on a later one. Only a real `types:` key
+              # is printed, so the `issues:` types, the explanations around them and a branch filter such as
+              # `branches: [types-closed]` never trip it, and a key merely ending in `pull_request` is not one
+              # (`my_pull_request: {…}`). It reads YAML line by line, not as a document: a workflow snippet
+              # inside a `run: |` block would be read as a trigger. It can only add a 🟠, never hide one.
+              # Tested with mawk, the runner's awk.
               if [ -f .github/workflows/harness.yml ] && awk '
                 function braces(s,   t, n) { t = s; n = gsub(/\{/, "", t); t = s; return n - gsub(/\}/, "", t) }
+                function brackets(s,   t, n) { t = s; n = gsub(/\[/, "", t); t = s; return n - gsub(/\]/, "", t) }
                 function emit(s,   t) { t = s; if (match(t, /types[ \t]*:[ \t]*(\[[^]]*\]|[A-Za-z_][A-Za-z_]*)/)) print substr(t, RSTART, RLENGTH) }
                 { sub(/\r$/, ""); sub(/#.*/, ""); gsub(/["\047]/, ""); ind = match($0, /[^ \t]/) - 1; if (ind < 0) ind = -1 }
                 inflow { buf = buf " " $0; depth += braces($0); if (depth <= 0) { inflow = 0; emit(buf) } next }
-                /pull_request(_target)?[ \t]*:[ \t]*\{/ {
+                inlist { print; ldepth += brackets($0); if (ldepth <= 0) inlist = 0; next }
+                /(^|[{,])[ \t]*pull_request(_target)?[ \t]*:[ \t]*\{/ {
                   inpr = 0; intypes = 0
                   buf = $0; sub(/^.*pull_request(_target)?[ \t]*:[ \t]*/, "", buf)
                   depth = braces(buf)
@@ -190,7 +195,7 @@ jobs:
                 inpr && /^[ \t]*types[ \t]*:/ {
                   intypes = 1; tind = ind
                   rest = $0; sub(/^[^:]*:/, "", rest)
-                  if (rest ~ /[^ \t]/) { print rest; intypes = 0 }
+                  if (rest ~ /[^ \t]/) { print rest; intypes = 0; ldepth = brackets(rest); if (ldepth > 0) inlist = 1 }
                   next
                 }
                 inpr && intypes && ind > tind { print; next }

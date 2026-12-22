@@ -147,11 +147,12 @@ adopted, a later sync never stops: it prints a 🟠 line.
   release adds (`harness-pr.yml` in 1.1.0, #313) is copied by hand, or by a local run of the script without that
   flag (which re-creates **every** seeded file you deleted or never took, unless you list them under `exclude` in
   `.harness/config.json`). `HARNESS_SYNC_WORKFLOWS=true` only lets it rewrite the `@vX.Y.Z` references of the files
-  already there. Its PR says what it left alone and names a missing seeded workflow — but `harness-sync.yml` is
-  itself a seeded file, so those 🟠 notes are the ones **your own copy** prints: they only appear once that copy
-  comes from 1.1.0 or later. Upgrading from an earlier harness, nothing in your repository warns you; the release
-  notes are the warning. To get the notes for later releases, replace the `Open the draft PR` step of your
-  `harness-sync.yml` with the template's.
+  already there. Its PR body still names a missing `harness-pr.yml` whatever release your own `harness-sync.yml`
+  comes from: the workflow clones the harness at the new tag, runs **that release's** `harness-sync.sh` and pastes
+  its log into the body, and the script prints that 🟠 there. The notes **outside** the log — what the sync left
+  alone, and a `harness.yml` whose `types:` still carries the metadata actions — are printed by your own copy, so
+  they appear only once it comes from 1.1.0 or later. To get those too, replace the `Open the draft PR` step of
+  your `harness-sync.yml` with the template's.
 
 ### Optional: lanes, drift brief, milestone gates
 For a project with more PRs than its maintainers can read one by one ([CONVENTIONS](CONVENTIONS.md#lanes-drift-brief-milestone-gates-opt-in)).
@@ -391,8 +392,9 @@ script `.harness/scripts/repo-settings.py`) applies it at merge:
   take them, the bug stays exactly as it was (nothing new breaks). **No automatic sync creates
   `.github/workflows/harness-pr.yml` for you**: the weekly `harness-sync.yml` always calls `harness-sync.sh
   --skip-seed` (seed mode is all-or-nothing and would re-create every other project file you deleted), and
-  `HARNESS_SYNC_WORKFLOWS` only lets it rewrite the `@vX.Y.Z` references of workflow files you already have, and no
-  🟠 note of your own 1.0.0 `harness-sync.yml` will tell you any of this — this entry is the only warning you get.
+  `HARNESS_SYNC_WORKFLOWS` only lets it rewrite the `@vX.Y.Z` references of workflow files you already have. Your
+  sync PR does say so even on a 1.0.0 `harness-sync.yml`: that workflow runs the new release's `harness-sync.sh`
+  and pastes its log into the body, and the script names the missing file there.
   Copy the file from `templates/.github/workflows/harness-pr.yml`, or run `harness-sync.sh` yourself without
   `--skip-seed` (it then re-creates every other seeded file you deleted, unless you list them under `exclude` in
   `.harness/config.json`), and only then cut `harness.yml` down — the two steps belong in one PR (in between, `pr` and `gate`

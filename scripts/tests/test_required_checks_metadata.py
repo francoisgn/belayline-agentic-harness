@@ -176,9 +176,15 @@ def trigger_names(text):
     top = min(indents)
     out = set()
     for line in body:
-        m = re.match(r"^(\s*)['\"]?([a-z_]+)['\"]?:", line)
-        if m and len(m.group(1)) == top:
-            out.add(m.group(2))
+        if not line.strip() or len(line) - len(line.lstrip(" ")) != top:
+            continue
+        # A line at the indent of the event names IS an event name. One this cannot read (`? check_suite`, a complex
+        # key, a wrapped flow mapping) is refused, never skipped: skipping it would hide a trigger. A space before
+        # the colon is valid YAML (`merge_group :`).
+        m = re.match(r"^\s*['\"]?([a-z_]+)['\"]?\s*:", line)
+        if not m:
+            raise UnreadableTypes(f"event under `on:`: {line.strip()!r}")
+        out.add(m.group(1))
     if not out:
         raise UnreadableTypes("no event under `on:`")
     return out
@@ -204,7 +210,7 @@ def _block_types(body, i, indent, rest):
             break
         inner.append(nxt)
     for j, b in enumerate(inner):
-        m = re.match(r"^(\s*)['\"]?types['\"]?:\s*(.*?)\s*(?:#.*)?$", b)
+        m = re.match(r"^(\s*)['\"]?types['\"]?\s*:\s*(.*?)\s*(?:#.*)?$", b)
         if not m:
             continue
         tindent, value = len(m.group(1)), m.group(2)
@@ -248,7 +254,7 @@ def pull_request_types(text):
 
     found = None
     for i, line in enumerate(body):
-        m = re.match(r"^(\s+)['\"]?pull_request(?:_target)?['\"]?:\s*(.*?)\s*(?:#.*)?$", line)
+        m = re.match(r"^(\s+)['\"]?pull_request(?:_target)?['\"]?\s*:\s*(.*?)\s*(?:#.*)?$", line)
         if not m:
             continue
         types = _block_types(body, i, len(m.group(1)), m.group(2))
@@ -668,6 +674,12 @@ class RequiredChecksMetadata(unittest.TestCase):
         self.assertEqual(pull_request_types("on:\n  pull_request: {types: [edited, labeled]}\n"), {"edited", "labeled"})
         self.assertEqual(pull_request_types("on:\n  pull_request: {branches: [main], types: [edited]}\n"), {"edited"})
         self.assertEqual(pull_request_types("on:\n  pull_request: {branches: [main]}\n"), set(DEFAULT_PR_TYPES))
+        # A space before the colon is valid YAML (round 5, finding 4): read, not skipped in silence.
+        self.assertEqual(pull_request_types("on:\n  pull_request :\n    types : [opened, edited]\n"),
+                         {"opened", "edited"})
+        self.assertEqual(pull_request_types("on:\n  pull_request:\n    types: [opened]\n"
+                                            "  pull_request_target :\n    types: [labeled]\n"),
+                         {"opened", "labeled"})
         # A quoted key, and an `on:` block indented by 4 (X12 of round 3): read, not skipped in silence.
         self.assertEqual(pull_request_types('on:\n    "pull_request":\n        "types": [opened, edited]\n'),
                          {"opened", "edited"})
@@ -725,6 +737,18 @@ class RequiredChecksMetadata(unittest.TestCase):
                          {"pull_request"})
         with self.assertRaises(UnreadableTypes):
             trigger_names("on: ${{ env.ON }}\n")
+        # Round 5, finding 4: a space before the colon is valid YAML, and the ALLOW-list above must see the event.
+        self.assertEqual(trigger_names("on:\n  pull_request:\n    types: [opened]\n  merge_group :\n"),
+                         {"pull_request", "merge_group"})
+        self.assertEqual(trigger_names("on:\n  pull_request_target :\n    types: [labeled]\n"),
+                         {"pull_request_target"})
+        # A line at the indent of the event names that this cannot read is refused, never skipped: skipping it
+        # would let an unlisted event through the ALLOW-list in silence.
+        for unreadable in ("on:\n  pull_request:\n    types: [opened]\n  ? check_suite\n",
+                           "on:\n  pull_request:\n    types: [opened]\n  - push\n"):
+            with self.subTest(unreadable=unreadable.strip()):
+                with self.assertRaises(UnreadableTypes):
+                    trigger_names(unreadable)
 
     def test_a_duplicate_job_key_is_refused(self):
         """Merging two blocks under one key would let the first job's `if:` hide the second's guard."""

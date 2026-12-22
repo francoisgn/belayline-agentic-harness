@@ -400,6 +400,26 @@ ok "unreadable config.json refused"
 [ "$(run --skip-workflows --skip-seed)" = 0 ] || fail "--skip-workflows"
 ok "--skip-workflows / --skip-seed"
 
+# #313: harness-pr.yml is seeded, so a run with --skip-seed never creates it. The note is on the script's stdout, not
+# only in the harness-sync.yml of this release: an adopter whose own harness-sync.yml predates 1.1.0 runs THIS script
+# from its weekly sync and pastes this log into the PR body, so that adopter is warned too. The body strips backticks
+# (`sed 's/`//g'`), hence none in the note.
+NOTE313='harness-pr.yml is missing'
+[ "$(run --skip-seed)" = 0 ] && ! grep -q "$NOTE313" "$WORK/out" || fail "#313 note printed while harness-pr.yml is there"
+mv "$T/.github/workflows/harness-pr.yml" "$WORK/harness-pr.yml"
+[ "$(run --skip-seed --skip-workflows)" = 0 ] && grep -q "$NOTE313" "$WORK/out" || fail "#313: missing harness-pr.yml not reported"
+grep -q '`' <<<"$(grep "$NOTE313" "$WORK/out")" && fail "#313 note carries a backtick: the sync PR body strips them"
+[ "$(run --skip-seed)" = 0 ] && grep -q "$NOTE313" "$WORK/out" || fail "#313 note must not depend on --skip-workflows"
+mv "$T/.github/workflows/harness.yml" "$WORK/harness.yml"
+[ "$(run --skip-seed)" = 0 ] && ! grep -q "$NOTE313" "$WORK/out" || fail "#313 note on a target without harness.yml (first adoption)"
+mv "$WORK/harness.yml" "$T/.github/workflows/harness.yml"
+python3 -c 'import json,sys; p=sys.argv[1]; c=json.load(open(p)); c.setdefault("exclude",[]).append(".github/workflows/harness-pr.yml"); json.dump(c,open(p,"w"))' "$T/.harness/config.json"
+[ "$(run --skip-seed)" = 0 ] && ! grep -q "$NOTE313" "$WORK/out" || fail "#313 note on an excluded harness-pr.yml"
+cp "$WORK/config.good" "$T/.harness/config.json"
+[ "$(run)" = 0 ] && ! grep -q "$NOTE313" "$WORK/out" || fail "#313 note on a seeding run, which creates the file"
+[ -f "$T/.github/workflows/harness-pr.yml" ] || fail "#313: a seeding run must re-create harness-pr.yml"
+ok "#313: missing harness-pr.yml named on stdout, only when no run of the sync will create it"
+
 # Claude Code's local settings file stays out of git (#113): .gitignore created, or completed once at its end with the
 # project's lines kept in order; a tracked or deliberately un-ignored file is reported and left alone (no git rm).
 GE='**/.claude/settings.local.json'

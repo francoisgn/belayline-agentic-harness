@@ -283,6 +283,10 @@ class WorkflowTest(unittest.TestCase):
             "flow mapping": "on:\n  pull_request: {types: [opened, edited]}\n",
             "flow mapping on the `on:` line": "on: {pull_request: {types: [opened, labeled]}}\n",
             "flow mapping over two lines": "on: {pull_request: {types: [\n  opened, edited]}}\n",
+            # An inline list wrapped by hand: the actions sit on the continuation lines only (round 5, finding 2).
+            "inline list wrapped by hand": "on:\n  pull_request:\n    types: [opened,\n      edited]\n",
+            "inline list opened and closed on their own lines": "on:\n  pull_request:\n    types: [\n      opened,\n      labeled,\n    ]\n",
+            "inline list wrapped at the indent of types:": "on:\n  pull_request:\n    types: [opened,\n    closed]\n",
             "pull_request_target": self.CODE_ONLY + "  pull_request_target:\n    types: [labeled]\n",
             "quoted": "on:\n  pull_request:\n    \"types\": ['opened', 'edited']\n",
             "indented by four": "on:\n    pull_request:\n        types: [edited]\n",
@@ -300,7 +304,11 @@ class WorkflowTest(unittest.TestCase):
             # The metadata actions of OTHER triggers are not the rule: only `pull_request` decides a PR's checks.
             "issues types": self.CODE_ONLY + "  issues:\n    types: [opened, edited, labeled, closed]\n",
             "a branch filter that reads like a type": "on:\n  pull_request:\n    branches: [types-closed]\n    types: [opened]\n",
+            # The flow form of that branch filter is the shape the old awk fired on (round 5, finding 3).
+            "a branch filter that reads like a type, flow form": "on:\n  pull_request: {branches: [types-closed], types: [opened]}\n",
             "a comment naming the actions": "on:\n  pull_request:\n    types: [opened]  # not edited, labeled\n",
+            # A key that merely ends in `pull_request` is not the trigger (round 5, finding 5).
+            "a key ending in pull_request": self.CODE_ONLY + "env:\n  my_pull_request: {types: [closed]}\n",
         }
         for name, text in quiet.items():
             with self.subTest(shape=name):

@@ -518,6 +518,13 @@ put ".harness/VERSION" "$WORK/version"
 put "$LOCK_REL" "$WORK/lock"
 
 default_branch_alert
+# #313: harness-pr.yml is a seeded file, and this run creates no seeded file (--skip-seed), so say it is missing.
+# Said here, on stdout, and not only in the harness-sync.yml of this release: the weekly sync of an adopter still on
+# an older harness-sync.yml runs THIS script and pastes its log into the PR body, so that adopter is warned too.
+if [ "$SKIP_SEED" = 1 ] && [ -f "$TARGET/.github/workflows/harness.yml" ] \
+  && [ ! -f "$TARGET/.github/workflows/harness-pr.yml" ] && ! is_excluded ".github/workflows/harness-pr.yml"; then
+  printf '🟠 .github/workflows/harness-pr.yml is missing: 1.1.0 moved the pr, gate and steward jobs into that seeded workflow (#313). No automatic sync creates it. Copy templates/.github/workflows/harness-pr.yml from the harness, or run harness-sync.sh yourself without --skip-seed, and cut your own harness.yml down in the same PR. See the CHANGELOG entry for #313.\n'
+fi
 [ -z "$GITIGNORE_NOTE" ] || printf '%s\n' "$GITIGNORE_NOTE"
 [ "$MODE" != check ] || gap_report
 [ "$SKIPPED" = 0 ] || printf '  (%s entry(ies) under .github/workflows/ skipped: --skip-workflows)\n' "$SKIPPED"

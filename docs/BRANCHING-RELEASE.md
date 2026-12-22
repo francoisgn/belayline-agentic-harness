@@ -151,9 +151,10 @@ left to be discovered in the diff. The rule it breaks stays in force for every l
   unless they are listed under `exclude` in `.harness/config.json`), then editing
   their own seeded `harness.yml` to cut its trigger down and move three jobs out. Done apart, each half
   misbehaves: the copy alone makes `pr` and `gate` run twice, the edit alone leaves the project with no PR
-  hygiene and no merge gate at all. The adopter is not warned by their own repository either: the 🟠 notes that
-  name the missing file are printed by `harness-sync.yml`, itself a seeded file, so a project on 1.0.0 runs the
-  1.0.0 body — the CHANGELOG entry is the only warning. At release, the `@vX.Y.Z` references of
+  hygiene and no merge gate at all. The adopter is warned by their own sync PR, whatever release their
+  `harness-sync.yml` comes from: that workflow runs the new release's `harness-sync.sh` and pastes its log into
+  the PR body, and the script names the missing `harness-pr.yml` there — which is why that note sits in the script
+  and not only in the template workflow. At release, the `@vX.Y.Z` references of
   `templates/.github/workflows/harness-pr.yml` move with those of the other templates: a copy still calling
   `pr-hygiene.yml@v1.0.0` has neither the caller guard nor the inner one.
 
