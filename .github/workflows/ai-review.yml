@@ -206,8 +206,8 @@ jobs:
             | gsub("[[:cntrl:]]+"; " ")   # before redaction: a tab after Bearer is a space there
             | gsub("(?i)(?<k>(bearer|basic) +|x-api-key[\": =]+|token\"?[=:][ \"]*)[^ \",&]+"; "\(.k)***")
             | gsub("(sk-ant-|gh[pousr]_|github_pat_)[A-Za-z0-9_-]+|eyJ[A-Za-z0-9_.-]+"; "***")
-            | .[0:300]
-            | gsub(":(?=:)"; ": ") | gsub("##\\["; "## [")' "$FILE" 2>/dev/null)
+            | gsub(":(?=:)"; ": ") | gsub("##\\["; "## [")
+            | .[0:300]' "$FILE" 2>/dev/null)
           HINT=""
           if [[ "${CAUSE,,}" =~ billing_error|credit\ balance ]]; then
             HINT=" Billing: if the credit pays for the Messages API but not for Claude Code, set \`engine: api\` (harness 1.1.0 or later; API key or federation, REVIEW-SERVICE.md §4)."

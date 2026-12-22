@@ -139,7 +139,8 @@ this one included: a failed `claude-code` run, a turn limit that the PR's size c
 and is now green. The gate has no line for the code review, so none of its lines reports that it is missing. Its
 approval line is unchanged: the adversarial review verdict on the head is asked for as before, with the same
 exceptions ([CONVENTIONS](CONVENTIONS.md) §Pull requests). Before merging, look for the `**AI review (…)**` comment
-naming the head.
+naming the head **and** check that the run has no such warning: with the warning, a comment does not prove a complete
+review. Re-run the job, or have the head reviewed another way.
 
 One case has no warning: a run still going at the job's `timeout-minutes` (20), such as a call that hangs, is
 cancelled. The check is then not green.

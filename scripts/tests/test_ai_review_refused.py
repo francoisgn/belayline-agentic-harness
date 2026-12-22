@@ -174,6 +174,13 @@ class NotRunStepTests(unittest.TestCase):
         self.assertEqual(len(quoted), 1, summary)
         self.assertEqual(len(quoted[0]) - 4, 300)
 
+    def test_the_bound_holds_after_the_delimiters_are_broken_up(self):
+        for text in (":" * 400, "##[" * 200):
+            with self.subTest(text[:3]):
+                _, summary = self.warning([{"type": "result", "subtype": "success", "is_error": True, "result": text}])
+                quoted = [row for row in summary.splitlines() if row.startswith("    ")]
+                self.assertLessEqual(len(quoted[0]) - 4, 300)
+
 
 class WiringTests(unittest.TestCase):
     def test_no_plain_step_name_breaks_the_yaml(self):

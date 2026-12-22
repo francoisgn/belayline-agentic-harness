@@ -12,4 +12,5 @@
   is not a review.
   **Action**: if you relied on the red `AI review` check to hold a merge (the gate's CI line, or a ruleset that
   requires the check, which REVIEW-SERVICE.md advises against), look for the `**AI review (…)**` comment naming the head
-  before merging, and for the warning on the run.
+  before merging, and for the warning on the run: with the warning, the comment does not prove a complete review, so get
+  one that completes.
