@@ -12,7 +12,7 @@ lot costs a few lines per PR.
 
 | # | Item | Rule | Checked |
 |---|---|---|---|
-| 1 | **Header** | Banner (`docs/assets/header.png`, once it exists), centred title, one sentence: what the product does, for whom, the licence line, then the **technology badges** (language, framework, platform, CI, licence) on one centred row | at least one badge before the first `##` |
+| 1 | **Header** | Banner (`docs/assets/header.png`, once it exists), centred title, one sentence: what the product does, for whom, the licence line, then the **technology badges** (language, framework, platform, CI, licence) on one centred row | at least one badge before the first `##`; `header`: a centred `<h1>`, the banner not after the title, a licence link or badge, every badge in a centred block (row or table), each linked, at most 8 per row |
 | 2 | **Image** | A screenshot or an image of the product in use, with alt text | one image other than badges; alt present; local file present |
 | 3 | **Architecture** | A diagram of what is delivered: `docs/diagrams/architecture.svg`, `.excalidraw` source versioned next to it | `.svg` image + `.excalidraw` of the same name |
 | 4 | **Progress** | A table, one row per lot (or milestone), between the markers `harness:begin progress` / `harness:end progress` | markers, table, every `LOT-…` of `docs/LOTS.md` cited |
@@ -127,7 +127,7 @@ for a short flow in an internal doc; for the README, `"architecture": "any"` acc
 In `.harness/config.json`; absent = everything on.
 
 ```json
-"readme": { "badges": true, "image": true, "architecture": "excalidraw", "progress": true,
+"readme": { "badges": true, "header": true, "image": true, "architecture": "excalidraw", "progress": true,
             "quickstart": true, "contributing": true }
 ```
 
@@ -136,5 +136,7 @@ In `.harness/config.json`; absent = everything on.
 - The seeded `README.md` also carries the reader's layout: a commented banner slot, `## How it works` (the diagram,
   then the same facts as text, for agents that do not see images) and a `## Source map` between
   `<!-- readme:begin sitemap -->` markers. They are suggestions, not checked.
+- `"header"` also takes an object that switches its rules off one by one: `{"licence": false}` for a repository
+  without a licence, `{"max": false}`, and so on (`title`, `banner`, `licence`, `row`, `links`, `max`).
 - `"readme": false` switches everything off (configuration repository, internal library without lots).
 - A README already in place is not replaced: `readme-check.py` lists the gaps, the project chooses which to close.
