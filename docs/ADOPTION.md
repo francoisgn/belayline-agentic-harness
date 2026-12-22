@@ -280,9 +280,12 @@ Other keys, read by the hooks and the skills (missing: default values):
 | `batches.enabled`, `batches.prefix` | `false`, `"batch/"` | Off: no batch rule. `true` (with `batch-prefix` in `harness-pr.yml`): the merge gate accepts a slice (PR into `<prefix><key>`) with no adversarial verdict, the intent review being given once on the batch PR, and asks the batch PR for no open slice ([CONVENTIONS](CONVENTIONS.md#batches-by-intent-opt-in)). To keep it off: leave the key out or `false` |
 | `coderabbit.agent_requests_review` | `false` | `true`: `/review-round` posts `@coderabbitai review` itself, once per ready head the bot has not reviewed, never on a draft ([REVIEW-SERVICE](REVIEW-SERVICE.md#5-coderabbit-in-a-harness-project) §5); `false`: it asks the operator |
 
-`branch_model` and `language` are read by prose and agents only. `integration_branch` is also read by
+`language` is read by prose and agents only. `branch_model` is read by prose and agents, by `harness-sync.sh` (on `B` the seeded
+`harness-pr.yml` gets an empty `flow`, and a `flow` that contradicts the model is named at every run) and by the
+`forbidden flow` message of `pr-hygiene.yml`. `integration_branch` is also read by
+`merge-gate.yml` (the scope of the `merge-gate` status, #299),
 `harness-sync.sh`, the session-start hook, `flow-metrics.py` (the branch the CI-health report watches),
-`doc-steward.yml` and the relay's `config` job; the merge gate and the other scripts ignore it.
+`doc-steward.yml` and the relay's `config` job; the gate and other scripts ignore it.
 The sections of the scripts that have their own settings are in their rows above or in their script's row of
 [What the project receives](#what-the-project-receives): `ghas` (`licensed`), `job_timeout` (`exceptions`, `ceiling`),
 `toolchain_parity` (`setup_script`, `tools`, `ignore`), `xcodebuild_signing` (`allow`); each script's docstring has the details.

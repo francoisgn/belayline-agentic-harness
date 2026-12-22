@@ -18,6 +18,11 @@ name: Merge gate (reusable)
 # status through the API, and a `pull_request` run uses the PR's own `harness-pr.yml`: when the check is required, pin
 # its source to GitHub Actions (ruleset `integration_id` 15368; repo-settings.py does it for a `merge-gate` entry of
 # repo-settings.json, ADOPTION.md › Repository settings "as code"), and the post-merge run below records what went past.
+# Scope of the status (#299): PRs into the integration branch (`.harness/config.json` › integration_branch, else the
+# `ref` input, else the default branch), `hotfix/*` PRs and, with batches on, slices. On any other PR, a promotion
+# (`develop → beta`) for one, only a real green is published: never a red status; a status the head already carries is
+# turned `pending`, so no earlier green outlives a gate that no longer passes. Checked here, not in the caller's `if`:
+# an `issue_comment` payload has no base branch. A PR or config that cannot be read counts as in scope.
 # Switch off: `.harness/config.json` › merge_gate.status_check: false (the job then only prints a notice).
 # Cost: one Linux job of a few seconds per PR event or PR comment.
 on:
@@ -69,6 +74,8 @@ jobs:
           PR: ${{ github.event.pull_request.number || github.event.issue.number || github.event.workflow_run.pull_requests[0].number }}
           MERGED: ${{ github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          INPUT_REF: ${{ inputs.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           if [ -z "$PR" ]; then echo "::notice::no pull request for this event (e.g. a run of a fork's PR): gate skipped"; exit 0; fi
           if [ ! -f "$SCRIPT" ]; then echo "::notice::$SCRIPT not vendored on this branch: gate skipped"; exit 0; fi
@@ -136,6 +143,28 @@ jobs:
             3) state=pending ;;
             *) state=error ;;
           esac
+          if [ "$rc" != "0" ]; then
+            pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '[.base.ref, .head.ref] | join(" ")') || pr=""
+            read -r base branch <<<"$pr"
+            integration="" batch=""
+            if [ -f "$CONFIG" ]; then
+              integration=$(jq -r '.integration_branch // empty' "$CONFIG") || base=""
+              batch=$(jq -r 'if .batches.enabled? == true then .batches.prefix // "batch/" else empty end' "$CONFIG") || base=""
+            fi
+            integration="${integration:-${INPUT_REF:-$DEFAULT_BRANCH}}"
+            if [ -n "$base" ] && [ "$base" != "$integration" ] && [[ $branch != hotfix/* ]] \
+              && { [ -z "$batch" ] || [[ $base != "$batch"* ]]; }; then
+              earlier=$(gh api "repos/$GITHUB_REPOSITORY/commits/$head/statuses?per_page=100" --paginate \
+                --jq '.[] | select(.context == "merge-gate") | .state') || earlier=unknown
+              if [ -z "$earlier" ]; then
+                echo "::notice::base $base is not the integration branch $integration and $branch is not a hotfix: no merge-gate status"
+                exit 0
+              fi
+              state=pending
+              last="not judged: base $base is not the integration branch"
+              last="${last:0:138}"
+            fi
+          fi
           gh api "repos/$GITHUB_REPOSITORY/statuses/$head" -f state="$state" -f context=merge-gate \
             -f description="$last" -f target_url="$RUN_URL" >/dev/null
           echo "merge-gate: $state on $head"
