@@ -420,6 +420,59 @@ cp "$WORK/config.good" "$T/.harness/config.json"
 [ -f "$T/.github/workflows/harness-pr.yml" ] || fail "#313: a seeding run must re-create harness-pr.yml"
 ok "#313: missing harness-pr.yml named on stdout, only when no run of the sync will create it"
 
+# #312: branch model B has one integration branch, so the seeded `flow` must be empty; model A keeps the template's.
+# The sync also names a `flow` that contradicts `branch_model`, in harness-pr.yml and in a pre-1.1.0 harness.yml that
+# still holds the pr job: adopters read that line in the body of their weekly sync PR, which strips backticks.
+T_KEEP="$T"
+FLOW_A='beta:develop beta:hotfix/* master:beta master:hotfix/*'
+NOTE312='contradicts branch_model'
+model() { mkdir -p "$T/.harness"; printf '{"integration_branch": "master", "branch_model": "%s"}\n' "$1" >"$T/.harness/config.json"; }
+flow_of() { sed -n 's/^      flow: //p' "$1"; }
+notes() { grep "$NOTE312" "$WORK/out"; }
+T="$WORK/model-b"; git init -q -b master "$T"; model B
+[ "$(run)" = 0 ] || fail "#312 model B adoption: $(cat "$WORK/out")"
+[ "$(flow_of "$T/.github/workflows/harness-pr.yml")" = '""' ] || fail "#312: model B seed carries flow $(flow_of "$T/.github/workflows/harness-pr.yml")"
+! notes || fail "#312: note on a freshly seeded model B project"
+[ "$(run --check)" = 0 ] || fail "#312: model B seed is not stable under --check: $(cat "$WORK/out")"
+T="$WORK/model-a"; git init -q -b develop "$T"; mkdir -p "$T/.harness"; cp "$ROOT/templates/.harness/config.json" "$T/.harness/config.json"
+[ "$(run)" = 0 ] || fail "#312 model A adoption: $(cat "$WORK/out")"
+[ "$(flow_of "$T/.github/workflows/harness-pr.yml")" = "\"$FLOW_A\"" ] || fail "#312: model A seed lost its flow"
+! notes || fail "#312: note on a model A project that keeps the seed"
+W="$T/.github/workflows/harness-pr.yml"; cp "$W" "$WORK/pr.a"
+# Model A with the guard emptied
+sed 's/^      flow: .*/      flow: ""/' "$WORK/pr.a" >"$W"
+[ "$(run --skip-seed)" = 0 ] && grep -q 'harness-pr.yml' <<<"$(notes)" || fail "#312: empty flow on model A not reported: $(cat "$WORK/out")"
+# Copied by hand on a model B project: the model A value, reported in every mode, exit codes unchanged
+cp "$WORK/pr.a" "$W"; model B
+for MODE_FLAG in --skip-seed --dry-run --check; do
+  RC="$(run $MODE_FLAG)"
+  [ "$RC" = 0 ] && grep -q 'harness-pr.yml' <<<"$(notes)" || fail "#312 $MODE_FLAG (exit $RC): model A flow on model B not reported: $(cat "$WORK/out")"
+  ! grep -q '`' <<<"$(notes)" || fail "#312 note carries a backtick: the sync PR body strips them"
+done
+# A flow of the project's own, naming no model A promotion, is left alone on model B
+sed 's|^      flow: .*|      flow: "master:feat/* master:fix/*"|' "$WORK/pr.a" >"$W"
+[ "$(run --skip-seed)" = 0 ] && ! notes || fail "#312: project-specific model B flow reported"
+# 1.0.0 layout: the pr job is still in harness.yml, with no harness-pr.yml (and no workflow update allowed)
+rm "$W"
+cat >"$T/.github/workflows/harness.yml" <<'YML'
+name: Harness
+on:
+  pull_request:
+jobs:
+  pr:
+    uses: francoisgn/belayline-agentic-harness/.github/workflows/pr-hygiene.yml@v1.0.0
+    with:
+      # flow: ""
+      flow: 'beta:develop beta:hotfix/* master:beta master:hotfix/*'   # seeded
+      ledger-label: ""
+YML
+[ "$(run --skip-seed --skip-workflows)" = 0 ] && [ "$(notes | wc -l | tr -d ' ')" = 1 ] && grep -q 'workflows/harness.yml' <<<"$(notes)" \
+  || fail "#312: model A flow in a 1.0.0 harness.yml not reported: $(cat "$WORK/out")"
+sed 's/^      flow: .*/      flow: ""/' "$T/.github/workflows/harness.yml" >"$WORK/h" && cp "$WORK/h" "$T/.github/workflows/harness.yml"
+[ "$(run --skip-seed)" = 0 ] && ! notes || fail "#312: note on model B with an empty flow"
+T="$T_KEEP"
+ok "#312: flow seeded from branch_model; a contradicting flow is named, exit codes unchanged"
+
 # Claude Code's local settings file stays out of git (#113): .gitignore created, or completed once at its end with the
 # project's lines kept in order; a tracked or deliberately un-ignored file is reported and left alone (no git rm).
 GE='**/.claude/settings.local.json'
