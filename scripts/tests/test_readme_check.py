@@ -10,10 +10,22 @@ spec = importlib.util.spec_from_file_location("readme_check", ROOT / "scripts" /
 rc = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(rc)
 
-GOOD = """# Project
+BANNER = """<p align="center">
+  <img src="docs/assets/header.png" width="100%" alt="Project banner: a compass on a map">
+</p>
 
-![Swift](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)
+"""
+BADGE_ROW = """<p align="center">
+  <a href="Package.swift"><img alt="Swift 6.2" src="https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white"></a>
+</p>
+"""
+GOOD = BANNER + """<h1 align="center">Project</h1>
 
+<p align="center"><strong>What it does, for whom.</strong></p>
+
+<p align="center"><sub>license <a href="LICENSE">MIT</a></sub></p>
+
+""" + BADGE_ROW + """
 > One sentence.
 
 ## Architecture
@@ -48,6 +60,8 @@ class ReadmeCheckTests(unittest.TestCase):
         (root / "docs/diagrams/architecture.svg").write_text("<svg/>", encoding="utf-8")
         (root / "docs/diagrams/architecture.excalidraw").write_text("{}", encoding="utf-8")
         (root / "CONTRIBUTING.md").write_text("# Contributing\n", encoding="utf-8")
+        (root / "docs/assets").mkdir(parents=True)
+        (root / "docs/assets/header.png").write_bytes(b"\x89PNG")
         if readme is not None:
             (root / "README.md").write_text(readme, encoding="utf-8")
         if config is not None:
@@ -64,9 +78,58 @@ class ReadmeCheckTests(unittest.TestCase):
         self.assertTrue(any("README.md: missing" in e for e in rc.check(self.project(readme=None))))
 
     def test_badge_must_sit_in_the_header(self):
-        moved = GOOD.replace("![Swift](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)\n", "") \
-            + "\n![Swift](https://img.shields.io/badge/Swift-6.2-F05138)\n"
+        moved = GOOD.replace(BADGE_ROW, "") + "\n![Swift](https://img.shields.io/badge/Swift-6.2-F05138)\n"
         self.assertTrue(any("badge" in e for e in rc.check(self.project(moved))))
+
+    def header_errors(self, readme, config=None):
+        return [e for e in rc.check(self.project(readme, config)) if "header" in e]
+
+    def test_header_without_banner_passes(self):
+        # the banner comes "once it exists": a header without it is not a gap
+        self.assertEqual(self.header_errors(GOOD.replace(BANNER, "")), [])
+
+    def test_header_banner_comes_before_the_title(self):
+        late = GOOD.replace(BANNER, "").replace("<h1 align=\"center\">Project</h1>\n",
+                                                 "<h1 align=\"center\">Project</h1>\n\n" + BANNER)
+        self.assertTrue(any("banner" in e for e in self.header_errors(late)))
+
+    def test_header_diagram_after_the_badges_is_not_a_late_banner(self):
+        diagram = GOOD.replace("> One sentence.", "> One sentence.\n\n![Architecture: three layers](docs/diagrams/architecture.svg)")
+        self.assertEqual(self.header_errors(diagram), [])
+
+    def test_header_title_is_a_centred_h1(self):
+        plain = GOOD.replace('<h1 align="center">Project</h1>', "# Project")
+        self.assertTrue(any("centred <h1>" in e for e in self.header_errors(plain)))
+
+    def test_header_shows_the_licence(self):
+        gone = GOOD.replace('<p align="center"><sub>license <a href="LICENSE">MIT</a></sub></p>\n', "")
+        self.assertTrue(any("licence" in e for e in self.header_errors(gone)))
+        # a licence badge linked to the file is a licence line too
+        badge = gone.replace("</a>\n</p>", '</a>\n  <a href="LICENSE"><img alt="license: MIT" '
+                             'src="https://img.shields.io/badge/license-MIT-blue"></a>\n</p>')
+        self.assertEqual(self.header_errors(badge), [])
+
+    def test_header_badges_sit_on_one_centred_row(self):
+        bare = GOOD.replace(BADGE_ROW, "![Swift](https://img.shields.io/badge/Swift-6.2-F05138)\n")
+        self.assertTrue(any("one centred row" in e for e in self.header_errors(bare)))
+        two = GOOD.replace(BADGE_ROW, BADGE_ROW + "\n" + BADGE_ROW)
+        self.assertTrue(any("one centred row" in e for e in self.header_errors(two)))
+
+    def test_header_badges_link_to_their_evidence(self):
+        unlinked = GOOD.replace('<a href="Package.swift"><img', "<img").replace('logoColor=white"></a>',
+                                                                                 'logoColor=white">')
+        self.assertTrue(any("link" in e for e in self.header_errors(unlinked)))
+
+    def test_header_holds_at_most_eight_badges(self):
+        line = BADGE_ROW.splitlines()[1]
+        nine = GOOD.replace(BADGE_ROW, '<p align="center">\n' + "\n".join([line] * 9) + "\n</p>\n")
+        self.assertTrue(any("at most 8" in e for e in self.header_errors(nine)))
+
+    def test_header_check_can_be_switched_off(self):
+        plain = GOOD.replace('<h1 align="center">Project</h1>', "# Project").replace(
+            BADGE_ROW, "![Swift](https://img.shields.io/badge/Swift-6.2-F05138)\n")
+        self.assertNotEqual(self.header_errors(plain), [])
+        self.assertEqual(self.header_errors(plain, {"readme": {"header": False}}), [])
 
     def test_missing_image_file_and_alt_are_reported(self):
         errors = rc.check(self.project(GOOD + "\n![](docs/images/absent.png)\n"))
@@ -130,11 +193,11 @@ class ReadmeCheckTests(unittest.TestCase):
 
     def test_each_point_can_be_switched_off(self):
         bare = "# Project\n\nNothing else.\n"
-        off = {"badges": False, "image": False, "architecture": False, "progress": False, "quickstart": False,
-               "contributing": False}
+        off = {"badges": False, "header": False, "image": False, "architecture": False, "progress": False,
+               "quickstart": False, "contributing": False}
         self.assertEqual(rc.check(self.project(bare, {"readme": off})), [])
         self.assertEqual(rc.check(self.project(bare, {"readme": False})), [])
-        self.assertEqual(len(rc.check(self.project(bare))), 6)
+        self.assertEqual(len(rc.check(self.project(bare))), 8)   # header: title and licence line
 
     def test_unknown_setting_is_refused(self):
         with self.assertRaises(ValueError):

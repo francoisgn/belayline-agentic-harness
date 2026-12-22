@@ -3,6 +3,9 @@
 
 Verifies the points below; each one can be switched off in `.harness/config.json` › `readme` (`false` cuts them all):
 - badges        header (before the first `## `) with at least one technology badge;
+- header        the header's shape (README-STANDARD §1-2): the banner, if any, before the title; a centred `<h1>`;
+                a licence line or badge linked to the licence file; every badge on one centred `<p align="center">`
+                row, each inside a link to its evidence, at most 8;
 - image         at least one image besides badges; every image has an alternative text; every local image exists;
 - architecture  an architecture diagram: a `.svg` image whose `.excalidraw` source is versioned next to it
                 (`"architecture": "any"` accepts any image or a Mermaid block);
@@ -20,7 +23,7 @@ import pathlib
 import re
 import sys
 
-DEFAULTS = {"badges": True, "image": True, "architecture": "excalidraw", "progress": True, "quickstart": True,
+DEFAULTS = {"badges": True, "header": True, "image": True, "architecture": "excalidraw", "progress": True, "quickstart": True,
             "contributing": True}
 ARCHITECTURE_VALUES = ("excalidraw", "any", False, True)   # True: the default, Excalidraw; compared with their type
 BADGE_HOSTS = ("img.shields.io", "badgen.net", "badge.fury.io", "/badge.svg", "/badges/")
@@ -97,6 +100,43 @@ def progress_block(text):
     return text[start + len(BEGIN):end] if 0 <= start < end else None
 
 
+CENTRED_P = re.compile(r"""<p\b[^>]*\balign\s*=\s*["']center["'][^>]*>(.*?)</p>""", re.I | re.S)
+LINKED_IMAGE = re.compile(r"<a\b[^>]*\bhref\s*=[^>]*>\s*(<img\b[^>]*>)\s*</a>", re.I)
+TITLE = re.compile(r"<h1\b[^>]*>|^#\s+\S", re.I | re.M)
+LICENCE_LINK = re.compile(r"""(?:href\s*=\s*["']|\]\()(?:\./)?LICEN[CS]E(?:\.\w+)?["')]""", re.I)
+MAX_BADGES = 8
+
+
+def header_gaps(name, header):
+    """Gaps in the shape of the header (README-STANDARD §1-2); `header` is the visible text before the first `##`."""
+    gaps = []
+    title = TITLE.search(header)
+    if not title or not re.match(r"""<h1\b[^>]*\balign\s*=\s*["']center["']""", title.group(0), re.I):
+        gaps.append(f"{name}: header title is not a centred <h1> (<h1 align=\"center\">)")
+    if title:
+        # the banner zone ends with the badge row (or the title when there is none): a diagram after it is content
+        rest = header[title.end():]
+        zone_end = max((m.end() for m in CENTRED_P.finditer(rest) if any(is_badge(t) for _, t in images(m.group(1)))),
+                       default=0)
+        late = [t for alt, t in images(rest[:zone_end]) if not is_badge(t)]
+        if late:
+            gaps.append(f"{name}: header banner after the title ({late[0]}): the banner comes first")
+    if not LICENCE_LINK.search(header):
+        gaps.append(f"{name}: header without a licence line (a link to the LICENSE file, or a licence badge)")
+    badges = [t for _, t in images(header) if is_badge(t)]
+    rows = [row for row in CENTRED_P.findall(header) if any(is_badge(t) for _, t in images(row))]
+    in_row = [t for _, t in images(rows[0]) if is_badge(t)] if rows else []
+    if badges and (len(rows) != 1 or len(in_row) != len(badges)):
+        gaps.append(f"{name}: header badges not on one centred row (one <p align=\"center\"> holding them all)")
+    linked = [t for tag in LINKED_IMAGE.findall(header) for _, t in images(tag) if is_badge(t)]
+    unlinked = len(badges) - len(linked)
+    if unlinked > 0:
+        gaps.append(f"{name}: header has {unlinked} badge(s) without a link to their evidence")
+    if len(badges) > MAX_BADGES:
+        gaps.append(f"{name}: header holds {len(badges)} badges, at most {MAX_BADGES}")
+    return gaps
+
+
 def check(root, readme_name="README.md", warnings=None):
     """List of errors. `warnings` (a list) receives what is worth saying but does not fail the check."""
     conf = settings(root)
@@ -115,6 +155,8 @@ def check(root, readme_name="README.md", warnings=None):
 
     if conf["badges"] and not any(is_badge(t) for _, t in images(header)):
         errors.append(f"{readme_name}: header without a technology badge (badge before the first \"##\")")
+    if conf["header"]:
+        errors += header_gaps(readme_name, visible(header))
 
     content = [(alt, t) for alt, t in pics if not is_badge(t)]
     if conf["image"]:
