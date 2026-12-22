@@ -13,7 +13,8 @@ Lot state, first rule that applies (open issues with zero or several `status:` l
                   is `status: ready` (or claimed): work cannot move. With one ready or claimed, the blocked ones are
                   only counted: "⚪ to do (2 waiting)", "🔵 in progress (2 waiting)"
   ⏸ on hold      `status: on-hold` (held by a decision, not a dependency), when none of the above applies
-  ⚪ to do        otherwise
+  🔵 in progress  a sub-issue is closed, nobody is on the rest: started, like a milestone with a closed issue
+  ⚪ to do        otherwise: nothing closed
 An epic with no sub-issue is a leaf lot (a project that tracks each lot as one issue): its state comes from the issue
 itself by the same rules, its progress is 1/1 (closed = 🟢 shipped) or 0/1, and there is no ⚠ for the missing sub-issues.
 A leaf epic closed as not planned or duplicate is not a row (it never shipped). An umbrella epic, whose sub-issues are all `type: epic` themselves, is not a row: its lots are.
@@ -145,6 +146,8 @@ def lot_row(epic, subs, pulls):
         state = "🔴 blocked"
     elif ON_HOLD in statuses:
         state = "⏸ on hold"
+    elif done:   # started, nobody on the rest: same rule as milestone_row
+        state = "🔵 in progress" + waiting
     elif sub_blocked:
         state = "⚪ to do" + waiting
     else:
