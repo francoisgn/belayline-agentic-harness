@@ -130,7 +130,9 @@ merge gate may post no status (#312); and a green `AI review` check no longer me
        with your CI workflow names, or a required `merge-gate` stays `pending` after CI until the next PR comment;
      - delete the `pr`, `gate` and `steward` jobs from it — they are now in `harness-pr.yml`, with the same keys,
        the same inputs and the same check names; copy your own `with:` values across (`flow`, `ledger-label`,
-       `lanes`, `batch-prefix`, `ref`, the steward's model and secrets);
+       `lanes`, `batch-prefix`, `ref`, the steward's model and secrets). `steward` is commented out there: uncomment
+       it if you had it enabled. A job of your own that runs on a removed event moves to that file too, or it stops
+       running without a word;
      - delete `&& !contains(fromJSON('["edited", "labeled", "unlabeled", "closed"]'), github.event.action)` from
        the `if:` of each job you enabled among `docs`, `security`, `rules` and `review`, leaving
        `if: github.event_name == 'pull_request'` (`security` keeps its weekly `schedule` clause).
