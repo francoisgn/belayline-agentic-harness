@@ -107,8 +107,14 @@ Stable (only a MAJOR breaks them):
 - the manifest modes (`copy`, `tree`, `block`, `seed`, `jsonmerge`, `refbump`) and the vendored paths: `.harness/`,
   `.claude/skills/`, `.claude/agents/`, `.claude/settings.json` and the managed blocks of `AGENTS.md` and `CLAUDE.md`;
 - the file names and inputs of the reusable workflows (except the inputs of the features below), the `REPO_ADMIN_TOKEN`
-  secret, the job names of the `harness.yml`, `harness-relay.yml` and `harness-sync.yml` templates, and the
-  `merge-gate` status context;
+  secret, the job names of the `harness.yml`, `harness-pr.yml`, `harness-relay.yml` and `harness-sync.yml`
+  templates — the seeded workflows — and the `merge-gate` status context. **Which seeded file a job sits in is part
+  of this**: moving a job from one to another leaves an adopter's own seeded copy untouched and therefore unfixed,
+  so it is a MAJOR — except where a release is recorded below as a deviation: 1.1.0 moved `pr`, `gate` and
+  `steward` out of `harness.yml` into `harness-pr.yml` in a MINOR (#313, [§ Recorded deviations](#recorded-deviations));
+- the **job names of the reusable workflows** (`scan`'s `name:` and the others): a required context is
+  `caller / called`, so renaming one of them breaks every ruleset that requires it. Their `if:` conditions are not
+  stable;
 - the names of the skills and of the agents under `plugins/harness/`.
 
 Not covered (a MINOR may change them; the CHANGELOG says so, with its Action):
@@ -125,6 +131,32 @@ Not covered (a MINOR may change them; the CHANGELOG says so, with its Action):
   (those of `harness-relay.yml` included, not its job names);
 - the output text of the scripts: read their exit codes;
 - coding agents other than Claude Code: the `AGENTS.md` block is not verified with them.
+
+### Recorded deviations
+
+A deviation is a release that breaks a rule above on purpose. It is listed here, with its reason, rather than
+left to be discovered in the diff. The rule it breaks stays in force for every later release.
+
+- **1.1.0 (#313)** — moved `pr`, `gate` and `steward` out of `harness.yml` into the new seeded `harness-pr.yml`
+  without going to 2.0.0, against the rule that which seeded file a job sits in is stable. The maintainer took
+  that call knowing the cost. The bug fixed is a required check that a title, body or label edit left
+  "Expected — waiting for status to be reported", so a PR with everything green stayed `blocked`; the only other
+  shape measured for the fix published that context as `skipped`, which GitHub counts as successful, and so would
+  have turned a red or still-running security scan green on a label. The harness refuses that for its own gate
+  (`flow-metrics.py`, `latest_runs`, #249/#280) and would not ship it here. 1.0.0 was one day old. What it costs
+  an adopter is both steps of this release's **Action** in the CHANGELOG, and no *automatic* sync performs either
+  of them: **copying `harness-pr.yml` into `.github/workflows/` by hand** (the weekly sync always runs with
+  `--skip-seed`, so it never creates a seeded file, whatever `HARNESS_SYNC_WORKFLOWS` is set to; a local run of
+  `harness-sync.sh` without that flag does create it, along with every other seeded file the project deleted,
+  unless they are listed under `exclude` in `.harness/config.json`), then editing
+  their own seeded `harness.yml` to cut its trigger down and move three jobs out. Done apart, each half
+  misbehaves: the copy alone makes `pr` and `gate` run twice, the edit alone leaves the project with no PR
+  hygiene and no merge gate at all. The adopter is warned by their own sync PR, whatever release their
+  `harness-sync.yml` comes from: that workflow runs the new release's `harness-sync.sh` and pastes its log into
+  the PR body, and the script names the missing `harness-pr.yml` there — which is why that note sits in the script
+  and not only in the template workflow. At release, the `@vX.Y.Z` references of
+  `templates/.github/workflows/harness-pr.yml` move with those of the other templates: a copy still calling
+  `pr-hygiene.yml@v1.0.0` has neither the caller guard nor the inner one.
 
 ## Binary artefacts
 Heavy delivery outputs that are not code (store visuals, videos, signed builds, PDFs) never go in git, even on a

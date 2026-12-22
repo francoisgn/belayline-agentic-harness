@@ -68,7 +68,15 @@ python3 "$T/.harness/scripts/xcodebuild-signing.py" --root "$T" >"$WORK/signing"
   || fail "xcodebuild-signing.py not vendored or failing without an xcodebuild call: $(cat "$WORK/signing")"
 PIN="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null) # v$(cat "$ROOT/VERSION")"
 if [ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ] || ! git -C "$ROOT" rev-parse HEAD >/dev/null 2>&1; then PIN="v$(cat "$ROOT/VERSION")"; fi
-[ "$(grep -c "belayline-agentic-harness/.github/workflows/.*@$PIN\$" "$T/.github/workflows/harness.yml")" = 11 ] || fail "refbump ($PIN)"
+# Both seeded workflows are refbumped, and every reference the template ships is pinned (counted from the template,
+# so moving a job from one file to the other, as #313 did, needs no number changed here).
+for W in harness.yml harness-pr.yml; do
+  EXPECTED="$(grep -c "belayline-agentic-harness/.github/workflows/.*@v" "$ROOT/templates/.github/workflows/$W")"
+  [ "$EXPECTED" -gt 0 ] || fail "no reference to refbump in templates/.github/workflows/$W"
+  [ "$(grep -c "belayline-agentic-harness/.github/workflows/.*@$PIN\$" "$T/.github/workflows/$W")" = "$EXPECTED" ] \
+    || fail "refbump of $W ($PIN): expected $EXPECTED"
+done
+[ -f "$T/.github/workflows/harness-pr.yml" ] || fail "harness-pr.yml not seeded (#313)"
 ok "first sync: block, docs, skills, hooks, JSON merge, refbump"
 
 [ "$(run)" = 0 ] && grep -q 'Up to date' "$WORK/out" || fail "second sync not idempotent: $(cat "$WORK/out")"
@@ -391,6 +399,26 @@ ok "unreadable config.json refused"
 
 [ "$(run --skip-workflows --skip-seed)" = 0 ] || fail "--skip-workflows"
 ok "--skip-workflows / --skip-seed"
+
+# #313: harness-pr.yml is seeded, so a run with --skip-seed never creates it. The note is on the script's stdout, not
+# only in the harness-sync.yml of this release: an adopter whose own harness-sync.yml predates 1.1.0 runs THIS script
+# from its weekly sync and pastes this log into the PR body, so that adopter is warned too. The body strips backticks
+# (`sed 's/`//g'`), hence none in the note.
+NOTE313='harness-pr.yml is missing'
+[ "$(run --skip-seed)" = 0 ] && ! grep -q "$NOTE313" "$WORK/out" || fail "#313 note printed while harness-pr.yml is there"
+mv "$T/.github/workflows/harness-pr.yml" "$WORK/harness-pr.yml"
+[ "$(run --skip-seed --skip-workflows)" = 0 ] && grep -q "$NOTE313" "$WORK/out" || fail "#313: missing harness-pr.yml not reported"
+grep -q '`' <<<"$(grep "$NOTE313" "$WORK/out")" && fail "#313 note carries a backtick: the sync PR body strips them"
+[ "$(run --skip-seed)" = 0 ] && grep -q "$NOTE313" "$WORK/out" || fail "#313 note must not depend on --skip-workflows"
+mv "$T/.github/workflows/harness.yml" "$WORK/harness.yml"
+[ "$(run --skip-seed)" = 0 ] && ! grep -q "$NOTE313" "$WORK/out" || fail "#313 note on a target without harness.yml (first adoption)"
+mv "$WORK/harness.yml" "$T/.github/workflows/harness.yml"
+python3 -c 'import json,sys; p=sys.argv[1]; c=json.load(open(p)); c.setdefault("exclude",[]).append(".github/workflows/harness-pr.yml"); json.dump(c,open(p,"w"))' "$T/.harness/config.json"
+[ "$(run --skip-seed)" = 0 ] && ! grep -q "$NOTE313" "$WORK/out" || fail "#313 note on an excluded harness-pr.yml"
+cp "$WORK/config.good" "$T/.harness/config.json"
+[ "$(run)" = 0 ] && ! grep -q "$NOTE313" "$WORK/out" || fail "#313 note on a seeding run, which creates the file"
+[ -f "$T/.github/workflows/harness-pr.yml" ] || fail "#313: a seeding run must re-create harness-pr.yml"
+ok "#313: missing harness-pr.yml named on stdout, only when no run of the sync will create it"
 
 # Claude Code's local settings file stays out of git (#113): .gitignore created, or completed once at its end with the
 # project's lines kept in order; a tracked or deliberately un-ignored file is reported and left alone (no git rm).

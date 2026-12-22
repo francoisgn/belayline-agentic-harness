@@ -97,6 +97,10 @@ permissions:
 jobs:
   check:
     name: Flow, issue, changelog
+    # Open PRs only: a label set on a merged PR (`ledger: done` by the steward) must not run the hygiene
+    # again. The guard lives here, not on the caller job, so the `caller / Flow, issue, changelog` check run
+    # exists (skipped = successful) instead of vanishing on a `closed` event (#313).
+    if: github.event_name != 'pull_request' || (github.event.action != 'closed' && github.event.pull_request.state == 'open')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

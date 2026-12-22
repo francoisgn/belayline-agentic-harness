@@ -1,0 +1,114 @@
+name: Harness PR
+
+# The harness jobs that MUST see a PR's text, its labels and its close: PR hygiene, the merge gate, the doc steward.
+# Project file: adapt it freely; harness-sync.sh only rewrites the `@…` references below (refbump mode), pinned to
+# the SHA of the harness commit with the tag as a comment (`@<sha> # vX.Y.Z`), like any action.
+# Budget: Linux jobs of a few seconds (1 min billed each); nothing on macOS.
+#
+# Why a second file (#313). GitHub judges a required check against the latest check suite of the WORKFLOW that
+# produces it, and `skipped` counts as success. So a workflow that both (a) runs on `edited`, `labeled`, `unlabeled`
+# or `closed` and (b) produces a required context is unsafe either way: skip the caller job and the context vanishes
+# ("Expected — waiting for status to be reported"); let the caller run and have the reusable workflow skip its own
+# job and the context is published GREEN, superseding a red or still-running scan on the same head. A label is enough
+# to do it. The split removes the choice: the metadata actions live HERE, in a workflow that produces no required
+# context, and `harness.yml` — which owns `docs / …`, `security / …` and the rest — is started only by a change of
+# code. Keep it that way: never add a required check to this file, and never add `edited`, `labeled`, `unlabeled` or
+# `closed` to the `pull_request` types of a workflow whose jobs produce one (ADOPTION.md § Repository settings).
+#
+# No job key of this file exists in harness.yml and no job key of harness.yml exists here: two files must not publish
+# the same check name (CONVENTIONS.md § Pull requests).
+# `issues`/`issue_comment` events only trigger the copy of this file present on the repository's default branch.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review, labeled, unlabeled, closed]   # labels: ledger check; closed: merge-gate record, doc steward
+  issue_comment:   # merge gate: a verdict or a `/merge-override` on a PR re-runs the gate (default-branch copy only)
+    types: [created, edited, deleted]
+  schedule:
+    # Repeated verbatim in the condition of the `steward` job (github.event.schedule): changing it here without
+    # changing it there silently disables the weekly doc audit.
+    - cron: "47 5 * * 1"   # weekly: doc audit, if that job is enabled
+  # Merge gate: uncomment and list the project's CI workflows, otherwise the `merge-gate` status stays "pending" after
+  # a push until the next PR comment (default-branch copy only; a fork's PR has no run to follow).
+  # workflow_run:
+  #   workflows: ["CI"]
+  #   types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  pr:
+    # Open PRs only (a label set on a merged PR must not run the hygiene again): that guard is inside pr-hygiene.yml,
+    # not here, so `pr / Flow, issue, changelog` is published on every PR event instead of disappearing on `closed`.
+    # The hygiene really runs on `edited`, `labeled` and `unlabeled` — that is why this job is in this file; it is
+    # published `skipped` (green) on `closed`, and on any event where the PR is no longer open. Requiring this
+    # context is still not advised: every PR event starts this workflow, so its latest suite is decided by the last
+    # label rather than by the last push. If you already require `pr / Flow, issue, changelog`, it keeps working
+    # after the upgrade — same context name, same app, now published from the workflow "Harness PR".
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    uses: francoisgn/belayline-agentic-harness/.github/workflows/pr-hygiene.yml@v1.0.0
+    with:
+      # Model A (develop → beta → master). Model B (one integration branch): leave empty.
+      flow: "beta:develop beta:hotfix/* master:beta master:hotfix/*"
+      # Ledger (CONVENTIONS.md §Ledger): "ledger" if the project keeps one, otherwise empty. The `### Ledger` section
+      # is the entry; this label is never asked of the author (the steward writes `ledger: done`).
+      ledger-label: ""
+      # Integration branch of .harness/config.json: warns if it is not the default branch.
+      # integration-branch: "develop"
+      # Lanes, drift brief (CONVENTIONS.md §Lanes, opt-in): a ready PR names its lane; `Lane: roadmap <id>` must
+      # exist in the roadmap document on the base.
+      # lanes: true
+      # roadmap-file: docs/ROADMAP.md
+      # Batches by intent (CONVENTIONS.md §Batches, opt-in; with `.harness/config.json` › batches.enabled for the
+      # merge gate): PRs into `batch/<key>` are slices of one intent.
+      # batch-prefix: "batch/"
+
+  # Merge gate as a commit status `merge-gate` on the PR head (#233; CONVENTIONS.md › Pull requests): add `merge-gate`
+  # to the required checks of the integration branch to make every merge go through it (entry in
+  # .github/repo-settings.json, source pinned to GitHub Actions: ADOPTION.md › Repository settings "as code"). What is
+  # required there is the commit STATUS `merge-gate` that this job's script posts, never the check `gate / Merge gate`.
+  # The operator overrides with a comment `/merge-override <sha> <reason>` (reason mandatory, recorded); a merge made
+  # without the gate gets a comment asking for the reason. Off: `.harness/config.json` › merge_gate.status_check:
+  # false. Integration branch that is not the default branch: `ref: <integration branch>` (the gate is read from
+  # there, never from the PR's head).
+  gate:
+    # The merged-only rule for a `closed` PR is inside merge-gate.yml, not here (#313).
+    if: github.event_name == 'pull_request' || (github.event_name == 'issue_comment' && github.event.issue.pull_request) || github.event_name == 'workflow_run'
+    permissions:
+      contents: read
+      statuses: write
+      pull-requests: read
+      issues: write
+      checks: read
+    uses: francoisgn/belayline-agentic-harness/.github/workflows/merge-gate.yml@v1.0.0
+    # with:
+    #   ref: develop   # the integration branch, when it is not the default branch
+
+  # Doc steward (STEWARDS.md §2): after each merge into the
+  # integration branch, ONE draft docs PR (branch docs/steward) that folds the ledger and updates the files the merged
+  # PRs' `Docs:` lines name; nothing to fold → one short job, no agent. Monday: audit only (README, links, diagrams,
+  # progress block), one issue per gap. Merge pass: secret ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN, or keyless
+  # federation (the `anthropic_*` inputs, as for `review` in harness.yml), skipped with a notice without any; a merged
+  # fork PR is skipped too; the audit needs none. Never required. Settings → Actions → General: "Allow GitHub Actions
+  # to create and approve pull requests".
+  # steward:
+  #   if: (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged) || github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.event.schedule == '47 5 * * 1')
+  #   permissions:
+  #     contents: write
+  #     pull-requests: write
+  #     issues: write
+  #     id-token: write
+  #   uses: francoisgn/belayline-agentic-harness/.github/workflows/doc-steward.yml@v1.0.0
+  #   with:
+  #     mode: ${{ github.event_name == 'schedule' && 'audit' || 'merge' }}
+  #     model: claude-sonnet-5-5
+  #     # engine: api                                                             # Messages API instead of Claude Code
+  #     # anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}   # keyless: both set, secret not used
+  #     # anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+  #     # anthropic_workspace_id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}             # only for a multi-workspace rule
+  #   secrets:
+  #     ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

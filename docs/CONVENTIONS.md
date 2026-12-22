@@ -53,6 +53,20 @@ Detail and promotions: [BRANCHING-RELEASE](BRANCHING-RELEASE.md).
   8. author and reviewer models; the generation line last.
 - Do not merge yourself unless the project's policy says otherwise (depending on the project: the maintainer merges,
   or the author merges a ready and approved PR, except for risky flows).
+- **`blocked` with every check green = a required context is MISSING, not an approval** (#313). Read the PR's
+  `mergeable_state` with the list of required checks, not with the reviews: GitHub shows the missing one as
+  "Expected — waiting for status to be reported" (`gh api repos/<o>/<r>/commits/<sha>/check-runs` lists what the
+  head actually has). The usual cause: the title, the body or a label was edited after "Ready for review", on a
+  project whose `harness.yml` is still started by those actions; a skipped caller publishes no `caller / called`
+  check run, and that run, being the latest check suite of the workflow, supersedes the green one. Re-running
+  either run does not help (the metadata run stays the latest).
+  **Workaround**: convert the PR to draft, then "Ready for review" again, which starts a full run. **Fix**: the
+  workflow that owns a required check must not be started by `edited`, `labeled`, `unlabeled` or `closed` at all —
+  the jobs that need those actions live in `harness-pr.yml`, which owns none
+  ([ADOPTION](ADOPTION.md#repository-settings-as-code)). Letting the caller run and skipping the job *inside* the
+  reusable workflow is **not** a fix: the nested context is then published `skipped`, which GitHub counts as
+  successful, so a label would clear a red scan. Suspect approvals only once the required contexts are all
+  present.
 - **Merge procedure** (whoever merges): run the gate, `python3 .harness/scripts/merge-gate.py <pr>` (read-only; `ok`
   / `missing` per line: draft, mergeable, CI green on the head, adversarial APPROVED naming the head (only a verdict
   or a report whose author has `merge_gate.verdict_permission`, default write, counts), open threads,
@@ -71,8 +85,8 @@ Detail and promotions: [BRANCHING-RELEASE](BRANCHING-RELEASE.md).
   override is always annotated: a PR comment whose first line is `/merge-override <sha> <reason>` (reason
   mandatory; `merge_gate.override_permission`, default admin) turns the gate's answer into "may merge" for that head,
   the missing lines staying on record; the sha is required (the gate prints it), so an override never moves to another
-  head. With the `gate` job of `harness.yml`
-  (`merge-gate.yml`), the gate's answer is the commit status `merge-gate` (pending while only CI runs: add the `workflow_run` trigger on your CI workflows so it updates
+  head. With the `gate` job of `harness-pr.yml`
+  (`merge-gate.yml`, #313), the gate's answer is the commit status `merge-gate` (pending while only CI runs: add the `workflow_run` trigger on your CI workflows so it updates
   when CI finishes), which can be a
   required check of the integration branch: pin its source to GitHub Actions, since anyone with write access can post a
   status (`repo-settings.py` pins it when `.github/repo-settings.json` lists the check, [ADOPTION](ADOPTION.md)
