@@ -62,7 +62,7 @@ to the session; on the Mac: `gh auth login && gh auth setup-git`).
    ```
 2. **Fetch the harness** at a tag, next to the project:
    ```bash
-   git clone --depth 1 --branch v1.0.0 https://github.com/francoisgn/belayline-agentic-harness.git ../belayline
+   git clone --depth 1 --branch v1.1.0 https://github.com/francoisgn/belayline-agentic-harness.git ../belayline
    ```
 3. **Look before writing**, then apply:
    ```bash
@@ -398,7 +398,9 @@ script `.harness/scripts/repo-settings.py`) applies it at merge:
   `HARNESS_SYNC_WORKFLOWS` only lets it rewrite the `@vX.Y.Z` references of workflow files you already have. Your
   sync PR does say so even on a 1.0.0 `harness-sync.yml`: that workflow runs the new release's `harness-sync.sh`
   and pastes its log into the body, and the script names the missing file there.
-  Copy the file from `templates/.github/workflows/harness-pr.yml`, or run `harness-sync.sh` yourself without
+  Copy the file from `templates/.github/workflows/harness-pr.yml`, enable its `workflow_run` trigger, with your
+  CI workflow names, if your `harness.yml` has it active, then run `harness-sync.sh --skip-seed` from a clean clone of the harness so that its
+  references are pinned to the commit (zizmor refuses a tag; check that they show a SHA), or run `harness-sync.sh` yourself without
   `--skip-seed` (it then re-creates every other seeded file you deleted, unless you list them under `exclude` in
   `.harness/config.json`), and only then cut `harness.yml` down — the two steps belong in one PR (in between, `pr` and `gate`
   run twice and one `gate` job is cancelled by the other's concurrency group). Immediate workaround on a PR already stuck:
