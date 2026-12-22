@@ -122,11 +122,39 @@ covers). For that case both workflows take the input `engine: api` (default
 | Credentials | `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` or federation | `ANTHROPIC_API_KEY` (`x-api-key`) or federation (the script exchanges a GitHub OIDC token itself and renews before expiry or once on a 401, always from a new OIDC token, so a pass may outlast one token, [token exchange](https://platform.claude.com/docs/en/manage-claude/wif-reference#token-exchange-request); both tokens masked, never on a command line). `CLAUDE_CODE_OAUTH_TOKEN` alone → skipped with a notice |
 | Review | an agent that reads the repository, incremental after its first review | one call over the diff (`base...head`, truncated past 150 kB and then said so), the rules (`CLAUDE.md`, `AGENTS.md`, `ESSENTIALS.md`, `LESSONS.md`, project instructions) and the script **read from the base branch**, never from the PR head; one comment per head (hidden marker `belayline-ai-review head=<sha>`, a re-run posts nothing), same format; the workflow writes the verdict line itself (model the API reports, reviewed head) and refuses a reply holding a second one or a harness marker (by design also a reply line that quotes the verdict format, or starts with a verdict word and holds "head": no comment, a warning). The PR's `.gitattributes` cannot hide a change (overridden in the runner's clone); the comment lists what the model was not shown (each binary file, the diff past the cap) and the workflow adds it to the verdict line's `unverified: N`, on top of the model's own count |
 | Doc steward | an agent edits the named files | one call per file a `Docs:` line names (at most 10 per pass, 48 kB each): the file, then per PR its title, body and diff excerpt (truncated). The reply is `NO_CHANGE`, `UNPLACED: <reason>` or the whole file between two marker lines carrying a per-run nonce; it is written to that path only (relative, `.md`, existing regular file, no symlink, never `.github/`, `.harness/`, `.git/`) and never run. A truncated reply, any other text, or a file shrunk by more than half is not applied. The summary gives the lines added and removed per file; an update that removes many (over 20 % of the file and at least 5, or 20 more than it adds) is applied and listed to be checked. CRLF files stay CRLF, a file that mixes line endings is left alone |
-| Failure | the step fails | a warning, never a red run: no review comment; the steward lists every file not updated as unplaced in its docs PR or, when the pass changed nothing and opens none, in the job summary. A refusal (billing, credential, permission, model, a redirect, never followed) or an outage after one retry stops the pass |
+| Failure | review: a warning and a job summary line, not a red run ([below](#when-the-review-cannot-run)); doc steward: the step fails | a warning, never a red run: no review comment; the steward lists every file not updated as unplaced in its docs PR or, when the pass changed nothing and opens none, in the job summary. A refusal (billing, credential, permission, model, a redirect, never followed) or an outage after one retry stops the pass |
 | Cost | turns of the agent | tokens of the calls, with two thresholds for the steward, 400k tokens and 18 minutes per pass, checked before each call: the call under way may go past them (the job itself stops at 30 minutes); each call's `usage` in the job summary |
 
 PR text and diffs are untrusted data in both engines; in `api` the model only returns text, which the workflow parses
 and never executes. Switch-off: drop `engine: api`.
+
+### When the review cannot run
+
+With either engine, `ai-review.yml` does not end red when the review could not run (call refused: billing,
+authentication, rate limit, overload; outage): a red check would point at the PR. The verdict is the review comment,
+never the colour of the check: a green `AI review` with no comment on the head means **not reviewed**.
+
+**The merge gate no longer stops on such a run.** Its CI line (`merge-gate.py`) judges every check run on the head,
+this one included: a failed `claude-code` run, a turn limit that the PR's size caused included, used to be red there
+and is now green. The gate has no line for the code review, so none of its lines reports that it is missing. Its
+approval line is unchanged: the adversarial review verdict on the head is asked for as before, with the same
+exceptions ([CONVENTIONS](CONVENTIONS.md) §Pull requests). Before merging, look for the `**AI review (…)**` comment
+naming the head **and** check that the run has no such warning: with the warning, a comment does not prove a complete
+review. Re-run the job, or have the head reviewed another way.
+
+One case has no warning: a run still going at the job's `timeout-minutes` (20), such as a call that hangs, is
+cancelled. The check is then not green.
+
+- `claude-code` (default): a `::warning::` and a job summary line saying that no complete review is confirmed for the head (a comment posted
+  before the failure may be incomplete), with the error fields
+  of the action's execution file (error kind of the last answer, HTTP status, message: 300 characters, credentials redacted; never the
+  prompt). A billing refusal points to `engine: api`. The same applies to what the action refuses before it calls
+  Claude (a permission of the caller, a bot actor, its installation): no error text then, and the cause is in the
+  error annotation of the `Review` step, which the run keeps. A turn limit (`max-turns`) is reported the same way.
+- `api`: a `::warning::` naming the likely causes; the script's message is in the log.
+- Both: an invalid `engine` input or half a federation pair still fails the `Credentials` step.
+
+`doc-steward.yml` with `claude-code` still ends red when the call is refused.
 
 ## 5. CodeRabbit in a harness project
 CodeRabbit's defaults break "one review per ready head": `reviews.auto_review.auto_incremental_review` defaults to
