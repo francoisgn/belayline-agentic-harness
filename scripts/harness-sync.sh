@@ -28,6 +28,8 @@
 #                                 compliance-reviewer.md only for an enabled `spec` entry, .claude/skills/compliance-review/
 #                                 only if an entry is enabled (no config: none). A disabled one already vendored is removed
 #                                 if unmodified, otherwise reported (docs/COMPLIANCE.md §2). Must be a list.
+#   "branch_model": "B"           the seeded harness-pr.yml gets an empty `flow`; every run names a `flow` that
+#                                 contradicts the model, in harness-pr.yml or harness.yml (#312; exit codes unchanged)
 # ("language" in that file is the project's language for agents; it does not select the harness sources.)
 # Migration: a managed block still marked with the former id `cadre` gets its two marker lines rewritten to `harness`.
 # .gitignore: gets **/.claude/settings.local.json once (Claude Code's local settings can hold secrets); a tracked file
@@ -81,9 +83,10 @@ if [ "$COMMIT" != unknown ] && [ -n "$(git -C "$SRC" status --porcelain 2>/dev/n
 LOCK_REL=".harness/lock"
 : >"$WORK/exclude"
 : >"$WORK/compliance-keep"
+: >"$WORK/branch-model"
 if [ -f "$TARGET/.harness/config.json" ]; then
   command -v python3 >/dev/null 2>&1 || die "python3 is required to read .harness/config.json"
-  python3 - "$TARGET/.harness/config.json" "$WORK/exclude" "$WORK/compliance-keep" <<'PY' || die "cannot read .harness/config.json"
+  python3 - "$TARGET/.harness/config.json" "$WORK/exclude" "$WORK/compliance-keep" "$WORK/branch-model" <<'PY' || die "cannot read .harness/config.json"
 import json, sys
 config = json.load(open(sys.argv[1], encoding="utf-8"))
 with open(sys.argv[2], "w", encoding="utf-8") as f:
@@ -108,8 +111,11 @@ for raw in entries:
         keep.add(f"compliance-{entry['id'].strip()}.md")
 with open(sys.argv[3], "w", encoding="utf-8") as f:
     f.writelines(k + "\n" for k in sorted(keep))
+with open(sys.argv[4], "w", encoding="utf-8") as f:
+    f.write(str(config.get("branch_model") or "").strip().upper() + "\n")
 PY
 fi
+BRANCH_MODEL="$(cat "$WORK/branch-model")"   # "A", "B", or empty when the project does not say
 LOCK_VERSION="" LOCK_COMMIT=""
 if [ -f "$TARGET/$LOCK_REL" ]; then
   LOCK_VERSION="$(awk -F'\t' '$1 == "version" { print $2; exit }' "$TARGET/$LOCK_REL")"
@@ -303,6 +309,11 @@ do_seed() {
   local src="$1" rel="$2"
   if [ "$SKIP_SEED" = 1 ] || [ -e "$TARGET/$rel" ]; then return 0; fi
   src="$SRC/$src"
+  # #312: the template carries the model A flow; on model B (one integration branch) it would refuse every PR to it.
+  if [ "$rel" = .github/workflows/harness-pr.yml ] && [ "$BRANCH_MODEL" = B ]; then
+    sed -E 's|^([[:space:]]*flow:)[[:space:]]*"[^"]*"|\1 ""|' "$src" >"$WORK/seed"
+    src="$WORK/seed"
+  fi
   put "$rel" "$src"
 }
 
@@ -418,6 +429,42 @@ default_branch_alert() {
   return 0
 }
 
+# #312: a `flow` of the PR hygiene job that contradicts branch_model, in harness-pr.yml or in a pre-1.1.0 harness.yml.
+# Both are project files the sync never rewrites, so it says so, on stdout and without a backtick: the weekly sync PR
+# body carries this log. Informational: the exit code does not change.
+flow_report() {
+  [ -n "$BRANCH_MODEL" ] || return 0
+  python3 - "$TARGET" "$BRANCH_MODEL" >"$WORK/flow" <<'PY' || return 0
+import re, sys
+root, model = sys.argv[1:3]
+for rel in (".github/workflows/harness-pr.yml", ".github/workflows/harness.yml"):
+    try:
+        with open(f"{root}/{rel}", encoding="utf-8") as f:
+            text = "\n".join(line for line in f.read().splitlines() if not line.lstrip().startswith("#"))
+    except (OSError, UnicodeError):
+        continue
+    jobs = re.search(r"^jobs:[^\n]*\n\s*?^([ \t]+)", text, re.M)
+    if not jobs:
+        continue
+    for block in re.split(rf"\n(?={jobs.group(1)}\S)", text[jobs.start():]):
+        if "/.github/workflows/pr-hygiene.yml@" not in block or re.search(r"\{[^}\n]*\bflow:", block):
+            continue
+        m = re.search(r"^[ \t]+flow:[ \t]*(.*)$", block, re.M)
+        value = re.sub(r"(^|\s+)#.*$", "", m.group(1)).strip() if m else ""
+        if model == "B" and re.search(r"(?<![\w/-])(beta:develop|master:beta)(?![\w/-])", value):
+            print(f"B {rel}")
+        elif model == "A" and value in ("", '""', "''"):
+            print(f"A {rel}")
+PY
+  local model rel
+  while read -r model rel; do
+    case "$model" in
+      B) printf '🟠 %s: the flow of the pr job contradicts branch_model B of .harness/config.json: it carries the model A pairs, so a PR to master or main is refused as forbidden flow. Set flow: "" in that file, on the integration branch (#312).\n' "$rel" ;;
+      A) printf '🟠 %s: the flow of the pr job contradicts branch_model A of .harness/config.json: it is empty, so nothing guards beta and master. Restore the flow of templates/.github/workflows/harness-pr.yml of the harness, or set branch_model to B if the project has one integration branch (#312).\n' "$rel" ;;
+    esac
+  done <"$WORK/flow"
+}
+
 # How far the project is behind this harness clone (#68), from the version and commit the lock recorded. Offline: only
 # the clone's own history is read, never a fetch. Says "could not compare" whenever it cannot count, never a guess.
 gap_report() {
@@ -525,6 +572,7 @@ if [ "$SKIP_SEED" = 1 ] && [ -f "$TARGET/.github/workflows/harness.yml" ] \
   && [ ! -f "$TARGET/.github/workflows/harness-pr.yml" ] && ! is_excluded ".github/workflows/harness-pr.yml"; then
   printf '🟠 .github/workflows/harness-pr.yml is missing: 1.1.0 moved the pr, gate and steward jobs into that seeded workflow (#313). No automatic sync creates it. Copy templates/.github/workflows/harness-pr.yml from the harness, or run harness-sync.sh yourself without --skip-seed, and cut your own harness.yml down in the same PR. See the CHANGELOG entry for #313.\n'
 fi
+flow_report
 [ -z "$GITIGNORE_NOTE" ] || printf '%s\n' "$GITIGNORE_NOTE"
 [ "$MODE" != check ] || gap_report
 [ "$SKIPPED" = 0 ] || printf '  (%s entry(ies) under .github/workflows/ skipped: --skip-workflows)\n' "$SKIPPED"

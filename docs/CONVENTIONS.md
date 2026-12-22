@@ -87,7 +87,9 @@ Detail and promotions: [BRANCHING-RELEASE](BRANCHING-RELEASE.md).
   the missing lines staying on record; the sha is required (the gate prints it), so an override never moves to another
   head. With the `gate` job of `harness-pr.yml`
   (`merge-gate.yml`, #313), the gate's answer is the commit status `merge-gate` (pending while only CI runs: add the `workflow_run` trigger on your CI workflows so it updates
-  when CI finishes), which can be a
+  when CI finishes). The status is
+  scoped to PRs into the integration branch, `hotfix/*` PRs and batch slices: on any other PR (a promotion) only a
+  green one is published, never a red one (#299). It can be a
   required check of the integration branch: pin its source to GitHub Actions, since anyone with write access can post a
   status (`repo-settings.py` pins it when `.github/repo-settings.json` lists the check, [ADOPTION](ADOPTION.md)
   §Repository settings "as code"). A merge made without the gate and without an override gets a comment asking the operator for the reason, and

@@ -101,6 +101,29 @@ class IssueLineTests(CheckCase):
                 self.assertEqual("no linked issue" not in (core["failed"] or ""), accepted, core["failed"])
 
 
+class ModelBFlowHintTests(CheckCase):
+    """#312: a model A flow on a model B project refuses every PR; the failure says what to edit."""
+
+    ENV = {"FLOW": "beta:develop beta:hotfix/* master:beta master:hotfix/*", "FLOW_BASES": "beta master main"}
+
+    def failed(self, model, ref="base0", **env):
+        files = [{"filename": ".harness/config.json", "ref": ref, "text": json.dumps({"branch_model": model})}]
+        return self.run_check("Closes #1\nDocs: none (x)\n", base="master", head="feat/x", files=files,
+                              **dict(self.ENV, **env))["failed"] or ""
+
+    def test_model_b_failure_names_the_flow_to_empty(self):
+        out = self.failed("B")
+        self.assertIn("forbidden flow", out)
+        self.assertIn('set flow: ""', out)
+
+    def test_no_hint_on_model_a_without_a_config_or_for_a_flow_of_the_project(self):
+        self.assertNotIn("set flow", self.failed("A"))
+        self.assertNotIn("set flow", self.failed("B", ref="head-only"))   # read on the base, never on the head
+        own = self.failed("B", FLOW="master:release/*")
+        self.assertIn("forbidden flow", own)
+        self.assertNotIn("set flow", own)
+
+
 class LedgerCheckTests(CheckCase):
     def test_entries_are_valid_with_or_without_the_label(self):
         for labels in ((), ("ledger",)):

@@ -21,7 +21,10 @@ name: Harness PR
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize, ready_for_review, labeled, unlabeled, closed]   # labels: ledger check; closed: merge-gate record, doc steward
-  issue_comment:   # merge gate: a verdict or a `/merge-override` on a PR re-runs the gate (default-branch copy only)
+  # Merge gate: a verdict or a `/merge-override` on a PR re-runs the gate (default-branch copy only).
+  # zizmor flags every issue_comment and workflow_run trigger. Ignored on purpose: the only job these start (`gate`)
+  # checks out the integration branch, never the PR's code, and reads nothing from the comment into a shell.
+  issue_comment:   # zizmor: ignore[dangerous-triggers]
     types: [created, edited, deleted]
   schedule:
     # Repeated verbatim in the condition of the `steward` job (github.event.schedule): changing it here without
@@ -29,7 +32,8 @@ on:
     - cron: "47 5 * * 1"   # weekly: doc audit, if that job is enabled
   # Merge gate: uncomment and list the project's CI workflows, otherwise the `merge-gate` status stays "pending" after
   # a push until the next PR comment (default-branch copy only; a fork's PR has no run to follow).
-  # workflow_run:
+  # Same reason as issue_comment above.
+  # workflow_run:   # zizmor: ignore[dangerous-triggers]
   #   workflows: ["CI"]
   #   types: [completed]
   workflow_dispatch:
@@ -52,7 +56,8 @@ jobs:
       pull-requests: read
     uses: francoisgn/belayline-agentic-harness/.github/workflows/pr-hygiene.yml@v1.0.0
     with:
-      # Model A (develop → beta → master). Model B (one integration branch): leave empty.
+      # Model A (develop → beta → master). Model B (one integration branch): empty (""). harness-sync.sh empties it
+      # when it creates this file on branch_model B; a copy made by hand keeps the model A value below: empty it.
       flow: "beta:develop beta:hotfix/* master:beta master:hotfix/*"
       # Ledger (CONVENTIONS.md §Ledger): "ledger" if the project keeps one, otherwise empty. The `### Ledger` section
       # is the entry; this label is never asked of the author (the steward writes `ledger: done`).
