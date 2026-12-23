@@ -47,9 +47,9 @@
 
 <!-- Kept up to date by `/readme-update` at the end of each lot: one line per lot or milestone, state re-read from the issues. -->
 <!-- harness:begin progress -->
-| Lot | Scope | State | Issue / PR |
+| Lot | State | Done | Issue / PR |
 |---|---|---|---|
-| LOT-001 | <scope> | ⚪ to do | #… |
+| LOT-001 <lot> | ⚪ to do | 0/1 | #… |
 <!-- harness:end progress -->
 
 States: ⚪ to do · 🔵 in progress · 🟠 in review · 🔴 blocked · 🟢 shipped.
