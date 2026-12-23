@@ -26,7 +26,8 @@ Milestone state: 🟢 closed or all issues closed · 🔵 some closed · ⚪ non
 
 Usage: readme-progress.py [--repo owner/name] [--readme README.md] [--check]
   --check  writes nothing; exits 1 if the committed block differs from the generated one (the diff is printed).
-Exit codes: 0 written or up to date; 1 drift (--check); 2 nothing done: no token, no network, API error, no markers.
+`.harness/config.json` › `readme.progress`: "manual" = table written by hand: never rewritten nor compared (exit 0).
+Exit codes: 0 written or up to date; 1 drift (--check); 2 nothing done: no token, no network, API error, no markers, unreadable config.
 Token: GH_TOKEN (or GITHUB_TOKEN), read access to issues and pull requests. Repository: --repo or GITHUB_REPOSITORY.
 API (REST, 2022-11-28): GET /repos/{o}/{r}/issues, /issues/{n}/sub_issues, /pulls, /milestones
 (docs.github.com/en/rest/issues/sub-issues, /rest/issues/milestones, /rest/pulls/pulls). Standard library only.
@@ -220,6 +221,19 @@ def block_bounds(text):
     return (start + len(BEGIN), end) if start >= 0 and end >= 0 else None
 
 
+def written_by_hand(readme):
+    """True if `.harness/config.json` says `readme.progress: "manual"`. Raises OSError, ValueError (unreadable config,
+    unknown value: a typo of "manual" must not cost the project its table). Looked up from the README's folder upwards."""
+    paths = (folder / ".harness" / "config.json" for folder in pathlib.Path(readme).resolve().parents)
+    path = next((p for p in paths if p.is_file()), None)
+    conf = json.loads(path.read_text(encoding="utf-8")) if path else {}
+    section = conf.get("readme") if isinstance(conf, dict) else None
+    value = section.get("progress", True) if isinstance(section, dict) else True
+    if value != "manual" and not isinstance(value, bool):
+        raise ValueError(f"unknown `readme.progress` value {value!r} (known: true, \"manual\", false)")
+    return value == "manual"
+
+
 def run(argv=None, http=None, env=None, out=sys.stdout):
     env = os.environ if env is None else env
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -238,6 +252,14 @@ def run(argv=None, http=None, env=None, out=sys.stdout):
     except OSError as e:
         say(f"{fail}: {e}")
         return 2
+    try:
+        manual = written_by_hand(a.readme)
+    except (OSError, ValueError) as e:
+        say(f"{fail}: .harness/config.json: {e}")
+        return 2
+    if manual:
+        say(f"progress block of {a.readme} written by hand (`readme.progress`: \"manual\"): left as it is, not compared")
+        return 0
     bounds = block_bounds(text)
     if bounds is None:
         say(f"{fail}: markers {BEGIN} … {END} missing; add them where the table goes (README-STANDARD.md §3)")

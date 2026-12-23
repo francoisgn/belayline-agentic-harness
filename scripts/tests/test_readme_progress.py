@@ -379,6 +379,47 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(self.readme.read_text(encoding="utf-8"), README)
         self.assertIn("could not check", out)
 
+    def config(self, text):
+        path = self.readme.parent / ".harness/config.json"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def test_manual_block_is_neither_rewritten_nor_compared(self):
+        def http(path):
+            self.fail("no request in manual mode")
+        self.config('{"readme": {"progress": "manual"}}')
+        for args in ((), ("--check",)):
+            code, out = self.run_cmd(*args, http=http, env={})
+            self.assertEqual(code, 0, args)
+            self.assertIn("manual", out)
+            self.assertEqual(self.readme.read_text(encoding="utf-8"), README)
+
+    def test_unreadable_config_or_unknown_value_changes_nothing(self):
+        # A typo of "manual" must not cost the project its table
+        for text in ("{", '{"readme": {"progress": "Manual"}}', '{"readme": {"progress": null}}'):
+            with self.subTest(text):
+                self.config(text)
+                code, out = self.run_cmd(http=fake_http("epics.json"))
+                self.assertEqual(code, 2)
+                self.assertIn("config.json", out)
+                self.assertEqual(self.readme.read_text(encoding="utf-8"), README)
+
+    def test_manual_is_read_from_the_root_for_a_readme_in_a_folder(self):
+        self.config('{"readme": {"progress": "manual"}}')
+        nested = self.readme.parent / "docs/README.md"
+        nested.parent.mkdir()
+        nested.write_text(README, encoding="utf-8")
+        code = rp.run(["--readme", str(nested)], http=fake_http("epics.json"), env=ENV, out=io.StringIO())
+        self.assertEqual((code, nested.read_text(encoding="utf-8")), (0, README))
+
+    def test_other_settings_keep_the_generation(self):
+        for text in ('{"readme": {"progress": true}}', '{"readme": false}', "{}"):
+            with self.subTest(text):
+                self.config(text)
+                self.readme.write_text(README, encoding="utf-8")
+                self.assertEqual(self.run_cmd(http=fake_http("epics.json"))[0], 0)
+                self.assertNotEqual(self.readme.read_text(encoding="utf-8"), README)
+
     def test_refuses_to_write_without_markers(self):
         text = "# App\n\nNo markers here.\n"
         self.readme.write_text(text, encoding="utf-8")

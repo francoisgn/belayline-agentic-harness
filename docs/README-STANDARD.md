@@ -74,8 +74,13 @@ Free order after the header. The rest (FAQ, roadmap, credits) belongs to the pro
   progress. Two parallel lots that both regenerate the block: on conflict, rerun the script after the merge.
 - Opt-in drift report: input `readme-progress: true` of `flow-report.yml` runs `--check` with the dashboard and
   writes the result in the job summary; it never commits.
-- Switched off (`"progress": false`) or no GitHub issues (tracking elsewhere): the table is the project's, one row
-  per milestone or per product capability, written by hand.
+- `readme-check.py` works offline and **warns**, without failing, when the block does not have the generator's shape
+  (columns, states, `n/m` counts, links): a table typed by hand can contradict the issues. A copy of the format with
+  wrong figures is only seen by `readme-progress.py --check` (weekly audit).
+- Written by hand on purpose (no GitHub issues, tracking elsewhere): `"progress": "manual"`; the table is the
+  project's, one row per milestone or per product capability, without the warning; `readme-progress.py`, and so the doc steward
+  and the weekly audit, leave it as it is. `"progress": false` only switches the check
+  off: `readme-progress.py` still rewrites a block that has the markers.
 
 ## 4. Architecture diagram: Excalidraw by default
 
@@ -134,6 +139,8 @@ In `.harness/config.json`; absent = everything on.
 
 - A key set to `false` switches the item off. `"architecture": "any"` accepts any image or a Mermaid block; any
   other value than `"excalidraw"` (or `true`), `"any"` or `false` is refused, `null` and `""` included (a typo would otherwise check the wrong thing).
+- `"progress": "manual"` keeps the block and its table but not the generated format (§3); any other value than `true`,
+  `"manual"` or `false` is refused.
 - The seeded `README.md` also carries the reader's layout: a commented banner slot, `## How it works` (the diagram,
   then the same facts as text, for agents that do not see images) and a `## Source map` between
   `<!-- readme:begin sitemap -->` markers. They are suggestions, not checked.

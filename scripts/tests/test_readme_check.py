@@ -238,12 +238,57 @@ class ReadmeCheckTests(unittest.TestCase):
 
     def test_generated_block_with_a_lots_column_only_warns_about_lots_without_issue(self):
         block = GOOD.replace("| Lot | State |\n|---|---|\n| LOT-001 | 🟢 delivered |",
-                             "| Lot | State | Lots |\n|---|---|---|\n| M1 | 🟢 shipped | LOT-001 |")
+                             "| Lot | State | Done | Lots | Issue / PR |\n|---|---|---|---|---|\n"
+                             "| M1 | 🟢 shipped | 1/1 | LOT-001 | [#1](https://github.com/a/b/issues/1) |")
         warnings = []
         errors = rc.check(self.project(block, lots="| LOT-001 | a |\n| LOT-002 | b |\n"), warnings=warnings)
         self.assertEqual(errors, [])
         self.assertEqual(len(warnings), 1)
         self.assertIn("LOT-002", warnings[0])
+
+    def warnings_for(self, block, config=None):
+        table = "| Lot | State |\n|---|---|\n| LOT-001 | 🟢 delivered |\n"
+        warnings = []
+        self.assertEqual(rc.check(self.project(GOOD.replace(table, block), config), warnings=warnings), [])
+        return warnings
+
+    def test_block_written_by_the_generator_does_not_warn(self):
+        # The real renderer, so that a change of its format turns this test red
+        spec = importlib.util.spec_from_file_location("readme_progress", ROOT / "scripts" / "readme-progress.py")
+        rp = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(rp)
+        row = {"issue": 1, "title": "Engine | core", "url": "https://github.com/a/b/issues/1", "state": "⚪ to do",
+               "done": 0, "total": 2, "lots": [], "pulls": [(3, "https://github.com/a/b/pull/3")]}
+        for name, rows, kind in (("lot", [row], "lot"), ("lots column", [dict(row, lots=["LOT-001"]), row], "lot"),
+                                 ("flagged", [dict(row, state="🔵 in progress (1 waiting) ⚠ #4: no status label")], "lot"),
+                                 ("on hold", [dict(row, state="⏸ on hold")], "lot"),
+                                 ("milestone", [row, dict(row, state="⚠ no issue", total=0)], "milestone"),
+                                 ("nothing", [], "milestone")):
+            with self.subTest(name):
+                self.assertEqual(self.warnings_for("\n" + rp.render(rows, kind)), [])
+
+    def test_hand_written_block_warns_without_failing(self):
+        link = "[#1](https://github.com/a/b/issues/1)"
+        head = "| Lot | State | Done | Issue / PR |\n|---|---|---|---|\n"
+        for name, block in (("other columns", "| Step | State |\n|---|---|\n| M1 | ⚪ to do |\n"),
+                            ("count typed in words", head + f"| M1 | ⚪ to do | most | {link} |\n"),
+                            ("state of its own", head + f"| M1 | started | 1/2 | {link} |\n"),
+                            ("no link", head + "| M1 | ⚪ to do | 1/2 | #1 |\n"),
+                            ("text beside the table", head + f"| M1 | ⚪ to do | 0/2 | {link} |\n\nAlmost there.\n")):
+            with self.subTest(name):
+                warnings = self.warnings_for(block)
+                self.assertEqual(len(warnings), 1, warnings)
+                self.assertIn("not written by readme-progress.py", warnings[0])
+
+    def test_manual_progress_keeps_the_block_and_drops_the_warning(self):
+        table = "| Capability | Status |\n|---|---|\n| Sync | 🟢 in service |\n"
+        manual = {"readme": {"progress": "manual"}}
+        self.assertEqual(self.warnings_for(table, manual), [])
+        self.assertTrue(any("without a table" in e for e in rc.check(self.project(
+            GOOD.replace("| LOT-001 | 🟢 delivered |\n", ""), manual))))
+        for typo in ("Manual", "hand", None, 1):
+            with self.subTest(typo), self.assertRaisesRegex(ValueError, "readme.progress"):
+                rc.check(self.project(config={"readme": {"progress": typo}}))
 
     def test_contributing_needs_section_file_and_link(self):
         self.assertTrue(any("Contributing" in e for e in rc.check(self.project(GOOD.split("## Contributing")[0]))))
@@ -293,7 +338,9 @@ class ReadmeCheckTests(unittest.TestCase):
         self.assertEqual(rc.check(self.project(fenced)), [])
 
     def test_harness_readme_and_seeded_template_meet_the_standard(self):
-        self.assertEqual(rc.check(ROOT), [])
+        warnings = []
+        self.assertEqual(rc.check(ROOT, warnings=warnings), [])
+        self.assertEqual(warnings, [])
         root = self.project((ROOT / "templates/README.md.template").read_text(encoding="utf-8"))
         (root / "docs/LOTS.md").write_text("LOT-001\n", encoding="utf-8")
         self.assertEqual(rc.check(root), [])
