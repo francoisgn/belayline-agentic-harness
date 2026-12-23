@@ -50,7 +50,8 @@ Free order after the header. The rest (FAQ, roadmap, credits) belongs to the pro
   sub-issue after `Closes`/`Fixes`/`Resolves`/`Refs`). Without any epic: one row per GitHub milestone (closed/total
   issues). The text outside the markers is never touched; without markers the script refuses to write.
 - **States**, first rule that applies: 🟢 shipped (every sub-issue closed) · 🟠 in review (a linked PR open and
-  ready) · 🔵 in progress (`status: claimed`) · 🔴 blocked · ⚪ to do. The labels are read on the epic and its open
+  ready) · 🔵 in progress (`status: claimed`) · 🔴 blocked · ⏸ on hold · 🔵 in progress as well
+  once a sub-issue is closed, even with nobody on the rest · ⚪ to do (nothing closed). The labels are read on the epic and its open
   sub-issues. 🔴 means work cannot move: the epic itself is `status: blocked`/`needs-decision`, or its open sub-issues
   are and none is `status: ready` or claimed. With one ready or claimed, the blocked ones are only counted: "⚪ to do
   (8 waiting)". A project with one epic per milestone and one issue per lot gets a **Lots** column: the `LOT-…` ids

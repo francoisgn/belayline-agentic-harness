@@ -128,6 +128,31 @@ class RowsTests(unittest.TestCase):
         self.assertEqual(calls, ["/x?per_page=100&page=1", "/x?per_page=100&page=2"])
 
 
+class StartedLotTests(unittest.TestCase):
+    """A lot with closed sub-issues and nobody on the rest is started, never "to do" (#324)."""
+    def row(self, *open_labels, closed=1, epic_status="status: ready"):
+        epic = {"number": 60, "title": "M1 Engine", "state": "open", "html_url": f"{R}/issues/60",
+                "labels": [{"name": "type: epic"}, {"name": epic_status}]}
+        subs = [{"number": 61 + i, "title": f"LOT-{i:03}", "state": "closed", "labels": []} for i in range(closed)]
+        subs += [{"number": 80 + i, "title": f"LOT-1{i:02}", "state": "open", "labels": [{"name": label}]}
+                 for i, label in enumerate(open_labels)]
+        return rp.lot_row(epic, subs, [])["state"]
+
+    def test_closed_sub_issue_and_nobody_on_the_rest_is_in_progress(self):
+        self.assertEqual(self.row("status: ready", "status: ready", closed=10), "🔵 in progress")
+
+    def test_waiting_count_is_kept(self):
+        self.assertEqual(self.row("status: ready", "status: blocked"), "🔵 in progress (1 waiting)")
+
+    def test_earlier_rules_still_win(self):
+        self.assertEqual(self.row("status: blocked"), "🔴 blocked")
+        self.assertEqual(self.row("status: ready", epic_status="status: blocked"), "🔴 blocked")
+        self.assertEqual(self.row("status: ready", epic_status="status: on-hold"), "⏸ on hold")
+
+    def test_nothing_closed_stays_to_do(self):
+        self.assertEqual(self.row("status: ready", closed=0), "⚪ to do")
+
+
 class LeafLotTests(unittest.TestCase):
     """An epic with no sub-issue is a lot tracked as one issue (#256)."""
     def lot(self, state="open", labels=("type: epic",), pulls=()):
