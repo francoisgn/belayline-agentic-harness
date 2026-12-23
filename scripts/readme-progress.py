@@ -222,11 +222,16 @@ def block_bounds(text):
 
 
 def written_by_hand(readme):
-    """True if `.harness/config.json` next to the README says `readme.progress: "manual"`. Raises OSError, ValueError."""
-    path = pathlib.Path(readme).resolve().parent / ".harness" / "config.json"
-    conf = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    """True if `.harness/config.json` says `readme.progress: "manual"`. Raises OSError, ValueError (unreadable config,
+    unknown value: a typo of "manual" must not cost the project its table). Looked up from the README's folder upwards."""
+    paths = (folder / ".harness" / "config.json" for folder in pathlib.Path(readme).resolve().parents)
+    path = next((p for p in paths if p.is_file()), None)
+    conf = json.loads(path.read_text(encoding="utf-8")) if path else {}
     section = conf.get("readme") if isinstance(conf, dict) else None
-    return isinstance(section, dict) and section.get("progress") == "manual"
+    value = section.get("progress", True) if isinstance(section, dict) else True
+    if value != "manual" and not isinstance(value, bool):
+        raise ValueError(f"unknown `readme.progress` value {value!r} (known: true, \"manual\", false)")
+    return value == "manual"
 
 
 def run(argv=None, http=None, env=None, out=sys.stdout):

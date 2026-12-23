@@ -79,7 +79,8 @@ Free order after the header. The rest (FAQ, roadmap, credits) belongs to the pro
   wrong figures is only seen by `readme-progress.py --check` (weekly audit).
 - Written by hand on purpose (no GitHub issues, tracking elsewhere): `"progress": "manual"`; the table is the
   project's, one row per milestone or per product capability, without the warning; `readme-progress.py`, and so the doc steward
-  and the weekly audit, leave it as it is. `"progress": false` drops the block.
+  and the weekly audit, leave it as it is. `"progress": false` only switches the check
+  off: `readme-progress.py` still rewrites a block that has the markers.
 
 ## 4. Architecture diagram: Excalidraw by default
 
