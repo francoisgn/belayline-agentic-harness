@@ -19,7 +19,8 @@ is not put back.
    `docs/diagrams/architecture.json`, then `python3 .harness/scripts/diagrams-render.py` and commit `.json`, `.svg`,
    `.excalidraw` together. The diagram shows what is shipped, not the target; 5 to 9 boxes, one verb on each useful
    arrow. A text overflow reported by the render gets fixed (wider box or shorter text).
-4. **Progress**: never write the rows by hand (except with `readme.progress: "manual"`). `python3 .harness/scripts/readme-progress.py` (token in `GH_TOKEN`)
+4. **Progress**: with `readme.progress: "manual"`, update the project's own table by hand and skip the script.
+   Otherwise never write the rows by hand: `python3 .harness/scripts/readme-progress.py` (token in `GH_TOKEN`)
    regenerates the block between `<!-- harness:begin progress -->` and `<!-- harness:end progress -->` from GitHub
    now: one row per `type: epic` lot (otherwise per milestone), state read from the issues and their PRs, with the
    `LOT-…` ids of the sub-issues in a Lots column. Exit 2

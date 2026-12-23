@@ -78,7 +78,8 @@ Free order after the header. The rest (FAQ, roadmap, credits) belongs to the pro
   (columns, states, `n/m` counts, links): a table typed by hand can contradict the issues. A copy of the format with
   wrong figures is only seen by `readme-progress.py --check` (weekly audit).
 - Written by hand on purpose (no GitHub issues, tracking elsewhere): `"progress": "manual"`; the table is the
-  project's, one row per milestone or per product capability, without the warning. `"progress": false` drops the block.
+  project's, one row per milestone or per product capability, without the warning; `readme-progress.py`, and so the doc steward
+  and the weekly audit, leave it as it is. `"progress": false` drops the block.
 
 ## 4. Architecture diagram: Excalidraw by default
 
