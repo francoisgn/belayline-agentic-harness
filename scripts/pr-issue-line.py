@@ -21,7 +21,7 @@ import re
 import sys
 
 # Kept free of Python-only syntax: pr-hygiene.yml uses the same strings as JavaScript regular expressions
-PATTERN = r"\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?)\b:?[ \t]+#(\d+)\b"
+PATTERN = r"\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?)\b:?[ \t]+#(\d{1,9})\b"
 DIRECT_PR_PATTERN = r"^Direct-PR:[ \t]*\S"
 COMMENT_PATTERN = r"<!--[\s\S]*?-->"
 

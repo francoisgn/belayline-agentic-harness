@@ -10,7 +10,8 @@ one whose first line is MARKER; the script creates it on the first run, then rew
                    by flow-metrics.py's `verdict_matches` and `HEAD_RE`, vendored next to this script, as
                    merge-gate.py and the dashboard do);
                    correction cycles answered so far, of `merge_gate.max_cycles` (flow-metrics.py's `read_cycles`, #325;
-                   drafts included; nothing at 0): read it before starting a round;
+                   drafts included; nothing at 0; "not counted" when one PR's cannot be read; the PRs past MAX_ITEMS
+                   are counted in the "older" line, without theirs): read it before starting a round;
                    link to the report (a PR comment carrying `<!-- harness:report -->`). The merge gate decides.
   Children         who holds what. Source, and the only one: `/claim <id>` comments on open issues labelled
                    `status: claimed` (replayed: members only, first claim wins, `/release` or `/unclaim` hands it back) and the
@@ -183,8 +184,14 @@ def approved_on(head, reviews, comments):
 
 
 def pull_cycles(repo, http, p, have=None):
-    """Correction cycles of an open PR (#325), counted as by the merge gate."""
-    return flow.read_cycles(http, lambda path: paged(http, path), repo, p, FetchError, have)["count"]
+    """Correction cycles of an open PR (#325), counted as by the merge gate; None when they cannot be: what is written on
+    one PR, or its answers, never stops the State of the others."""
+    try:
+        if have:
+            have = (paged(http, f"/repos/{repo}/pulls/{p['number']}/commits?per_page={PER_PAGE}"), *have)
+        return flow.read_cycles(http, lambda path: paged(http, path), repo, p, have)["count"]
+    except Exception:
+        return None
 
 
 def pull_facts(repo, http, p, bound=flow.MAX_CYCLES):
@@ -201,8 +208,7 @@ def pull_facts(repo, http, p, bound=flow.MAX_CYCLES):
     reviews = paged(http, f"/repos/{repo}/pulls/{p['number']}/reviews?per_page={PER_PAGE}")
     comments = paged(http, f"/repos/{repo}/issues/{p['number']}/comments?per_page={PER_PAGE}")
     if bound:
-        commits = paged(http, f"/repos/{repo}/pulls/{p['number']}/commits?per_page={PER_PAGE}")
-        fact["cycles"] = pull_cycles(repo, http, p, (commits, reviews, comments))
+        fact["cycles"] = pull_cycles(repo, http, p, (reviews, comments))
     reports = [c for c in comments if REPORT_MARKER in (c.get("body") or "")]
     fact["report"] = reports[-1].get("html_url") if reports else None
     fact["ci"] = ci_state(runs, combined if isinstance(combined, dict) else {})
@@ -297,13 +303,13 @@ def _days(since, now):
     return "less than a day" if days < 1 else f"{days} day" + ("s" if days != 1 else "")
 
 
-def _bounded(lines, cap, link, what):
-    """The newest `cap` lines (lines are newest first), the older ones replaced by one link."""
+def _bounded(lines, cap, link, what, lost=""):
+    """The newest `cap` lines (lines are newest first), the older ones replaced by one link that says what is `lost`."""
     if not lines:
         return ["none recorded"]
     shown = lines[:cap]
     if len(lines) > len(shown):
-        shown.append(f"- … and {len(lines) - len(shown)} older: [{what}]({link})")
+        shown.append(f"- … and {len(lines) - len(shown)} older{lost}: [{what}]({link})")
     return shown
 
 
@@ -313,7 +319,9 @@ def _pull_line(p):
         parts.append(f"CI {p['ci']}")
     if p["stage"] == "waiting for merge":
         parts.append("approved on head")
-    if p["cycles"]:
+    if p["cycles"] is None:
+        parts.append("correction cycles not counted")
+    elif p["cycles"]:
         n, bound = p["cycles"], p["bound"]
         parts.append(f"cycle {n} of {bound}" + (": the next one needs the operator's go" if n == bound else "") if n <= bound
                      else f"cycle {n}, past the bound of {bound}: each one needs the operator's go")
@@ -362,7 +370,8 @@ def _render(repo, rules, facts, reason, now, cap, decisions_name):
     newest = sorted(facts["pulls"], key=lambda p: -p["number"])
     shown = sorted(newest[:cap], key=lambda p: (STAGES.index(p["stage"]), -p["number"]))
     pull_lines = [_pull_line(p) for p in shown] + [_pull_line(p) for p in newest[cap:]]
-    section("Open PRs", _bounded(pull_lines, cap, f"{web}/pulls?q=is%3Apr+is%3Aopen", "open PRs"))
+    section("Open PRs", _bounded(pull_lines, cap, f"{web}/pulls?q=is%3Apr+is%3Aopen", "open PRs",
+                                  ", their correction cycles not shown"))
 
     holders = sorted(facts["holders"], key=lambda h: h["latest"], reverse=True)
     lines = _bounded([_holder_line(h) for h in holders], cap,

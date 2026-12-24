@@ -47,18 +47,23 @@ checks the change against the **intent**, the second checks the **code** on its 
   tests, configuration, a sourced fact, anything security-related) gets a full re-review.
 - **A `nits:` commit names the findings it answers** (#316; option 1 of the issue: cheap, deterministic, and it reads
   what the verdict already carries). Author: `nits: [1, 3] <what>`, with the numbers of the approving verdict.
-  Reviewer: number every finding, nits included. The gate checks that each number is a numbered line of that verdict,
-  outside its Verified and Unverified sections. It does not judge whether the commit answers the finding well, nor
+  Reviewer: number every finding once, nits included, in the format of §Traceability. The gate checks that each number
+  is one of that verdict's findings. It does not judge whether the commit answers the finding well, nor
   see an extra change in the same commit: that stays a human's look at the delta. `merge_gate.nit_findings`: `"warn"`
   (default) keeps the approval and prints a warning for a commit that names nothing, or a number the verdict does not
   have; `"require"` makes the approval stale (for a commit already pushed, the reviewer confirms the head); `"off"`
-  checks the size only. A verdict that numbers nothing leaves nothing to name: a warning, in both modes. A project
-  that does not use `nits:` commits has nothing to do.
+  checks the size only. In both modes a verdict that numbers a finding twice (a list that restarts) names nothing for
+  sure: same warning or refusal, with the reason. A verdict that numbers nothing leaves nothing to name: a warning, in
+  both modes. A project that does not use `nits:` commits has nothing to do.
+  **Where the setting is read**: `.harness/config.json` of the folder the gate is run from (or `--config`). The
+  `merge-gate.yml` job reads the default branch's copy (or its `ref` input's), never the PR's. By hand, run the gate from
+  an up-to-date checkout of the integration branch: from the PR's own worktree, the PR's copy decides.
 - **A round is one fix commit, whoever triggered it.** Adversarial review, review service, CodeQL or a human: each
   fix commit answering a review counts as one of the 3 cycles ([FINOPS](FINOPS.md) §3), and a clean review of a
   head costs none.
 - **The gate counts the cycles** (#325). `merge-gate.py` prints `correction cycles: 2 of 3`, and `orch-state.py` shows
-  the count of each open PR, drafts included. A cycle is **one answer to a review with findings**: at least one commit
+  the count of the 20 newest open PRs, drafts included, and says how many older ones it left out. A cycle is
+  **one answer to a review with findings**: at least one commit
   between the head that review read and the next reviewed head. Reviews are placed on the commit they name (the
   `head <sha>` of a verdict, the commit of a GitHub review), never on a time.
 
@@ -67,19 +72,23 @@ checks the change against the **intent**, the second checks the **code** on its 
   | Several commits or pushes between two reviewed heads | one cycle |
   | Several reviews of the same head, bots included | one cycle, once a commit answers them |
   | A merge commit (base merge) | nothing; the findings stay open |
-  | A `nits:` commit after an adversarial approval | nothing; after CHANGES REQUESTED, a cycle |
+  | A `nits:` commit after an adversarial approval | nothing, even when it answers later bot comments; after CHANGES REQUESTED, a cycle |
   | A commit after an approval with no nit and no numbered finding | nothing: it answers no review |
   | A bot's or a member's review comment, a GitHub "Request changes" | a review with findings |
   | A force-push | nothing by itself; each negatively reviewed head it removed stays one cycle |
-  | `Replaces #n` or `Supersedes #n` at the start of a line of the PR body | the cycles of #n are added |
+  | `Replaces #n` or `Supersedes #n` at the start of a line of the PR body | the cycles of #n are added (at most 5 PRs) |
 
   Not seen: a review comment opened by the PR's own account, a verdict with no head sha, findings a bot writes only in
-  its summary, a comment by someone who is neither a bot nor a member.
+  its summary, a comment by someone who is neither a bot nor a member. Counted twice: the same findings reviewed again
+  after a rebase. A count that fails is a note (`not counted`) and changes nothing else.
 - **Past the bound, the go is on the PR.** From the 4th cycle (`merge_gate.max_cycles`, default 3; 0 switches the count
   off), or when negative findings on the head make the next fix the 4th, the gate prints a `warning` until a PR comment
   starts with `/cycle-go <cycle> <reason>`, e.g. `/cycle-go 4 the fail-open must be fixed here`. Same check as
   `/merge-override`: a reason, and an author with `merge_gate.override_permission` (default admin). It covers the
-  cycles up to that number, on any head. **A warning, never a block**: the answer and the exit code do not change.
+  cycle it names, on any head, and no other: a go for another number is ignored, with a note that says which number to
+  write (one posted ahead starts to count when the PR reaches that cycle). Review comments on a head the adversarial
+  verdict approves give no warning: they wait for the point below, and a fix of them is still a cycle.
+  **A warning, never a block**: the answer and the exit code do not change.
   **What it does not prove**: agents often post with the operator's own account, so the comment shows that the go was
   recorded, not who typed it. An agent posts it only to record a go the operator gave, and says where; it never gives
   the go itself.
@@ -203,6 +212,11 @@ right if **all** verdicts are visible on the PR, above all the first negative on
   item); a `>` quote, a table row or a line inside a code fence (closed only by a matching fence; at top level
   indented at most 3 spaces, CommonMark) does not count; a line in an indented code block (4 spaces, no fence)
   still does;
+- **the findings are numbered once each**, so that a `nits:` commit can name them (#316): one list under a heading or a
+  bold line `Findings`, `New findings`, `Nits`, `Details` or a severity (`High`, `Low`, `Blocking`…), each number at the
+  very start of its line (`1. …`, `**1. …**`, `- **N1**: …`, `### 1 — …`) or in the first cell of a table row. Without
+  such a section, the numbers before the first other heading or all-bold line count. Earlier findings, checks and
+  unverified points go in sections of their own; a number that comes back among the findings makes them unusable;
 - a review done before the PR is opened is posted as soon as it opens, in order;
 - a claim the reviewer could not check (host blocked, tool missing, page not readable) is listed under
   **Unverified** in the verdict, and the verdict line ends with `· unverified: N`. A verdict whose points are all

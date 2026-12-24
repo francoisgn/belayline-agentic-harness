@@ -219,7 +219,7 @@ jobs:
               else if (batchOf) core.notice(`Batch PR of batch ${batchOf}: one intent review against its roadmap row or epic, one full CI, one merge; merge or retarget every open slice into ${head} first (CONVENTIONS.md §Batches).`);
               // The issue line's grammar is scripts/pr-issue-line.py's (PATTERN, DIRECT_PR_PATTERN), copied verbatim
               const direct = /^Direct-PR:[ \t]*\S/im.test(body);
-              const linked = /\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?)\b:?[ \t]+#(\d+)\b/i.test(body);
+              const linked = /\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?)\b:?[ \t]+#(\d{1,9})\b/i.test(body);
               if (process.env.REQUIRE_ISSUE === 'true' && !linked && !direct) {
                 errors.push('no linked issue: one `Closes #n` line per issue (or `Refs #n`, or `Direct-PR: <reason>`)');
               }

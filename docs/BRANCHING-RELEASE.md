@@ -90,8 +90,8 @@ entry still has its **Action** line.
 
 Stable (only a MAJOR breaks them):
 - the `.harness/config.json` keys and defaults listed in
-  [ADOPTION](ADOPTION.md#per-project-settings-language-and-exclusions) (a test keeps that list complete), except the
-  opt-in ones below;
+  [ADOPTION](ADOPTION.md#per-project-settings-language-and-exclusions) (a test keeps that list complete), except those
+  below;
 - the label names in `templates/.github/labels.json`, except `needs: host`;
 - the PR and issue lines: `Closes #n` / `Refs #n` / `Direct-PR: <reason>`, `Claim: <id>`, `Docs:`, `Author model: … ·
   reviewer: …`, the `Open questions` section, and the `nits:` prefix of a commit that applies a verdict's nits;
@@ -99,7 +99,7 @@ Stable (only a MAJOR breaks them):
   <VERDICT>** — head <sha>`, or the heading `**… review (…)**` then a final line `<VERDICT> — head <sha>`, with
   APPROVED (or `APPROVED, with nits`), CHANGES REQUESTED, COMPLIANT, GAPS or OUT OF SCOPE, optionally followed by
   `· unverified: N`; a verdict the gate cannot read is UNREADABLE and blocks;
-- the comment commands `/claim`, `/release`, `/unclaim`, `/merge-override` and `/cycle-go`;
+- the comment commands `/claim`, `/release`, `/unclaim` and `/merge-override`;
 - the markers `<!-- harness:begin <id> -->` / `<!-- harness:end <id> -->`, `<!-- harness:report -->` and
   `<!-- harness:state -->`;
 - the flags and exit codes of `harness-sync.sh` (0 ok, 1 drift, 2 usage or error, 3 conflicts, 4 first adoption
@@ -120,6 +120,8 @@ Stable (only a MAJOR breaks them):
 Not covered (a MINOR may change them; the CHANGELOG says so, with its Action):
 - the opt-in features: lanes, batches, `pr_kpis`, `post_merge_verification`, the ledger, binary artefacts,
   `merge_gate.approval_survives_base_merges`, `coderabbit.agent_requests_review`;
+- the comment command `/cycle-go` and the keys `merge_gate.max_cycles` and `merge_gate.nit_findings`, defaults included
+  (#325, #316): their shape waits for real use. What stays promised: a bare `nits:` commit keeps the approval by default;
 - the content of the compliance agents: "(to verify)" identifiers and dated regulatory snapshots (#289);
 - the host handoff: `needs: host`, [MAC-HANDOFF](MAC-HANDOFF.md), `toolchain_parity`, `xcodebuild_signing`; it will
   be generalised after 1.0 (#279), keeping its links working;

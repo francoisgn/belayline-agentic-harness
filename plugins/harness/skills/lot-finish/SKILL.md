@@ -22,16 +22,16 @@ References: `.harness/docs/CONVENTIONS.md` (§Pull requests, §Ledger, §GitHub 
    explicitly: the agent pins none), read-only, **isolated from your context**, receives only the diff (`git diff
    origin/<integration>...HEAD`), the spec, `ESSENTIALS.md`, `LESSONS.md`, with the instruction from ORCHESTRATION.md
    §3. Never your conclusions. If it cannot be isolated it gives no verdict and the PR is not Ready. Post on the PR only
-   its verdict block, nothing if a marker is missing (REVIEW-ROUNDS §Traceability). Fix each High/Medium finding in
-   **one** commit, have it rechecked: a round with no finding on the current head ends the loop (one clean round, within
-   3 cycles); list settled findings in the PR with their outcome tag (`[fixed]`, `[declined: false positive]`,
-   `[declined: not worth it]`, `[deferred: #n]`), not reopened without new evidence. A lot that stays big says why in
-   one line of the PR. The code review (diff only) is the review service's, on the ready PR; without one, the AI review
-   workflow or a human does it and the PR says which.
+   its verdict block, nothing if a marker is missing (REVIEW-ROUNDS §Traceability). **Before each fix**, run
+   `merge-gate.py <pr>`: at `cycles: 3 of 3` or a `warning`, ask the operator first (`/cycle-go`, §Convergence). Fix
+   each High/Medium finding in **one** commit, have it rechecked: one round with no finding on the head ends the loop;
+   list settled findings in the PR with their outcome tag (`[fixed]`, `[declined: false positive]`,
+   `[declined: not worth it]`, `[deferred: #n]`), not reopened without new evidence. A big lot says why in the PR. The
+   code review (diff only) is the review service's, on the ready PR; else the AI workflow's or a human's (say which).
 4. **Commits**: atomic per issue, in the project's language and style (`git log`), session attribution at the end of
    the message, trailer `Agent: <identifier>`.
-5. **Push and PR**: the work has already been pushed often to the draft PR (otherwise: push and open it as a draft to
-   the integration branch). Title in the style of previous PRs. **Body**, short, in this order:
+5. **Push and PR**: the work is already on the draft PR (else push, open a draft to the integration
+   branch). Title in the style of previous PRs. **Body**, short, in this order:
    ````text
    LOT-XXX                      ← only for a lot of the plan
    Closes #n                    ← one line per issue; partial work: Refs #n — left: …
@@ -54,8 +54,8 @@ References: `.harness/docs/CONVENTIONS.md` (§Pull requests, §Ledger, §GitHub 
    No ledger: no section. `pr_kpis` on: a `kpis` block (FINOPS §4), `pr-kpis.py --check`.
 6. **Ready for review** when everything is finished and reviewed: this is when the costly CI runs. After that, one
    commit and one push per review round (`/review-round`); never a push "to see" on a ready PR.
-7. **Closing comments** on each issue: done, PR link, what is left, decisions made (simplest option chosen when
-   ambiguous), to validate on the device; attribution footer.
+7. **Closing comments** on each issue: done, PR link, what is left, decisions made (ambiguous: the simplest
+   option), to validate on the device; attribution footer.
    Update the PR column of the umbrella issue's table; close it if all its points are closed. Stopped early:
    say so, then `/release` (or `/unclaim`).
 8. **Discovered work**: one labelled issue per subject (never only a note).

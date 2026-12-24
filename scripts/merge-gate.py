@@ -112,11 +112,13 @@ STATUS_CONTEXT = "merge-gate"   # the commit status the gate's own workflow sets
 # `/merge-override <sha> <reason>` on its own first line, by someone with `override_permission` (#233)
 # A sha is a hex word with at least one digit, so a reason starting with "defaced…" is not read as one
 OVERRIDE_RE = re.compile(r"^/merge-override\b[ \t]*(?:((?=[0-9a-f]*[0-9])[0-9a-f]{7,40})\b)?[ \t]*(.*)$", re.I)
-# `/cycle-go <cycle> <reason>`: the operator's go for the correction cycles up to that one (#325)
+# `/cycle-go <cycle> <reason>`: the operator's go for that correction cycle (#325)
 CYCLE_GO_RE = re.compile(r"^/cycle-go\b[ \t]*(?:(\d{1,3})\b)?[ \t]*(.*)$", re.I)
 # `nits: [1, 3] <what>`: the findings of the verdict the commit answers (#316)
 NIT_NAMES_RE = re.compile(r"^nits:[ \t]*\[([^\]\n]*)\]", re.I)
 NIT_ID_RE = re.compile(r"[a-z]{0,3}-?\d{1,3}", re.I)
+NIT_HINT = "write `nits: [1, 3] <what>` with the verdict's numbers"
+VERDICT_HINT = "the verdict numbers its findings once each, in a Findings section (REVIEW-ROUNDS.md §Traceability)"
 NIT_MODES = ("off", "warn", "require")
 PERMISSIONS = ("none", "read", "triage", "write", "maintain", "admin")
 COMPARE_MAX_FILES = 300   # GET /compare lists at most 300 files: a diff that reaches it cannot be judged whole
@@ -453,14 +455,20 @@ def nit_names(message):
 
 
 def nit_gap(message, verdict_body):
-    """(why the commit does not name findings of the verdict, or None; can the author do something about it)."""
-    names, known = nit_names(message), flow.finding_ids(verdict_body)
+    """(why the commit does not name findings of the verdict, or None; how to write it, "" when nothing can be named)."""
+    names, known = nit_names(message), flow.finding_numbers(verdict_body)
+    twice = next((n for n in known if known.count(n) > 1), None)
     if not names and not known:
-        return "names no finding: the verdict numbers no finding, so there is nothing to check it against", False
+        return "names no finding: the verdict numbers no finding, so there is nothing to check it against", ""
     if not names:
-        return "names no finding of the verdict", True
+        return "names no finding of the verdict", NIT_HINT
+    if twice:   # which one is meant cannot be told: a list that restarts would accept a wrong number
+        return f"names {', '.join(names)}, but the verdict numbers {twice} twice", VERDICT_HINT
     absent = [n for n in names if n not in known]
-    return (f"names {', '.join(absent)}, not a finding of the verdict", True) if absent else (None, False)
+    if not absent:
+        return None, ""
+    return (f"names {', '.join(absent)}, not a finding of the verdict "
+            f"(it numbers {', '.join(known) or 'none where the gate reads them'})", NIT_HINT if known else VERDICT_HINT)
 
 
 def after_approval(http, repo, pull, commits, approved, verdict_body, gate, warnings=None):
@@ -515,12 +523,12 @@ def _walk(http, repo, pull, commits, idx, approved_full, verdict_body, gate, bas
             if not NITS_RE.search(verdict_body or ""):
                 return False, f"nit commit {sha[:7]}, but the APPROVED verdict mentions no nit"
             mode = gate.get("nit_findings", "warn")
-            gap, fixable = nit_gap(message, verdict_body) if mode != "off" else (None, False)
-            if gap and fixable and mode == "require":
-                return False, (f"nit commit {sha[:7]} {gap}: write `nits: [1, 3] <what>` with the verdict's numbers "
-                               "(merge_gate.nit_findings); for a commit already pushed, the reviewer confirms the head")
+            gap, hint = nit_gap(message, verdict_body) if mode != "off" else (None, "")
+            if gap and hint and mode == "require":
+                return False, (f"nit commit {sha[:7]} {gap}: {hint}; `merge_gate.nit_findings` is \"require\"; for a "
+                               "commit already pushed, the reviewer confirms the head")
             if gap:
-                warnings.append(f"nit commit {sha[:7]} {gap}" + (" (`nits: [1, 3] <what>`)" if fixable else ""))
+                warnings.append(f"nit commit {sha[:7]} {gap}" + (f": {hint}" if hint else ""))
             files = _files(http, repo, prev["sha"], sha)
             nit_files |= {f.get("filename") for f in files}
             nit_lines += sum((f.get("additions") or 0) + (f.get("deletions") or 0) for f in files)
@@ -580,8 +588,8 @@ def find_override(http, repo, comments, sha, gate, read_permission=None):
 
 def find_cycle_go(comments, cycle, gate, read_permission):
     """((cycle, login, reason) of the go that covers `cycle`, or None, [why each other `/cycle-go` was ignored]).
-    Same checks as an override: a reason, and `override_permission`. It names the last cycle it covers, not a head: a
-    fix moves the head."""
+    Same checks as an override: a reason, and `override_permission`. It names the one cycle it covers, not a head: a fix
+    moves the head. The latest valid one is shown."""
     need = gate.get("override_permission", "admin")
     accepted, ignored = None, []
     for c in sorted(comments, key=lambda c: c.get("created_at") or ""):
@@ -603,22 +611,24 @@ def find_cycle_go(comments, cycle, gate, read_permission):
         if PERMISSIONS.index(perm) < _rank(need, "admin"):
             ignored.append(f"@{login} has {perm}, `{need}` is needed")
             continue
-        if int(m.group(1)) < cycle:
-            ignored.append(f"@{login}: covers up to cycle {int(m.group(1))}")
+        if int(m.group(1)) != cycle:
+            ignored.append(f"@{login}: names cycle {int(m.group(1))}, the one to cover is {cycle} "
+                           f"(`/cycle-go {cycle} <reason>`)")
             continue
         accepted = (int(m.group(1)), login, m.group(2).strip())
     return accepted, ignored
 
 
 def check_cycles(http, repo, pull, lists, gate, read_permission):
-    """(notes, warnings) on the correction cycles of the PR (#325). Never a row of the gate: a warning, not a block."""
+    """(notes, warnings) on the correction cycles of the PR (#325). Never a row of the gate: a warning, not a block, and
+    any error is a note, so that text written on the PR cannot stop the gate."""
     bound = flow.cycle_bound(gate)
     if not bound:
         return [], []
     try:
-        found = flow.read_cycles(http, lambda path: paged(http, path), repo, pull, FetchError, lists())
-    except FetchError as e:
-        return [f"correction cycles not counted ({e})"], []
+        found = flow.read_cycles(http, lambda path: paged(http, path), repo, pull, lists())
+    except Exception as e:
+        return ["correction cycles not counted (" + " ".join(f"{type(e).__name__}: {e}".split())[:300] + ")"], []
     count = found["count"]
     text = f"correction cycles: {count} of {bound}"
     if found["replaced"]:
@@ -631,7 +641,7 @@ def check_cycles(http, repo, pull, lists, gate, read_permission):
         return [text], []
     go, ignored = find_cycle_go(lists()[2], cycle, gate, read_permission)
     if go:
-        return [f"{text}; go up to cycle {go[0]} by @{go[1]}: {go[2]}"], []
+        return [f"{text}; go for cycle {go[0]} by @{go[1]}: {go[2]}"], []
     where = f"cycle {count} is past the bound of {bound}" if cycle == count else f"the next fix is cycle {cycle}, past the bound of {bound}"
     return [text] + [f"cycle go ignored: {w}" for w in ignored], [
         f"{where}, and the operator's go is not on the PR: a comment `/cycle-go {cycle} <reason>` "

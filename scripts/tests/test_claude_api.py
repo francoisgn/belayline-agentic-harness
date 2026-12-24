@@ -531,7 +531,8 @@ class ReviewTests(unittest.TestCase):
     def test_known_omissions_are_added_to_the_unverified_count(self):
         binary = "Binary files a/x.png and b/x.png differ\n"
         for diff, claimed, expected in (("+x\n", "", None), ("+x\n", " · unverified: 0", None), (binary, "", "1"),
-                                        (binary * 25, " · unverified: 2", "27")):
+                                        (binary * 25, " · unverified: 2", "27"),
+                                        ("+x\n", " · unverified: " + "9" * 5000, "999999999")):   # int() refuses it
             with self.subTest(claimed=claimed, expected=expected):
                 self.diff.write_text(diff, encoding="utf-8")
                 self.review(FakeMessages(f"**AI review (m): APPROVED** — head abc1234{claimed}\n\nFine."))
