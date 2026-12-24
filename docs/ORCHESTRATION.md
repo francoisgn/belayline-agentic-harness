@@ -136,10 +136,11 @@ Before moving the PR to "Ready for review":
 - **Clean workspace: whoever creates it removes it**, once the PR is merged or closed and at the end of the session;
   the operator never cleans up after an agent (#341). It covers local and remote branches, worktrees, clones, throwaway
   branches and temporary files. An orchestrator answers for its children. Only your own: never another session's branch,
-  the branch of an open PR, or a commit that exists nowhere else. Turn on "Automatically delete head branches"
+  the head or base of an open PR, or a commit that exists nowhere else; for a PR closed without a merge, only when it is
+  superseded or abandoned on record. Turn on "Automatically delete head branches"
   (`delete_branch_on_merge` in `.github/repo-settings.json`) and check that the live setting matches the file.
-  - An environment that cannot delete a remote branch (a cloud session may be refused): say so at the first refusal,
-    never work around it, push no throwaway branch from there, and hand the exact list to an agent that can delete.
+  - An environment that cannot delete a remote branch (a cloud session may be refused): say so when you
+    create the branch, or at the first refusal; never work around it, push no throwaway branch from there, and hand the exact list to an agent that can delete.
   - A leftover branch is not harmless: a scan of the full history on the integration branch reads every branch, and one
     fake token on an abandoned branch kept a `master` red for four merges.
 - Parallelise what is independent; serialise what touches the same files. Several lots of one roadmap row can go
