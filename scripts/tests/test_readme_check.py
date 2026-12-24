@@ -2,6 +2,7 @@
 import importlib.util
 import json
 import pathlib
+import re
 import tempfile
 import unittest
 
@@ -336,6 +337,41 @@ class ReadmeCheckTests(unittest.TestCase):
     def test_images_in_code_blocks_are_ignored(self):
         fenced = GOOD + "\n```markdown\n![](docs/images/example.png)\n```\n"
         self.assertEqual(rc.check(self.project(fenced)), [])
+
+    def missing_reported(self, extra):
+        return any("missing.png" in e for e in rc.check(self.project(GOOD + extra)))
+
+    def test_multi_backtick_code_span(self):
+        # CommonMark: the closing run has the length of the opening one, an inner backtick opens nothing (#314)
+        self.assertTrue(self.missing_reported("\n``x ` y`` [shot](docs/images/x.md) ![shot](docs/images/missing.png) `z`\n"))
+        self.assertFalse(self.missing_reported("\n``x ` ![shot](docs/images/missing.png)``\n"))
+        self.assertTrue(self.missing_reported("\n`` unpaired ![shot](docs/images/missing.png)\n"))
+
+    def test_unclosed_comment_or_fence_hides_the_rest_of_the_file(self):
+        image = "![shot](docs/images/missing.png)\n"
+        for opener in ("<!--", "  <!-- note", "```", "~~~markdown", "````\n```"):
+            with self.subTest(opener):
+                self.assertFalse(self.missing_reported(f"\n{opener}\n{image}"))
+        # in the middle of a line, neither opens anything
+        for text in ("Type <!-- to comment.", "Fence with ``` here."):
+            with self.subTest(text):
+                self.assertTrue(self.missing_reported(f"\n{text}\n{image}"))
+        # a closed tilde fence hides its content only
+        self.assertFalse(self.missing_reported(f"\n~~~\n{image}~~~\n"))
+        self.assertTrue(self.missing_reported(f"\n~~~\n```\n~~~\n{image}"))
+
+    def test_escaped_backslash_does_not_escape_the_backtick(self):
+        self.assertFalse(self.missing_reported("\n\\\\`![shot](docs/images/missing.png)`\n"))
+
+    def test_seeded_template_badge_placeholders_are_all_listed(self):
+        # LESSONS L01: a placeholder that the replacement comment does not list survives adoption
+        text = (ROOT / "templates/README.md.template").read_text(encoding="utf-8")
+        comment = re.search(r"<!-- Technology badges:.*?-->", text, re.S)
+        row = re.search(r'<p align="center">.*?</p>', text[comment.end():], re.S).group(0)
+        self.assertNotIn("ci.yml", row)
+        placeholders = set(re.findall(r"[A-Z][A-Z_]+(?:-{1,2}ID)?", row)) - {"CI", "LICENSE"}
+        missing = [p for p in sorted(placeholders) if p.replace("--", "-") not in comment.group(0)]
+        self.assertEqual(missing, [])
 
     def test_harness_readme_and_seeded_template_meet_the_standard(self):
         warnings = []

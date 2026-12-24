@@ -67,12 +67,21 @@ def settings(root):
 
 
 # One left-to-right pass: whichever starts first wins, so a `<!--` inside inline code opens no comment and a
-# backtick inside a comment (or an escaped one) opens no code span.
-HIDDEN = re.compile(r"```.*?```|<!--.*?-->|\\`|`[^`\n]*`", re.S)
+# backtick inside a comment (or an escaped one) opens no code span. As GitHub renders (#314): a code span closes on a
+# run of the same length; a fence or a comment that opens a line and is never closed hides the rest of the file.
+HIDDEN = re.compile(r"""
+      ^[ \t>]*(?P<fence>(?P<mark>`)``+(?=[^`\n]*$)|(?P<tilde>~)~~+)[^\n]*\n     # a fenced block, then its closing fence
+          (?:[^\n]*\n)*?[ \t>]*(?P=fence)(?:(?P=mark)|(?P=tilde))*[ \t]*$
+    | ^[ ]{0,3}(?:```+(?=[^`\n]*$)|~~~)(?s:.*)\Z                                  # a fence never closed
+    | <!--(?s:.*?)-->
+    | ^[ ]{0,3}<!--(?s:(?:(?!-->).)*)\Z                                           # a comment never closed
+    | \\[\\`]                                                                     # an escaped backslash or backtick
+    | (?<!`)(?P<run>`+)(?!`)[^\n]*?(?<!`)(?P=run)(?!`)                            # a code span
+""", re.M | re.X)
 
 
 def visible(text):
-    """The text a reader sees: fenced code, HTML comments and inline code removed (an escaped backtick kept out)."""
+    """The text a reader sees: fenced code, HTML comments and inline code removed."""
     return HIDDEN.sub("", text)
 
 
