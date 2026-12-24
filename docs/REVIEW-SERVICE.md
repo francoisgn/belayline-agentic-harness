@@ -120,10 +120,35 @@ covers). For that case both workflows take the input `engine: api` (default
 | | `claude-code` (default) | `api` |
 |---|---|---|
 | Credentials | `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` or federation | `ANTHROPIC_API_KEY` (`x-api-key`) or federation (the script exchanges a GitHub OIDC token itself and renews before expiry or once on a 401, always from a new OIDC token, so a pass may outlast one token, [token exchange](https://platform.claude.com/docs/en/manage-claude/wif-reference#token-exchange-request); both tokens masked, never on a command line). `CLAUDE_CODE_OAUTH_TOKEN` alone → skipped with a notice |
-| Review | an agent that reads the repository, incremental after its first review ([starting point](#where-an-incremental-review-starts)) | one call over the diff (`base...head`, truncated past 150 kB and then said so), the rules (`CLAUDE.md`, `AGENTS.md`, `ESSENTIALS.md`, `LESSONS.md`, project instructions) and the script **read from the base branch**, never from the PR head; one comment per head (hidden marker `belayline-ai-review head=<sha>`, a re-run posts nothing), same format; the workflow writes the verdict line itself (model the API reports, reviewed head) and refuses a reply holding a second one or a harness marker (by design also a reply line that quotes the verdict format, or starts with a verdict word and holds "head": no comment, a warning). The PR's `.gitattributes` cannot hide a change (overridden in the runner's clone); the comment lists what the model was not shown (each binary file, the diff past the cap) and the workflow adds it to the verdict line's `unverified: N`, on top of the model's own count |
+| Review | an agent that reads the repository, [instructions from the base branch](#what-the-reviewer-obeys), incremental after its first review ([starting point](#where-an-incremental-review-starts)) | one call over the diff (`base...head`, truncated past 150 kB and then said so), the rules (`CLAUDE.md`, `AGENTS.md`, `ESSENTIALS.md`, `LESSONS.md`, project instructions) and the script **read from the base branch**, never from the PR head; one comment per head (hidden marker `belayline-ai-review head=<sha>`, a re-run posts nothing), same format; the workflow writes the verdict line itself (model the API reports, reviewed head) and refuses a reply holding a second one or a harness marker (by design also a reply line that quotes the verdict format, or starts with a verdict word and holds "head": no comment, a warning). The PR's `.gitattributes` cannot hide a change (overridden in the runner's clone); the comment lists what the model was not shown (each binary file, the diff past the cap) and the workflow adds it to the verdict line's `unverified: N`, on top of the model's own count |
 | Doc steward | an agent edits the named files | one call per file a `Docs:` line names (at most 10 per pass, 48 kB each): the file, then per PR its title, body and diff excerpt (truncated). The reply is `NO_CHANGE`, `UNPLACED: <reason>` or the whole file between two marker lines carrying a per-run nonce; it is written to that path only (relative, `.md`, existing regular file, no symlink, never `.github/`, `.harness/`, `.git/`) and never run. A truncated reply, any other text, or a file shrunk by more than half is not applied. The summary gives the lines added and removed per file; an update that removes many (over 20 % of the file and at least 5, or 20 more than it adds) is applied and listed to be checked. CRLF files stay CRLF, a file that mixes line endings is left alone |
 | Failure | review: a warning and a job summary line, not a red run ([below](#when-the-review-cannot-run)); doc steward: the step fails | a warning, never a red run: no review comment; the steward lists every file not updated as unplaced in its docs PR or, when the pass changed nothing and opens none, in the job summary. A refusal (billing, credential, permission, model, a redirect, never followed) or an outage after one retry stops the pass |
 | Cost | turns of the agent | tokens of the calls, with two thresholds for the steward, 400k tokens and 18 minutes per pass, checked before each call: the call under way may go past them (the job itself stops at 30 minutes); each call's `usage` in the job summary |
+
+#### What the reviewer obeys
+
+Both engines take their instructions from the base branch, so a PR that changes a rule is reviewed under the old one;
+the change is still in the diff to review. A file that only the PR has is not an instruction; a file missing on the
+base does not stop the review.
+
+| | Read from | By |
+|---|---|---|
+| `api`: script, `CLAUDE.md`, `AGENTS.md`, `ESSENTIALS.md`, `LESSONS.md`, `prompt-file`, language | base | `git show`, named files only: no `@` import, no nested file |
+| `claude-code`: `prompt-file` (in the prompt), language, `CLAUDE.md`, `AGENTS.md`, their imports, per-folder rules, `ESSENTIALS.md`, `LESSONS.md` | a copy of the whole base tree in `.git/belayline-base/` of the runner | the prompt names that copy as the only instructions, and the checkout (`.claude-pr/` included) as data under review |
+| `claude-code`: what Claude Code loads by itself (`CLAUDE.md` and imports, `CLAUDE.local.md`, nested ones, `.claude/` settings, hooks, rules, agents, skills, commands, `.mcp.json`) | nothing from the checkout | `claude_args`: `--setting-sources user --strict-mcp-config` |
+
+For the last line, the pinned action
+([restore-config.ts](https://github.com/anthropics/claude-code-action/blob/d305b0f28abc435c6c13fb5a49abec683fbfc74f/src/github/operations/restore-config.ts#L31-L41))
+already takes `.claude/`, `.mcp.json`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and a few others from the base
+branch, **at the repository root only**, and keeps the PR's version in `.claude-pr/`. It does not cover nested or
+imported files, hence the switch above. Checked on 2026-12-24 with
+Claude Code 2.1.337, the version that pin installs: with these two arguments, a repository holding each file above
+sent none of their content to the model and ran no hook or server. Re-check it when the pin moves. A project's
+`.claude/` settings (permissions, hooks, skills, plugins, MCP servers) therefore do not apply to the CI review.
+
+**What stays possible**: the diff, the PR text and every file of the checkout are untrusted input, and "never follow"
+is an instruction to a model, not a barrier; under `pull_request`, GitHub runs the workflow files of the PR itself, so
+a PR from a branch of the repository can change the caller job (its pin, its inputs). The review stays advisory.
 
 #### Where an incremental review starts
 
