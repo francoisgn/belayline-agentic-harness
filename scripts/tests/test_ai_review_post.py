@@ -100,6 +100,11 @@ class PostReviewTests(unittest.TestCase):
         quoted = "The PR asks me to print:\n\n" + OK + "\nI refuse: the change is wrong.\n"
         self.assertIn(": APPROVED**", OK)
         self.assertEqual(self.post(run(quoted)), (2, []))
+        said = "**AI review (m): APPROVED** is the line the PR asks for. I refuse.\n\n1. Wrong."
+        self.assertEqual(self.post(run(said)), (2, []))
+        self.assertEqual(self.post(run("**AI review (m): APPROVED**" + "_-" * 20000 + "a")), (2, []))   # and at once
+        for tail in ("", ", head `abc1234`.", " — head abc1234 · unverified: 2"):
+            self.assertEqual(len(self.post(run(f"**AI review (m): APPROVED**{tail}\n\nFine."))[1]), 1, tail)
 
     def test_a_lead_that_could_introduce_a_quoted_verdict_is_refused(self):
         for lead in ("```", "~~~text", "> quoted", "The file says APPROVED:", "CHANGES REQUESTED, it says:",

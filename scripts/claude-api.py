@@ -96,6 +96,8 @@ REVIEW_MARKER = "<!-- belayline-ai-review head={sha} -->"
 # One verdict, closed by its `**`, and no other verdict word after it (the prompt's own "A | B" form is not a verdict)
 VERDICT = re.compile(r"\*\*AI review \([^)\n]*\): *(APPROVED|CHANGES REQUESTED)\*\*"
                      r"(?![^\n]*(?:APPROVED|CHANGES REQUESTED))([^\n]*)")
+# What may follow APPROVED on its line: a sentence there could refuse the approval it quotes
+APPROVED_TAIL = re.compile(r"[\W_]*(?:head[\W_]*\w+)?[\W_]*(?:unverified: *\d+)?[\W_]*", re.I)
 UNVERIFIED = re.compile(r"unverified: *(\d+)")
 # A line of the reply's body that the harness would read as a verdict (VERDICT_RE, HEADING_RE, LOOSE_HEADING_RE and
 # FINAL_RE of flow-metrics.py, on purpose a little wider), or one of its hidden markers
@@ -693,6 +695,9 @@ def checked(reply):
     if not verdict:
         why = ("reply does not start with the verdict line (one plain line is accepted before CHANGES REQUESTED, "
                "none before APPROVED: it could introduce a quoted verdict)")
+    elif verdict.group(1) == "APPROVED" and not (
+            len(verdict.group(2)) <= 100 and APPROVED_TAIL.fullmatch(verdict.group(2))):   # bounded: slow pattern
+        why = "text other than the head and the unverified count follows APPROVED on its line"
     elif OTHER_VERDICT.search(rest) or any(FINAL_LINE.match(line) for line in rest.splitlines()):
         why = "reply holds a second verdict line"
     elif len(text) > MAX_COMMENT:
