@@ -133,6 +133,15 @@ Before moving the PR to "Ready for review":
 ## 5. Lots in parallel
 - One lot = one branch = **one worktree** (`git worktree add ../<project>-<lot> -b lot/<short-name> origin/<integration>`),
   removed at the end (`git worktree remove`), with its build directories.
+- **Clean workspace: whoever creates it removes it**, once the PR is merged or closed and at the end of the session;
+  the operator never cleans up after an agent (#341). It covers local and remote branches, worktrees, clones, throwaway
+  branches and temporary files. An orchestrator answers for its children. Only your own: never another session's branch,
+  the branch of an open PR, or a commit that exists nowhere else. Turn on "Automatically delete head branches"
+  (`delete_branch_on_merge` in `.github/repo-settings.json`) and check that the live setting matches the file.
+  - An environment that cannot delete a remote branch (a cloud session may be refused): say so at the first refusal,
+    never work around it, push no throwaway branch from there, and hand the exact list to an agent that can delete.
+  - A leftover branch is not harmless: a scan of the full history on the integration branch reads every branch, and one
+    fake token on an abandoned branch kept a `master` red for four merges.
 - Parallelise what is independent; serialise what touches the same files. Several lots of one roadmap row can go
   as slices of one batch branch, merged one at a time, with one intent review at the end
   ([CONVENTIONS](CONVENTIONS.md#batches-by-intent-opt-in), opt-in). A shared doc section: common heading
