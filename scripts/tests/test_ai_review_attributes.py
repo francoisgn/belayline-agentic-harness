@@ -86,8 +86,10 @@ class AttributesTests(unittest.TestCase):
 
     def commands(self, prompt):
         found = re.findall(r"git diff [^\n]*?\.\.\.HEAD", prompt)
-        self.assertEqual(len(found), 2, prompt)   # incremental, then full
-        return [c.replace("<full sha of your last review>", self.base).split()[1:] for c in found]
+        self.assertEqual(len(found), 1, prompt)   # no script on the base: the full diff
+        # The incremental form of the same command (test_ai_review_since.py), from the base commit
+        found.append(found[0].replace("refs/remotes/origin/master", self.base))
+        return [c.split()[1:] for c in found]
 
     def test_the_pr_hides_nothing_from_the_commands_of_the_prompt(self):
         hidden = self.git("diff", "refs/remotes/origin/master...HEAD")
@@ -126,16 +128,6 @@ class AttributesTests(unittest.TestCase):
                 self.write(".gitmodules", at_review)
                 for command in self.commands(prompt):
                     self.assertIn("+Subproject commit", self.git(*command), command)
-
-    def test_a_tag_named_like_a_short_sha_is_not_the_last_review(self):
-        short = self.git("rev-parse", "--short=7", self.base)
-        self.git("tag", short)   # on the PR's commit
-        self.assertEqual(self.git("diff", f"{short}...HEAD"), "")   # the short name now means an empty diff
-        head = self.git("rev-parse", "HEAD")
-        _log, prompt = self.instructions()
-        self.assertIn("+top change", self.git(*self.commands(prompt)[0]))
-        self.assertIn(f"head {head}, numbered findings", prompt)   # the next run reads the full sha there
-        self.assertIn("if it names only a short sha, review the full diff", prompt)
 
     def test_thousands_of_ignored_submodules_cost_no_process_each(self):
         with (self.repo / ".gitmodules").open("a", encoding="utf-8") as f:
