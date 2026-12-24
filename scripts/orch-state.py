@@ -24,14 +24,23 @@ be read stops the write, so nothing stale or partial is published. Size bound: M
 for the whole State (fewer lines per list until it fits); the oldest lines are replaced by a link to the full list.
 Text from GitHub is written with `@` defused, so the State never mentions a person or a bot.
 
+Leftovers (`--leftovers`, #341): a separate, read-only mode (GETs only: it writes no comment and deletes nothing).
+It lists the remote branches whose PR is merged or closed at exactly the branch's head, never the default,
+integration or protected branches (config, branch protection, a ruleset that refuses deletion), nor the head or base
+of an open PR, and reports a live `delete_branch_on_merge` that differs from `.github/repo-settings.json`. At most
+MAX_PAGES pages per list and MAX_LEFTOVERS branches. A list it cannot read whole gives a note, never a partial
+guess. Off: `.harness/config.json` › `leftovers_check: false`.
+
 Hand edits: the comment carries the SHA-256 of what the script wrote; a comment that no longer matches is not
 overwritten (the difference is printed) unless --force.
 
 Usage: orch-state.py [--issue N] [--repo owner/name] [--root .] [--decisions docs/DECISIONS.md] [--print] [--force]
   --issue  memory issue (default: `.harness/config.json` › `orchestration.memory_issue`)
   --print  writes nothing, prints the comment it would write
-Exit codes: 0 written (or printed with --print); 1 refused: the State was edited by hand; 2 not written: no token,
-no repository, no memory issue, network or API error (the State is printed so the session can still work).
+  --leftovers  prints the leftovers instead of the State; needs no memory issue
+Exit codes: 0 written (or printed with --print or --leftovers); 1 refused: the State was edited by hand; 2 not written: no token,
+no repository, no memory issue, network or API error (the State is printed so the session can still work; with
+--leftovers, a note says what could not be read).
 Token: GH_TOKEN (or GITHUB_TOKEN): read issues, pull requests, checks and statuses; write issue comments.
 API (REST, 2022-11-28): GET /repos/{o}/{r}/issues, /pulls, /issues/{n}/comments, /issues/{n}/events,
 /pulls/{n}/reviews, /commits/{sha}/check-runs, /commits/{sha}/status; POST /issues/{n}/comments, PATCH
@@ -41,6 +50,7 @@ API (REST, 2022-11-28): GET /repos/{o}/{r}/issues, /pulls, /issues/{n}/comments,
 import argparse
 import datetime
 import difflib
+import fnmatch
 import hashlib
 import importlib.util
 import json
@@ -49,6 +59,7 @@ import pathlib
 import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 
 VERSION = "1"
@@ -61,6 +72,9 @@ MAX_PAGES = 50    # a bound, so a misbehaving API cannot loop forever
 MAX_ITEMS = 20    # lines per list before the oldest are linked
 MAX_CHARS = 6000  # the whole State: about 1.5 k tokens to read when resuming
 TITLE_CHARS = 60
+MAX_LEFTOVERS = 100   # leftover branches listed, and asked to the rulesets, in one run
+DEFAULT_PROTECTED = ["main", "master", "develop", "beta"]   # as guard-git.py
+PLAIN_REF_RE = re.compile(r"(?!-)[A-Za-z0-9._/@+-]+")   # printable as is: no Markdown or shell meaning
 STATUS_PREFIX = "status: "
 CLAIMED, NEEDS_DECISION = "status: claimed", "status: needs-decision"
 MEMBERS = {"OWNER", "MEMBER", "COLLABORATOR"}   # only their claims count (CONVENTIONS.md §GitHub comments)
@@ -285,6 +299,139 @@ def rules_in_force(path):
     return keys, None
 
 
+# ---------------------------------------------------------------- leftovers (read-only)
+
+def _whole(http, path):
+    """Every item of a list, or FetchError: a list cut at MAX_PAGES must not pass for a whole one."""
+    items = paged(http, path)
+    if len(items) >= MAX_PAGES * PER_PAGE:
+        raise FetchError(f"GET {path}: too many items to read ({len(items)} or more)")
+    return items
+
+
+def _ref(name):
+    """A branch name in a code span; an unusual one is percent-encoded, so it injects neither Markdown nor shell."""
+    if PLAIN_REF_RE.fullmatch(name):
+        return f"`{name}`"
+    encoded = urllib.parse.quote(name, safe="/")
+    if encoded.startswith("-"):
+        encoded = "%2D" + encoded[1:]
+    return f"`{encoded}` (unusual name, percent-encoded)"
+
+
+def _protected_by_ruleset(repo, http, name):
+    """True or False from the rules that apply to the branch; None when they cannot be read."""
+    try:
+        rules = http(f"/repos/{repo}/rules/branches/{urllib.parse.quote(name, safe='/')}?per_page={PER_PAGE}")
+        return any(r.get("type") == "deletion" for r in rules)
+    except FetchError as e:
+        return False if "Upgrade to GitHub" in str(e) else None   # a plan without rulesets has none to apply
+    except (TypeError, AttributeError):
+        return None
+
+
+def branch_leftovers(repo, http, default, config):
+    """Lines of the branch part: the leftovers, then what was left out or only counted. Raises FetchError."""
+    base = f"/repos/{repo}"
+    branches = _whole(http, f"{base}/branches?per_page={PER_PAGE}")
+    # Closed before open: a PR reopened while the lists are read is then seen as open
+    closed = paged(http, f"{base}/pulls?state=closed&per_page={PER_PAGE}")
+    opened = _whole(http, f"{base}/pulls?state=open&per_page={PER_PAGE}")
+
+    def own(p):
+        head_repo = (p.get("head") or {}).get("repo") or {}
+        return (head_repo.get("full_name") or "").lower() == repo.lower()
+
+    kept = {default, config.get("integration_branch")} | {(p.get("base") or {}).get("ref") for p in opened}
+    kept |= {p["head"]["ref"] for p in opened if own(p)}
+    patterns = config.get("protected_branches")
+    patterns = patterns if isinstance(patterns, list) else DEFAULT_PROTECTED
+    heads = {}
+    for p in closed:
+        if own(p):
+            heads.setdefault(p["head"]["ref"], []).append(p)
+    used = set(heads) | {p["head"]["ref"] for p in opened if own(p)}
+
+    found, orphans = [], 0
+    for b in branches:
+        name, head = b["name"], b["commit"]["sha"]
+        if name in kept or b.get("protected") or any(fnmatch.fnmatchcase(name, str(x)) for x in patterns):
+            continue
+        orphans += name not in used
+        same = [p for p in heads.get(name, []) if p["head"]["sha"] == head]   # another sha: reused since
+        if same:
+            last = max(same, key=lambda p: (bool(p.get("merged_at")), p["number"]))
+            found.append((last["number"], name, head, "merged" if last.get("merged_at") else "closed without merge"))
+
+    lines, unknown = [], 0
+    for number, name, head, state in sorted(found)[:MAX_LEFTOVERS]:
+        ruled = _protected_by_ruleset(repo, http, name)
+        unknown += ruled is None
+        if ruled is False:
+            lines.append(f"- {_ref(name)} `{head[:7]}` PR #{number} {state}")
+    if not lines:
+        lines = ["No leftover branch found."]
+    else:
+        lines += ["", "Before deleting one, check that its head is still that sha; a PR closed without a merge only when "
+                      "superseded or abandoned on record (ORCHESTRATION.md §5)."]
+    if len(found) > MAX_LEFTOVERS:
+        lines.append(f"… and {len(found) - MAX_LEFTOVERS} more, not checked: run again after deleting these.")
+    if unknown:
+        lines.append(f"{unknown} branch{'es' if unknown > 1 else ''} left out: its rulesets could not be read.")
+    if len(closed) >= MAX_PAGES * PER_PAGE:
+        lines.append("Closed pull requests: too many to read all, so older leftovers may be missing.")
+    elif orphans:
+        lines.append(f"For information: {orphans} branch{'es' if orphans > 1 else ''} without a pull request.")
+    return lines
+
+
+def leftovers(repo, http, root):
+    """(exit code, text) of `--leftovers`. GETs only."""
+    title = ["## Leftovers (read-only: nothing is deleted)", ""]
+    path, config, broken = root / ".harness" / "config.json", {}, None
+    if path.is_file():
+        try:
+            config = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(config, dict):
+                raise ValueError("not an object")
+        except (OSError, ValueError) as e:
+            config, broken = {}, f"unreadable {path}: {e}"
+    if config.get("leftovers_check") is False:
+        return 0, "Leftovers check off (`leftovers_check: false` in .harness/config.json)."
+    if http is None:
+        return 2, "\n".join(title + ["Not checked: no token (GH_TOKEN or GITHUB_TOKEN) or no repository (--repo)."])
+    try:
+        info = http(f"/repos/{repo}")
+        repo, default = info["full_name"], info["default_branch"]
+    except (FetchError, KeyError, TypeError) as e:
+        return 2, "\n".join(title + [f"Not checked: the repository cannot be read ({_text(e, 300)})."])
+
+    code, lines = 0, []
+    try:
+        if broken:
+            raise FetchError(broken)
+        lines = branch_leftovers(repo, http, default, config)
+    except (FetchError, KeyError, TypeError, AttributeError) as e:
+        code, lines = 2, [f"Branches not listed: {_text(e, 300)}"]
+
+    name = ".github/repo-settings.json"
+    declared_file = root / name
+    if declared_file.is_file():
+        try:
+            declared = (json.loads(declared_file.read_text(encoding="utf-8")).get("repository") or {}).get(
+                "delete_branch_on_merge")
+        except (OSError, ValueError, AttributeError) as e:
+            declared = None
+            lines += ["", f"Setting not compared: unreadable {name} ({e.__class__.__name__})."]
+        live = info.get("delete_branch_on_merge")
+        if isinstance(declared, bool) and not isinstance(live, bool):
+            lines += ["", "Setting not compared: the live `delete_branch_on_merge` is not readable with this token."]
+        elif isinstance(declared, bool) and live != declared:
+            lines += ["", f"Setting differs: `delete_branch_on_merge` is `{json.dumps(live)}` live, "
+                          f"`{json.dumps(declared)}` in `{name}` (ADOPTION.md §Repository settings)."]
+    return code, "\n".join(title + lines)
+
+
 # ---------------------------------------------------------------- rendering
 
 def _text(value, limit=None):
@@ -448,12 +595,19 @@ def run(argv=None, http=None, env=None, out=sys.stdout, now=None):
     ap.add_argument("--decisions", default="docs/DECISIONS.md", help="decisions file, relative to the root")
     ap.add_argument("--print", action="store_true", help="write nothing, print the comment")
     ap.add_argument("--force", action="store_true", help="overwrite a State edited by hand")
+    ap.add_argument("--leftovers", action="store_true", help="read-only: list leftover branches, write nothing")
     a = ap.parse_args(argv)
     now = now or datetime.datetime.now(datetime.timezone.utc)
     root = pathlib.Path(a.root)
 
     def say(line):
         print(line, file=out)
+
+    if a.leftovers:
+        token = env.get("GH_TOKEN") or env.get("GITHUB_TOKEN")
+        code, text = leftovers(a.repo, (http or github(token)) if token and a.repo else None, root)
+        say(text)
+        return code
 
     reason, issue, bound = None, a.issue, flow.MAX_CYCLES
     config = root / ".harness" / "config.json"

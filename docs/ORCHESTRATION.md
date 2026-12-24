@@ -142,8 +142,11 @@ Before moving the PR to "Ready for review":
   branches and temporary files. An orchestrator answers for its children. Only your own: never another session's branch,
   the head or base of an open PR, or a commit that exists nowhere else; for a PR closed without a merge, only when it is
   superseded or abandoned on record. Unfinished work first: commit and push it to its draft PR before removing a
-  worktree or a clone; if you cannot, keep it and report it. Turn on "Automatically delete head branches"
-  (`delete_branch_on_merge` in `.github/repo-settings.json`) and check that the live setting matches the file.
+  worktree or a clone; if you cannot, keep it and report it. Set `delete_branch_on_merge: true` in
+  `.github/repo-settings.json` by a PR, let the `settings` job apply it (without that job, also turn on "Automatically
+  delete head branches" in the repository's settings), then check that the live setting matches the file.
+  - `python3 .harness/scripts/orch-state.py --leftovers --repo <owner/name>` (read-only, deletes nothing) lists the
+    remote branches of merged or closed PRs that are left, and reports a setting that differs from the file.
   - An environment that cannot delete a remote branch (a cloud session may be refused): say so when you
     create the branch, or at the first refusal; never work around it, push no throwaway branch from there, and hand the
     exact list to an agent that can delete.
