@@ -48,10 +48,16 @@ _spec.loader.exec_module(_rp)
 API, PER_PAGE, linked_issues, FetchError, paged, labels_of = (_rp.API, _rp.PER_PAGE, _rp.linked_issues,
                                                               _rp.FetchError, _rp.paged, _rp._labels)
 # The claim commands are read by the sibling flow-metrics.py, as orch-state.py does (#292)
-_spec = importlib.util.spec_from_file_location("flow_metrics_shared", pathlib.Path(__file__).with_name("flow-metrics.py"))
-flow = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(flow)
-CLAIM_RE, RELEASE_RE, live_claim = flow.CLAIM_RE, flow.RELEASE_RE, flow.claim_replay
+try:
+    _spec = importlib.util.spec_from_file_location("flow_metrics_shared",
+                                                   pathlib.Path(__file__).with_name("flow-metrics.py"))
+    flow = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(flow)
+    CLAIM_RE, RELEASE_RE, live_claim = flow.CLAIM_RE, flow.RELEASE_RE, flow.claim_replay
+except (OSError, AttributeError) as e:   # absent or older: exit 2, not the 1 of "labels differ". stdout: the summary
+    print(f"Not checked: flow-metrics.py next to issue-reconcile.py is missing or older ({e.__class__.__name__}). "
+          "Run harness-sync.sh, and take it out of the `exclude` list of the harness settings if it is there.")
+    sys.exit(2)
 
 STATUS_PREFIX, TYPE_PREFIX = "status: ", "type: "
 TRIAGE, READY, CLAIMED, BLOCKED = "status: needs-triage", "status: ready", "status: claimed", "status: blocked"

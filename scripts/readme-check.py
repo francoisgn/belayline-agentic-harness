@@ -69,8 +69,10 @@ def settings(root):
 # One left-to-right pass: whichever starts first wins, so a `<!--` inside inline code opens no comment and a
 # backtick inside a comment (or an escaped one) opens no code span. As GitHub renders (#314): a code span closes on a
 # run of the same length; a fence or a comment that opens a line and is never closed hides the rest of the file.
+# A closed fence may open on a list-marker line. One never closed there ends with the list on GitHub, not with the file:
+# the second alternative takes no marker, so it hides nothing.
 HIDDEN = re.compile(r"""
-      ^[ \t>]*(?P<fence>(?P<mark>`)``+(?=[^`\n]*$)|(?P<tilde>~)~~+)[^\n]*\n     # a fenced block, then its closing fence
+      ^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t][ \t>]*)*(?P<fence>(?P<mark>`)``+(?=[^`\n]*$)|(?P<tilde>~)~~+)[^\n]*\n     # a fenced block, then its closing fence
           (?:[^\n]*\n)*?[ \t>]*(?P=fence)(?:(?P=mark)|(?P=tilde))*[ \t]*$
     | ^[ ]{0,3}(?:```+(?=[^`\n]*$)|~~~)(?s:.*)\Z                                  # a fence never closed
     | <!--(?s:.*?)-->

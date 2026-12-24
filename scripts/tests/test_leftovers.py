@@ -138,7 +138,30 @@ class LeftoverTests(unittest.TestCase):
         http = self.one(answers={upstream: []}, repository=repo)
         self.assertEqual(len(self.listed(self.check(http)[1])), 1)
         _, out = self.check(self.one(repository={"full_name": REPO, "default_branch": "master", "fork": True}))
-        self.assertIn("open pull requests of the parent repository are not checked", out)
+        self.assertEqual(self.listed(out), [], out)
+        self.assertIn("1 branch left out: this fork's parent is not said", out)
+
+    def test_in_a_fork_of_a_fork_the_root_repository_is_asked_too(self):   # #348
+        root = "/repos/root/app/pulls?state=open&head=acme%3Afix%2Fa&"
+        repo = {"full_name": REPO, "default_branch": "master", "fork": True, "parent": {"full_name": "up/app"},
+                "source": {"full_name": "root/app"}}
+        empty = {"/repos/up/app/pulls?": []}
+        for answer, why in (([pull(9, "fix/a", 2)], "an open pull request uses it"),
+                            (None, "its rulesets or pull requests could not be read")):
+            _, out = self.check(self.one(answers={root: answer, **empty}, repository=repo))
+            self.assertEqual(self.listed(out), [], out)
+            self.assertIn(f"1 branch left out: {why}", out)
+        http = self.one(answers={root: [], **empty}, repository=repo)
+        self.assertEqual(len(self.listed(self.check(http)[1])), 1)
+        same = self.one(answers=empty, repository=dict(repo, source={"full_name": "up/app"}))
+        self.check(same)
+        self.assertEqual(len([c for c in same.calls if c.startswith("/repos/up/app/")]), 1, same.calls)
+
+    def test_a_repository_that_is_not_a_fork_asks_no_parent(self):
+        http = self.one(repository={"full_name": REPO, "default_branch": "master", "fork": False,
+                                    "parent": {"full_name": "up/app"}, "source": {"full_name": "up/app"}})
+        self.assertEqual(len(self.listed(self.check(http)[1])), 1)
+        self.assertFalse([c for c in http.calls if "up/app" in c], http.calls)
 
     def test_guard_git_not_loadable_lists_nothing(self):
         real = st.__file__

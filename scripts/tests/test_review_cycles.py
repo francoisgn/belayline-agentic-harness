@@ -489,16 +489,22 @@ class DeferredNitTests(unittest.TestCase):
         self.assertEqual(flow.review_events({"comments": items})[0]["unverified"], 3)
 
     def test_a_section_about_what_was_verified_is_not_a_findings_section(self):
-        for title in ("## Details of what I verified", "## High-level checks", "**Details: what I have checked**"):
+        for title in ("## Details of what I verified", "## High-level checks", "**Details: what I have checked**",
+                      "## Low-level checks"):
             body = f"## Findings\n1. a\n\n{title}\n3. ran"
             self.assertEqual(flow.finding_numbers(body), ["1"], title)
-        self.assertEqual(flow.finding_numbers("## Findings (each verified)\n1. a\n2. b"), ["1", "2"])
+        for title in ("## Findings (each verified)", "## Findings I verified",
+                      "## Findings (reproduced; I checked each)"):
+            self.assertEqual(flow.finding_numbers(f"{title}\n1. a\n2. b"), ["1", "2"], title)
 
     def test_cycle_go_takes_a_whole_number_only(self):
         for text, ok in (("/cycle-go 4.0 ok", False), ("/cycle-go 4x ok", False), ("/cycle-go 4 ok", True),
-                         ("/cycle-go 4\tok", True)):
+                         ("/cycle-go 4\tok", True), ("/cycle-go 4: ok", True), ("/cycle-go 4, ok", True),
+                         ("/cycle-go 4:ok", True), ("/cycle-go 4,5 ok", False)):
             go, _ = mg.find_cycle_go([over.override(text)], 4, mg.DEFAULTS, lambda login: "admin")
             self.assertEqual(go is not None, ok, text)
+            if ok:
+                self.assertEqual(go[2], "ok", text)
 
     def test_the_hint_is_about_the_verdict_when_the_verdict_is_what_is_wrong(self):
         restarts = "## Findings\n1. a\n\nEarlier:\n\n1. c"

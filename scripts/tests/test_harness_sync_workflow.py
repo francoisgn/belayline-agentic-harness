@@ -101,6 +101,13 @@ class WorkflowTest(unittest.TestCase):
     def output(self):
         return self.out.read_text() if self.out.exists() else ""
 
+    def test_a_flow_note_is_not_read_as_a_missing_harness_pr(self):
+        (self.rt / "sync.log").write_text("🟠 .github/workflows/harness-pr.yml: the flow of the pr job contradicts "
+                                          "branch_model B\n")
+        r = self.run_step("Open the draft PR")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("is missing", self.body())
+
     def test_sync_status_0_and_3_reach_the_pr_step(self):
         for status in ("0", "3"):
             self.out.unlink(missing_ok=True)

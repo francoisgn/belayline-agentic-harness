@@ -487,6 +487,18 @@ sed 's/"flow": >-/"flow": ""/; /^        /d' "$W" >"$WORK/h" && cp "$WORK/h" "$W
 cp "$T/.harness/config.json" "$WORK/config.a"
 printf '{"integration_branch": "master", "branch_model": "A", "exclude": [".github/workflows/harness-pr.yml"]}\n' >"$T/.harness/config.json"
 [ "$(run --skip-seed)" = 0 ] && ! notes || fail "#331: flow note on an excluded harness-pr.yml"
+# The end of a block scalar is the next line at the key's indent; `|` is one too; a quoted key in an inline mapping
+model A
+printf '%s\n' 'jobs:' '  pr:' '    uses: francoisgn/belayline-agentic-harness/.github/workflows/pr-hygiene.yml@v1.1.0' '    with:' \
+  '      flow: >-' '      ledger-label: ""' >"$W"
+[ "$(run --skip-seed)" = 0 ] && notes >/dev/null || fail "#331: an empty block scalar swallowed the next key"
+printf '%s\n' 'jobs:' '  pr:' '    uses: francoisgn/belayline-agentic-harness/.github/workflows/pr-hygiene.yml@v1.1.0' \
+  '    with: {"flow": "master:feat/*"}' >"$W"
+[ "$(run --skip-seed)" = 0 ] && ! notes || fail "#331: quoted flow in an inline mapping reported as empty: $(cat "$WORK/out")"
+model B
+printf '%s\n' 'jobs:' '  pr:' '    uses: francoisgn/belayline-agentic-harness/.github/workflows/pr-hygiene.yml@v1.1.0' '    with:' \
+  '      flow: |' "        $FLOW_A" >"$W"
+[ "$(run --skip-seed)" = 0 ] && notes >/dev/null || fail "#331: model A pairs in a | block scalar not reported on model B"
 model 'model B'
 [ "$(run --skip-seed)" = 0 ] && grep -q 'branch_model .* is neither A nor B' "$WORK/out" || fail "#331: unknown branch_model not said"
 model A

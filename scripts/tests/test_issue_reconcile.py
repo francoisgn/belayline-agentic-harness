@@ -7,6 +7,8 @@ import pathlib
 import re
 import shutil
 import subprocess
+import sys
+import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -43,6 +45,23 @@ def run(argv, http, env=ENV):
     out = io.StringIO()
     code = ir.run(argv, http=http, env=env, out=out, now=NOW)
     return code, out.getvalue()
+
+
+class SiblingTests(unittest.TestCase):
+    def test_a_missing_or_older_flow_metrics_is_said_and_exits_2(self):
+        for older in (None, "CLAIM_RE = RELEASE_RE = None\n"):
+            with self.subTest(older=older), tempfile.TemporaryDirectory() as tmp:
+                for name in ("issue-reconcile.py", "readme-progress.py", "pr-issue-line.py"):
+                    shutil.copy(ROOT / "scripts" / name, tmp)
+                if older:
+                    (pathlib.Path(tmp) / "flow-metrics.py").write_text(older, encoding="utf-8")
+                r = subprocess.run([sys.executable, "-B", str(pathlib.Path(tmp) / "issue-reconcile.py")],
+                                   capture_output=True, text=True)
+                said = r.stdout + r.stderr
+                self.assertEqual(r.returncode, 2, said)
+                self.assertIn("flow-metrics.py", r.stdout)
+                self.assertIn("harness-sync.sh", r.stdout)
+                self.assertNotIn("Traceback", said)
 
 
 class RulesTests(unittest.TestCase):

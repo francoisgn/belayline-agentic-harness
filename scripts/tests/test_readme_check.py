@@ -363,6 +363,26 @@ class ReadmeCheckTests(unittest.TestCase):
     def test_escaped_backslash_does_not_escape_the_backtick(self):
         self.assertFalse(self.missing_reported("\n\\\\`![shot](docs/images/missing.png)`\n"))
 
+    def test_a_fence_opened_on_a_list_marker_line_is_a_fence(self):
+        image = "![shot](docs/images/missing.png)\n"
+        for marker, pad in (("- ", "  "), ("* ", "  "), ("1. ", "   "), ("> - ", ">   "), ("- - ", "    ")):
+            with self.subTest(marker):
+                block = f"\n{marker}```bash\n{pad}run\n{pad}```\n"
+                self.assertTrue(self.missing_reported(f"{block}\n{image}"))
+                self.assertFalse(self.missing_reported(f"\n{marker}```\n{pad}{image}{pad}```\n"))
+        # never closed: GitHub ends it with the list, so it does not hide the rest of the file
+        self.assertTrue(self.missing_reported(f"\n- ```\n  run\n\n{image}"))
+
+    def test_the_edges_of_a_fence_and_of_a_code_span(self):
+        image = "![shot](docs/images/missing.png)"
+        # a backtick fence has no backtick in its info string: such a line opens nothing
+        self.assertTrue(self.missing_reported(f"\n``` not a `fence`\n{image}\n"))
+        # a closing fence has nothing after it
+        self.assertFalse(self.missing_reported(f"\n```\n``` js\n{image}\n```\n"))
+        # a run of backticks pairs only as a whole, with a run of the same length
+        self.assertTrue(self.missing_reported(f"\n`` {image} `\n"))
+        self.assertTrue(self.missing_reported(f"\n` {image} ``\n"))
+
     def test_seeded_template_badge_placeholders_are_all_listed(self):
         # LESSONS L01: a placeholder that the replacement comment does not list survives adoption
         text = (ROOT / "templates/README.md.template").read_text(encoding="utf-8")

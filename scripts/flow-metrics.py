@@ -100,7 +100,8 @@ SECTION_TITLE_RE = re.compile(r"#{1,6}[ \t]+\**(.+)|\*\*([^*]+)\*\*[ \t]*[:.]?[ 
 FINDINGS_TITLE_RE = re.compile(r"(?:(?:new|all)[ \t]+)?(?:findings?|nits?|details?|critical|high|medium|low|blocking|"
                                r"deferrable)\b", re.I)
 # A title that opens like a findings section and says it is about checks, not findings (#345)
-CHECKS_TITLE_RE = re.compile(r"(?:high|low)-level checks\b|.*\bI (?:have )?(?:verified|checked)\b", re.I)
+CHECKS_TITLE_RE = re.compile(r"(?:high|low)-level checks\b|(?:(?:new|all)[ \t]+)?details?\b.*\bI (?:have )?"
+                             r"(?:verified|checked)\b", re.I)
 VERDICT_LINE_RE = re.compile(r"\*\*(?:Adversarial|AI|Compliance) review")
 REPLACES_RE = re.compile(r"^\**(?:Replaces|Supersedes)[ \t]+#(\d{1,9})\b", re.M | re.I)
 MAX_REPLACED = 5   # pull requests followed through `Replaces #n`
