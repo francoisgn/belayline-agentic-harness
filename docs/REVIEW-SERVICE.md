@@ -216,11 +216,13 @@ a `@coderabbitai review` comment starts one.
 
 **Seeded settings.** The sync creates `.coderabbit.yaml` from `templates/.coderabbit.yaml` when it is missing and
 never rewrites it (`seed` in `harness.manifest`). Keys, as the
-[configuration reference](https://docs.coderabbit.ai/reference/configuration) states them (read 2026-11-15):
+[configuration reference](https://docs.coderabbit.ai/reference/configuration) states them (read 2026-11-15; the
+`high_level_summary` row on 2026-12-24):
 
 | Key | CodeRabbit default | Seeded | Meaning (quoted) |
 |---|---|---|---|
 | `language` | `en-US` | `en-US` | "Set the language for reviews by using the corresponding ISO language code." Set the project's |
+| `reviews.high_level_summary` | `true` | `false` | "Generate a high-level summary of the changes in the PR description or walkthrough." Off: the bot does not edit the description |
 | `reviews.path_filters` | `[]` | `!.harness/**`, `!.claude/skills/**`, `!.claude/agents/**` | "Specify file patterns to include or exclude in a review using glob patterns (e.g., `!dist/**`, `src/**`)." Excludes the vendored harness |
 | `reviews.auto_review.enabled` | `true` | `true` | "Review PRs automatically." |
 | `reviews.auto_review.drafts` | `false` | `false` | "Include draft PRs." |
@@ -230,6 +232,28 @@ never rewrites it (`seed` in `harness.manifest`). Keys, as the
 `@coderabbitai review` "Reviews the commits pushed since CodeRabbit's last review of the pull request" and "Works
 whether or not automatic reviews are enabled for the repository"
 ([review commands](https://docs.coderabbit.ai/reference/review-commands), read 2026-11-15).
+
+**A review bot comments; it does not edit a ready PR's title, description or labels.** This holds for CodeRabbit and
+any other bot a project adds. An edit is a `pull_request: edited` event: it restarts the workflows that listen to it,
+and rewrites a body its author had finished. CodeRabbit writes outside its comments in these cases
+(reference read 2026-12-24):
+- `reviews.high_level_summary` left at `true`: the summary goes into the description;
+- `reviews.high_level_summary_placeholder` (default `@coderabbitai summary`) written in a description: "If
+  `high_level_summary` is false, the summary is still generated when this placeholder is present";
+- `reviews.auto_title_placeholder` (default `@coderabbitai`) written in a title: "Add this keyword to the PR title to
+  auto-generate a title";
+- `reviews.auto_apply_labels` turned on (default `false`): "Automatically apply suggested labels to the PR."
+
+So write neither placeholder in a PR. **A project that already has a `.coderabbit.yaml` changes nothing by updating**:
+the sync never rewrites it. Add `high_level_summary: false` under its `reviews:` key. To keep a summary, its own choice,
+the reference offers `reviews.high_level_summary_in_walkthrough: true`, "Include the high-level summary in the
+walkthrough comment" (not tested here).
+
+**What is left of #313 since 1.1.0.** The template's `harness.yml` no longer listens to `edited`, so a bot edit starts
+`harness-pr.yml` only, which owns no required check. A PR can still end `blocked` with every check green where the
+project's `harness.yml` was not split yet ([ADOPTION](ADOPTION.md), the #313 upgrade), or where a workflow of its own
+listens to `edited` and carries a required check. In that case compare the last two runs of that workflow on the head
+and their triggering actor before suspecting the ruleset.
 
 **Who asks for the review of a later head.** `.harness/config.json` › `coderabbit.agent_requests_review`, default
 `false`; an operator turns it on for the repositories where agents may post the request themselves (operator

@@ -5,6 +5,8 @@
 # Keys, defaults and meanings: https://docs.coderabbit.ai/reference/configuration (read 2026-11-15).
 language: en-US
 reviews:
+  # The bot comments, it does not edit the PR (docs/REVIEW-SERVICE.md §5, #336).
+  high_level_summary: false  # default true: no summary written into the PR description.
   # Generated renders: their JSON sources (docs/diagrams/*.json) are reviewed.
   path_filters:
     - "!**/*.svg"
