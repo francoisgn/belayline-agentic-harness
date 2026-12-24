@@ -5,9 +5,12 @@ the review service's comment, by direct calls to the Claude Messages API instead
 Why: some Anthropic credit (promotional "API credit") pays for the Messages API but not for Claude Code; with it,
 `anthropics/claude-code-action` fails with `billing_error` while a Messages call succeeds (REVIEW-SERVICE.md §4).
 
-One subcommand serves the other engine: `last-reviewed`, run by ai-review.yml before the `claude-code` agent, prints the
+Two subcommands serve the other engine. `post-review`, run by ai-review.yml after the `claude-code` agent, which posts
+nothing: its final answer (the action's execution file) goes through the checks of `review` and is posted as one comment.
+`last-reviewed`, run before the agent, prints the
 full sha its review may start from, or nothing (full review), and writes the previous review to `--previous`. Only a
-comment the API says `claude[bot]` wrote, never edited, verdict on its first line, naming a commit of this PR that is an
+comment the API says `github-actions[bot]` wrote, never edited, marker then verdict on its first two lines, not the
+review of a truncated diff, naming a commit of this PR that is an
 ancestor of the head and not the head; no API call to Claude.
 Subcommands, called by doc-steward.yml and ai-review.yml when the caller sets `engine: api`:
   steward  one call per file the merged PRs' `Docs:` lines name (`docs` of the `doc-steward.py pending` report). Input:
@@ -27,11 +30,12 @@ ANTHROPIC_FEDERATION_RULE_ID + ANTHROPIC_ORGANIZATION_ID (+ ANTHROPIC_WORKSPACE_
 write`. The script then exchanges a GitHub OIDC token for a short-lived Anthropic token at the first call, and again,
 each time from a new OIDC token (one is accepted once), before it expires or once after a 401: a pass may outlive it.
 Both tokens are masked in the job log. CLAUDE_CODE_OAUTH_TOKEN is a Claude Code credential: not used here.
-GitHub: GH_TOKEN (or GITHUB_TOKEN), read (steward) or pull-requests: write (review).
+GitHub: GH_TOKEN (or GITHUB_TOKEN), read (steward) or pull-requests: write (review, post-review).
 Usage: claude-api.py steward --pending f --repo o/r --model m [--root .] [--instructions f] [--unplaced f]
                              [--summary f] [--max-files 10] [--max-file-bytes 48000] [--token-budget 400000]
                              [--time-budget 1080]
        claude-api.py last-reviewed --repo o/r --pr n --head-sha s --base-ref b [--previous f] [--root .]
+       claude-api.py post-review --repo o/r --pr n --head-sha s --execution-file f --model m [--summary f]
        claude-api.py review --repo o/r --pr n --head-sha s --diff f --model m [--instructions f …] [--summary f]
 Exit codes: 0 done (what was not updated is listed); 2 nothing done: no credential, unreadable input; 3 the API
 refused (credential, billing, permission, model) or stayed unavailable after one retry: the run stops there, what
@@ -79,6 +83,7 @@ MAX_BODY_CHARS = 6_000    # PR body excerpt
 MAX_PATCH_CHARS = 8_000   # one file's patch in the diff excerpt
 MAX_DIFF_CHARS = 30_000   # diff excerpt per PR (steward)
 MAX_REVIEW_DIFF = 150_000  # diff given to the review (about 40k tokens)
+MAX_COMMENT = 60_000      # characters of a review comment; GitHub refuses one over 65,536
 MAX_DIFF_PAGES = 3        # pages of `pulls/{n}/files` read (300 files)
 SHRINK = 0.5              # a reply shorter than half the file is a deletion, not an update
 REMOVED_SHARE, REMOVED_MIN, NET_REMOVED = 0.2, 5, 20   # lines removed by an update above which it is listed to be checked
@@ -96,13 +101,17 @@ UNVERIFIED = re.compile(r"unverified: *(\d+)")
 # FINAL_RE of flow-metrics.py, on purpose a little wider), or one of its hidden markers
 OTHER_VERDICT = re.compile(r"\*\*\W*(?:Adversarial|AI|Compliance)\s+review", re.I)
 FINAL_LINE = re.compile(r"^\W*(?:APPROVED|CHANGES REQUESTED|COMPLIANT|GAPS|OUT OF SCOPE)\b.*\bhead\b", re.I)
-HIDDEN_MARKER = re.compile(r"<!--\s*(?:belayline-|harness:)", re.I)
+# The opening of a hidden marker of the harness: a quoted one is posted as `<! --`, which nothing reads
+HIDDEN_MARKER = re.compile(r"<!--(?=\s*(?:belayline-|harness:))", re.I)
+MAX_PREAMBLE = 300        # characters of the one line a reply may put before its verdict
+# The line `not_reviewed` writes for a diff past its cap
+TRUNCATED = re.compile(r"^- the diff past its first \d+ characters \(of \d+\)\r?$", re.M)
 BINARY_FILE = re.compile(r"^Binary files (.*) differ$", re.M)   # column 0: a line of a hunk starts with +, - or a space
 REVIEW_AUTHOR = "github-actions[bot]"   # who posts with the job's GITHUB_TOKEN: nobody else's marker counts
-# Who posts with engine claude-code: the pinned claude-code-action, given no `github_token`, exchanges the job's OIDC
-# token for the Claude GitHub App's token (src/github/token.ts; CLAUDE_BOT_LOGIN in src/github/constants.ts). A user
-# name cannot hold `[`, and an App's slug is its own. A fork that passes another token or App changes this.
-CLAUDE_CODE_AUTHOR = "claude[bot]"
+MARKER_LINE = re.compile(r"<!-- belayline-ai-review head=[0-9a-f]{7,40} -->\r?")
+# Shapes of credentials, never posted. Not a proof that no secret leaves: an encoded one has another shape
+CREDENTIAL = re.compile(r"(?:sk-ant-|gh[pousr]_|github_pat_)[A-Za-z0-9_-]{8,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_.-]+"
+                        r"|x-access-token:[^@\s]+(?=@)|(?i:bearer|basic) +[A-Za-z0-9+/_.=-]{20,}")
 REVIEWED_HEAD = re.compile(r"\bhead\s+`?([0-9a-f]{7,40})\b", re.I)   # HEAD_RE of flow-metrics.py
 EXCLUDED_TOP = (".github", ".harness", ".git")
 
@@ -592,15 +601,19 @@ def previous_review(comments):
     """(body, sha it names or None) of the engine's latest review comment; (None, None) when there is none to believe."""
     for c in reversed(comments):
         user, body = c.get("user") or {}, c.get("body") or ""
-        if user.get("login") != CLAUDE_CODE_AUTHOR or user.get("type") != "Bot":
+        if user.get("login") != REVIEW_AUTHOR or user.get("type") != "Bot":
             continue
-        verdict = VERDICT.match(body.split("\n", 1)[0])   # the first line: a quote or a code block is not one
+        # Other workflows post under this account: the marker first, then the verdict (a quote or a code block is not one)
+        marker, _, text = body.partition("\n")
+        verdict = MARKER_LINE.fullmatch(marker) and VERDICT.match(text.split("\n", 1)[0])
         if not verdict:
             continue
-        # Anyone with write access can edit it, and so can the agent (`gh pr comment --edit-last`): the author the API
-        # gives stays. No older one is taken instead
+        # Anyone with write access can edit it: the author the API gives stays. No older one is taken instead
         if c.get("updated_at") != c.get("created_at"):
             return None, None
+        # `engine: api` cut the diff: what it did not see must be read again. Its findings are still passed on
+        if TRUNCATED.search(body):
+            return body, None
         head = REVIEWED_HEAD.search(verdict.group(2))
         return body, head.group(1).lower() if head else None
     return None, None
@@ -646,7 +659,7 @@ def last_reviewed(args, http):
     if since:
         print(since)
     else:
-        print(f"no review by {CLAUDE_CODE_AUTHOR} to start from: full review", file=sys.stderr)
+        print(f"no review by {REVIEW_AUTHOR} to start from: full review", file=sys.stderr)
     return 0
 
 
@@ -660,6 +673,76 @@ def not_reviewed(diff, limit):
         lines.append(f"- {len(names) - 20} more binary files")
     text = "\n\nNot reviewed (not shown to the model):\n" + "\n".join(lines) if lines else ""
     return len(names) + (len(diff) > limit), text
+
+
+def checked(reply):
+    """(verdict match, text under the verdict line, why the reply is not posted or None). Credential shapes and quoted
+    markers are rewritten first: the checks read what would be posted. One line before CHANGES REQUESTED is dropped;
+    before APPROVED it is refused: the approval could be quoted from the PR, with the reviewer's refusal under it."""
+    text = HIDDEN_MARKER.sub("<! --", CREDENTIAL.sub("***", reply)).strip()
+    lead, _, after = text.partition("\n")
+    after = after.lstrip("\n")
+    # Not a fence, a quote or a line naming a verdict: it could introduce someone else's, taken for the reviewer's
+    second = VERDICT.match(after)
+    if (not VERDICT.match(lead) and second and second.group(1) != "APPROVED" and len(lead) <= MAX_PREAMBLE
+            and not lead.startswith(("```", "~~~", ">")) and not re.search("APPROVED|CHANGES REQUESTED", lead)
+            and not OTHER_VERDICT.search(lead)):
+        text = after
+    verdict, rest = VERDICT.match(text), text.partition("\n")[2]
+    why = None
+    if not verdict:
+        why = ("reply does not start with the verdict line (one plain line is accepted before CHANGES REQUESTED, "
+               "none before APPROVED: it could introduce a quoted verdict)")
+    elif OTHER_VERDICT.search(rest) or any(FINAL_LINE.match(line) for line in rest.splitlines()):
+        why = "reply holds a second verdict line"
+    elif len(text) > MAX_COMMENT:
+        why = f"reply longer than {MAX_COMMENT} characters"
+    return verdict, rest, why
+
+
+def comment_body(model, head, verdict, rest, unverified=0, omissions=""):
+    """The comment: marker, then a verdict line written here (the model the API ran and the head reviewed, not what the
+    reply claims), then the reply's text as `checked` returned it."""
+    model = re.sub(r"[^\w.:-]", "", str(model))[:80]
+    text = (f"**AI review ({model}): {verdict.group(1)}** — head {head}"
+            + (f" · unverified: {unverified}" if unverified else "") + "\n" + rest)
+    text = text.rstrip().removesuffix(FOOTER.strip()).rstrip() + omissions + "\n\n" + FOOTER
+    return REVIEW_MARKER.format(sha=head) + "\n" + text.rstrip() + "\n"
+
+
+def final_answer(path):
+    """(text, model or None) of a Claude Code run that ended well, from the action's execution file."""
+    with open(path, encoding="utf-8") as f:
+        messages = json.load(f)
+    if not isinstance(messages, list):
+        raise ValueError("not a list of messages")
+    messages = [m for m in messages if isinstance(m, dict)]
+    result = next((m for m in reversed(messages) if m.get("type") == "result"), {})
+    if result.get("subtype") != "success" or result.get("is_error") or not isinstance(result.get("result"), str):
+        raise ValueError("no final answer of a successful run")
+    models = [(m.get("message") or {}).get("model") for m in messages if m.get("type") == "assistant"]
+    return result["result"], next((m for m in reversed(models) if m), None)
+
+
+def post_review(args, http, out):
+    try:
+        answer, model = final_answer(args.execution_file)
+        verdict, rest, why = checked(answer)
+        if why:
+            raise ValueError(why)
+        if existing_review(args.repo, args.pr, args.head_sha, http):
+            print(f"🟢 a review of head {args.head_sha} is already posted: nothing to do", file=out)
+            return 0
+        unverified = UNVERIFIED.search(verdict.group(2))
+        body = comment_body(model or args.model, args.head_sha, verdict, rest,
+                            int(unverified.group(1)[:9]) if unverified else 0)
+        http(f"/repos/{args.repo}/issues/{args.pr}/comments", {"body": body})
+    except (ValueError, OSError, FetchError) as e:
+        print(f"⚠ no review posted: {e}", file=out)
+        _write_summary(args.summary, f"### AI review: not posted for head `{args.head_sha}`\n\nNot an approval.\n")
+        return 2
+    print(f"🟢 review of head {args.head_sha} posted on #{args.pr}", file=out)
+    return 0
 
 
 def review(args, env, http, post, out, sleep=time.sleep, clock=time.monotonic):
@@ -698,17 +781,9 @@ def review(args, env, http, post, out, sleep=time.sleep, clock=time.monotonic):
         usage.note(f"PR #{args.pr}", f"no review: {e}")
         _write_summary(args.summary, usage.markdown("AI review", args.model))
         return 3 if e.fatal else 2
-    text = reply_text(data).strip()
-    verdict, rest = VERDICT.match(text), text.partition("\n")[2]
-    why = None
+    verdict, rest, why = checked(reply_text(data))
     if data.get("stop_reason") == "max_tokens":
         why = "reply truncated (max_tokens)"
-    elif not verdict:
-        why = "reply does not start with the verdict line"
-    elif OTHER_VERDICT.search(rest) or any(FINAL_LINE.match(line) for line in rest.splitlines()):
-        why = "reply holds a second verdict line"
-    elif HIDDEN_MARKER.search(rest):
-        why = "reply holds a hidden marker of the harness"
     if why:
         usage.add(f"PR #{args.pr}", data, f"not posted: {why}")
         print(f"⚠ no review posted: {why}", file=out)
@@ -719,10 +794,7 @@ def review(args, env, http, post, out, sleep=time.sleep, clock=time.monotonic):
     claimed = UNVERIFIED.search(verdict.group(2))
     withheld, omissions = not_reviewed(diff, args.max_diff_chars)
     unverified = withheld + (int(claimed.group(1)[:9]) if claimed else 0)
-    text = (f"**AI review ({data.get('model') or args.model}): {verdict.group(1)}** — head {args.head_sha}"
-            + (f" · unverified: {unverified}" if unverified else "") + "\n" + rest)
-    text = text.rstrip().removesuffix(FOOTER.strip()).rstrip() + omissions + "\n\n" + FOOTER
-    body = REVIEW_MARKER.format(sha=args.head_sha) + "\n" + text.rstrip() + "\n"
+    body = comment_body(data.get("model") or args.model, args.head_sha, verdict, rest, unverified, omissions)
     try:
         http(f"/repos/{args.repo}/issues/{args.pr}/comments", {"body": body})
     except FetchError as e:
@@ -766,6 +838,13 @@ def run(argv=None, env=None, http=None, post=None, out=sys.stdout, sleep=time.sl
     last.add_argument("--base-ref", required=True)
     last.add_argument("--previous", help="file the previous review is written to")
     last.add_argument("--root", default=".")
+    p = sub.add_parser("post-review")
+    p.add_argument("--repo", default=env.get("GITHUB_REPOSITORY"))
+    p.add_argument("--pr", type=int, required=True)
+    p.add_argument("--head-sha", required=True)
+    p.add_argument("--execution-file", required=True, help="messages of the Claude Code run")
+    p.add_argument("--model", required=True)
+    p.add_argument("--summary")
     r = sub.add_parser("review")
     r.add_argument("--repo", default=env.get("GITHUB_REPOSITORY"))
     r.add_argument("--pr", type=int, required=True)
@@ -790,6 +869,8 @@ def run(argv=None, env=None, http=None, post=None, out=sys.stdout, sleep=time.sl
         http = _ds.github(token)
     if args.cmd == "last-reviewed":
         return last_reviewed(args, http)
+    if args.cmd == "post-review":
+        return post_review(args, http, out)
     post = post or post_json
     return (steward if args.cmd == "steward" else review)(args, env, http, post, out, sleep, clock)
 

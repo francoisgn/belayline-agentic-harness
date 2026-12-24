@@ -2,7 +2,4 @@
   PR's `.gitattributes` in the runner's clone, gives the agent the base by its full ref name, keeps a submodule that
   `.gitmodules` says to ignore in the diff (also with `engine: api`), and asks for the changes it could not see under
   "Unverified"; what can still be missing is listed in `docs/REVIEW-SERVICE.md` §4.
-  **Action**: move the `ai-review.yml` pin. Files the project marks `-diff` or `binary` on purpose (lockfiles,
-  generated text) now appear in full in both engines' diff: with large ones, check `max-turns` (`claude-code`) and the
-  "unverified" count of the review (`api`, whose diff is capped). Switch-off: keep the previous pin, or remove the `review` job
-  (label `review: skip` for one PR).
+  **Action**: the one of "the `claude-code` engine takes its instructions from the base branch" (#350), nothing more.

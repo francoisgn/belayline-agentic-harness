@@ -13,7 +13,7 @@ direct Messages API call, [§4](#credit-that-does-not-cover-claude-code-engine-a
 | Trigger | **Ready** PR (`ready_for_review`, then `synchronize`); never a draft; project-local label `review: skip` → skipped |
 | Inputs | Diff `base...head`, `CLAUDE.md`, `ESSENTIALS.md`, `LESSONS.md`, project instructions (`.harness/review-instructions.md`); the issue intent is the adversarial review's input, not this one's |
 | Output | **One** review comment per head: verdict `APPROVED` / `CHANGES REQUESTED`, numbered findings (High / Medium / Low / Nit, `file:line`, failure scenario, fix), "Verified" list |
-| Rights | Read the code; a PR **comment** only (`gh pr comment`), never a GitHub review: it cannot approve, even under prompt injection. No commit, no push, no merge |
+| Rights | Read the code. With `claude-code` the agent has no tool but reading ([below](#what-the-reviewer-can-do)); the workflow posts its answer as a PR **comment**, never a GitHub review: it cannot approve, even under prompt injection. No commit, no push, no merge |
 | Model | Tier ≥ the issue's, **other** than the author if possible; default: solid; frontier for risky flows |
 | Secrets | `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` (repository or organisation secret), or none with keyless workload identity federation ([§4](#keyless-auth-wif)); no credential → skipped with a notice. `engine: api`: the key or federation only |
 | Forks | Job skipped by its head repository, whatever the credential (a fork has no secret either); this is why the check is **never required** in the ruleset |
@@ -120,7 +120,7 @@ covers). For that case both workflows take the input `engine: api` (default
 | | `claude-code` (default) | `api` |
 |---|---|---|
 | Credentials | `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` or federation | `ANTHROPIC_API_KEY` (`x-api-key`) or federation (the script exchanges a GitHub OIDC token itself and renews before expiry or once on a 401, always from a new OIDC token, so a pass may outlast one token, [token exchange](https://platform.claude.com/docs/en/manage-claude/wif-reference#token-exchange-request); both tokens masked, never on a command line). `CLAUDE_CODE_OAUTH_TOKEN` alone → skipped with a notice |
-| Review | an agent that reads the repository, [instructions from the base branch](#what-the-reviewer-obeys), incremental after its first review ([starting point](#where-an-incremental-review-starts)) | one call over the diff (`base...head`, truncated past 150 kB and then said so), the rules (`CLAUDE.md`, `AGENTS.md`, `ESSENTIALS.md`, `LESSONS.md`, project instructions) and the script **read from the base branch**, never from the PR head; one comment per head (hidden marker `belayline-ai-review head=<sha>`, a re-run posts nothing), same format; the workflow writes the verdict line itself (model the API reports, reviewed head) and refuses a reply holding a second one or a harness marker (by design also a reply line that quotes the verdict format, or starts with a verdict word and holds "head": no comment, a warning). The PR's `.gitattributes` cannot hide a change (overridden in the runner's clone); the comment lists what the model was not shown (each binary file, the diff past the cap) and the workflow adds it to the verdict line's `unverified: N`, on top of the model's own count |
+| Review | an agent that reads the repository, [instructions from the base branch](#what-the-reviewer-obeys), incremental after its first review ([starting point](#where-an-incremental-review-starts)) | one call over the diff (`base...head`, truncated past 150 kB and then said so), the rules (`CLAUDE.md`, `AGENTS.md`, `ESSENTIALS.md`, `LESSONS.md`, project instructions) and the script **read from the base branch**, never from the PR head; one comment per head (hidden marker `belayline-ai-review head=<sha>`, a re-run posts nothing), same format; the workflow writes the verdict line itself (model the API reports, reviewed head) drops one plain line before the reply's own verdict line, posts a quoted harness marker inert (`<! --`) and refuses a reply holding a second verdict (by design also a reply line that quotes the verdict format, or starts with a verdict word and holds "head": no comment, a warning). The PR's `.gitattributes` cannot hide a change (overridden in the runner's clone); the comment lists what the model was not shown (each binary file, the diff past the cap) and the workflow adds it to the verdict line's `unverified: N`, on top of the model's own count |
 | Doc steward | an agent edits the named files | one call per file a `Docs:` line names (at most 10 per pass, 48 kB each): the file, then per PR its title, body and diff excerpt (truncated). The reply is `NO_CHANGE`, `UNPLACED: <reason>` or the whole file between two marker lines carrying a per-run nonce; it is written to that path only (relative, `.md`, existing regular file, no symlink, never `.github/`, `.harness/`, `.git/`) and never run. A truncated reply, any other text, or a file shrunk by more than half is not applied. The summary gives the lines added and removed per file; an update that removes many (over 20 % of the file and at least 5, or 20 more than it adds) is applied and listed to be checked. CRLF files stay CRLF, a file that mixes line endings is left alone |
 | Failure | review: a warning and a job summary line, not a red run ([below](#when-the-review-cannot-run)); doc steward: the step fails | a warning, never a red run: no review comment; the steward lists every file not updated as unplaced in its docs PR or, when the pass changed nothing and opens none, in the job summary. A refusal (billing, credential, permission, model, a redirect, never followed) or an outage after one retry stops the pass |
 | Cost | turns of the agent | tokens of the calls, with two thresholds for the steward, 400k tokens and 18 minutes per pass, checked before each call: the call under way may go past them (the job itself stops at 30 minutes); each call's `usage` in the job summary |
@@ -134,7 +134,7 @@ base does not stop the review.
 | | Read from | By |
 |---|---|---|
 | `api`: script, `CLAUDE.md`, `AGENTS.md`, `ESSENTIALS.md`, `LESSONS.md`, `prompt-file`, language | base | `git show`, named files only: no `@` import, no nested file |
-| `claude-code`: `prompt-file` (in the prompt), language, `CLAUDE.md`, `AGENTS.md`, their imports, per-folder rules, `ESSENTIALS.md`, `LESSONS.md` | a copy of the whole base tree in `.git/belayline-base/` of the runner | the prompt names that copy as the only instructions, and the checkout (`.claude-pr/` included) as data under review |
+| `claude-code`: `prompt-file` (in the prompt), language, `CLAUDE.md`, `AGENTS.md`, their imports, per-folder rules, `ESSENTIALS.md`, `LESSONS.md` | a copy of the whole base tree in `belayline-review/base/` of the runner's temporary folder, outside the checkout | the prompt names that copy as the only instructions, and the checkout (`.claude-pr/` included) as data under review |
 | `claude-code`: what Claude Code loads by itself (`CLAUDE.md` and imports, `CLAUDE.local.md`, nested ones, `.claude/` settings, hooks, rules, agents, skills, commands, `.mcp.json`) | nothing from the checkout | `claude_args`: `--setting-sources user --strict-mcp-config` |
 
 For the last line, the pinned action
@@ -150,39 +150,58 @@ sent none of their content to the model and ran no hook or server. Re-check it w
 is an instruction to a model, not a barrier; under `pull_request`, GitHub runs the workflow files of the PR itself, so
 a PR from a branch of the repository can change the caller job (its pin, its inputs). The review stays advisory.
 
+#### What the reviewer can do
+
+With `claude-code`, the agent's tools are `Read`, `Grep` and `Glob` (`--tools`): no shell, so no `git` and no `gh`, no
+write, no network, no MCP server, no subagent. It reads the checkout, but not `.git/` (which holds the action's token),
+and one folder the workflow prepares: `diff.patch` (with git's external diff and textconv off), `log.txt` (commit
+subjects), `base/` and `previous-review.md`. It does not see PR comments, nor the PR's title and body.
+
+Its final answer is the review. A later step, which runs no agent, reads it from the action's execution file and runs
+`claude-api.py post-review` from the base branch: same checks as `engine: api`. Credential shapes are replaced by `***`
+and quoted harness markers made inert (`<! --`) first; then: one verdict line, first (one plain line before
+CHANGES REQUESTED is dropped; before APPROVED, or a longer lead, a line naming a verdict, a quote or a code fence, the
+reply is refused), no other verdict, 60,000 characters at
+most, one comment per head.
+The workflow writes the verdict line itself (model, reviewed head). An answer that is missing or fails a check is a
+warning and no comment, never an approval. The step posts with the job's `GITHUB_TOKEN` (`pull-requests: write`, which
+the job already had); the action has revoked its GitHub App token by then.
+
+The paths `Read` may open are enforced by Claude Code, not by the workflow. Checked with Claude Code 2.1.337 and the
+pinned action's argument parser against a local stand-in for the API: `.git/config`, files outside the checkout and the
+folder, and symbolic links to either were refused. Re-check it when the pin moves.
+
 #### Where an incremental review starts
 
 With `claude-code`, the workflow chooses it before the agent runs (`claude-api.py last-reviewed`, read from the base
 branch); the agent is told never to take it, or its previous findings, from a PR comment. The sha goes into the prompt
 only when all of this holds, otherwise the prompt asks for the full diff:
-- the API says `claude[bot]` wrote the comment. The pinned action, given no `github_token`, posts with the Claude
-  GitHub App's token
-  ([token.ts](https://github.com/anthropics/claude-code-action/blob/d305b0f28abc435c6c13fb5a49abec683fbfc74f/src/github/token.ts),
-  [constants.ts](https://github.com/anthropics/claude-code-action/blob/d305b0f28abc435c6c13fb5a49abec683fbfc74f/src/github/constants.ts)).
-  The reusable workflow has no input for another token. A copy that passes a `github_token` or its own App posts under
-  another name: every review is then full, until it changes `CLAUDE_CODE_AUTHOR` in the script;
-- the comment was never edited, and its first line is the verdict line (a quote or a code block is not read). Only the
+- the API says `github-actions[bot]` wrote the comment, the account of the job's `GITHUB_TOKEN`. Reviews that earlier
+  versions posted as `claude[bot]` are no longer believed: the first run after the upgrade reviews the full diff;
+- the comment was never edited, its first line is the engine's hidden marker and its second the verdict line (a quote
+  or a code block is not read). Only the
   latest such comment counts: when it is refused, no older one is taken;
+- it is not the review of a diff that `engine: api` truncated (the comment lists what was cut): after a switch of
+  engine, what that review did not see is read again;
 - it names one commit (7 to 40 characters) of the PR: an ancestor of the head, not the head, not already in the base.
   A force-push or a rebase therefore gives a full review;
-- every page of comments was read (2,000 at most). An API error, or a base branch without the script (run the harness
-  sync), gives a full review.
+- every page of comments was read (2,000 at most). An API error gives a full review. A base branch without the script,
+  or with one that cannot post (run the harness sync), gives no review and a warning.
 
-The previous review is handed to the agent as a file in the runner's `.git/`. The `api` engine is not concerned: it
+The previous review is handed to the agent as a file in the prepared folder. The `api` engine is not concerned: it
 always reads the whole diff.
 
 **What stays possible**, so the incremental review is advisory, never proof that every commit was read:
-- the real bot can be made to write the line. The reviewer reads untrusted text: an injection in the diff, the PR body
-  or a comment can make it post a verdict naming a commit it did not read, such as one its author had prepared and not
-  pushed yet; the next review starts after it;
-- anything else that posts as `claude[bot]` on the repository is believed too: an `@claude` workflow (the action asks
-  write access of whoever triggers it) or another use of the Claude GitHub App;
-- a run that failed after posting (turn limit) leaves a comment the next review starts from;
+- the reviewer can be made to write the line. It reads untrusted text: an injection in the diff or a file can make it
+  answer a verdict it should not, such as an approval of code it did not read. The head in the line is written by the
+  workflow, so it cannot name a commit that was not there;
+- anything else that posts as `github-actions[bot]` with the marker first is believed too: another workflow of the
+  repository that starts a comment with text someone else chose;
 - after the PR's base branch is changed, commits that the old base held and the new one does not are not re-read if
   they precede the last reviewed head.
 
 A user, another bot or a lookalike account cannot choose the starting point. For a full review again, delete the
-bot's review comments on the PR, then re-run the job.
+review comments of `github-actions[bot]` on the PR, then re-run the job.
 
 **What a PR cannot hide from either engine.** `.gitattributes` (`binary`, `-diff`, `linguist-generated`, a diff
 driver, in any folder) is overridden in the runner's clone; a submodule that `.gitmodules` says to ignore stays in the
@@ -192,18 +211,16 @@ marks a project sets on purpose, such as `-diff` on a lockfile: text files now a
 
 **What can still be missing**, so a green review is not proof that every line was read:
 - a file git detects as binary from its content (a NUL byte is enough in a source file). `api` lists each one;
-  `claude-code` is told to run `git diff --text` on one that should be text and to name what it did not see under
+  `claude-code` is told to read such a file in the checkout if it should be text and to name what it did not see under
   "Unverified";
 - the content of a submodule or of a Git LFS file: the diff shows only the commit a submodule moved to, or the LFS
   pointer;
-- `claude-code` is an agent: the commands, the `gh pr diff` warning and the "Unverified" list are instructions in its
-  prompt, not limits on what it runs, and nothing checks that it read the whole diff;
-- `gh pr diff` (and the Files tab) is computed by GitHub, which leaves out what exceeds its
-  [diff limits](https://docs.github.com/en/repositories/creating-and-managing-repositories/repository-limits#diff-limits)
-  (300 files; per file 20,000 lines or 500 KB), which is why the prompt takes the diff from `git diff`.
+- `claude-code` is an agent: reading the whole diff and filling the "Unverified" list are instructions in its prompt,
+  and nothing checks that it did.
 
-PR text and diffs are untrusted data in both engines; in `api` the model only returns text, which the workflow parses
-and never executes. Switch-off: drop `engine: api`.
+PR text and diffs are untrusted data in both engines; the model's answer is text, which the workflow checks
+and never executes. It can still hold what the agent read, such as a file of a private repository, in a comment that
+those who see the repository can read; the redaction only knows the shapes of credentials. Switch-off: drop `engine: api`.
 
 ### When the review cannot run
 
@@ -216,18 +233,19 @@ this one included: a failed `claude-code` run, a turn limit that the PR's size c
 and is now green. The gate has no line for the code review, so none of its lines reports that it is missing. Its
 approval line is unchanged: the adversarial review verdict on the head is asked for as before, with the same
 exceptions ([CONVENTIONS](CONVENTIONS.md) §Pull requests). Before merging, look for the `**AI review (…)**` comment
-naming the head **and** check that the run has no such warning: with the warning, a comment does not prove a complete
-review. Re-run the job, or have the head reviewed another way.
+naming the head: without it, the head is not reviewed, and the `AI review` run's warning says why. Re-run the job, or
+have the head reviewed another way.
 
 One case has no warning: a run still going at the job's `timeout-minutes` (20), such as a call that hangs, is
 cancelled. The check is then not green.
 
-- `claude-code` (default): a `::warning::` and a job summary line saying that no complete review is confirmed for the head (a comment posted
-  before the failure may be incomplete), with the error fields
+- `claude-code` (default): a `::warning::` and a job summary line saying that no complete review is confirmed for the head (no comment
+  is posted), with the error fields
   of the action's execution file (error kind of the last answer, HTTP status, message: 300 characters, credentials redacted; never the
   prompt). A billing refusal points to `engine: api`. The same applies to what the action refuses before it calls
   Claude (a permission of the caller, a bot actor, its installation): no error text then, and the cause is in the
   error annotation of the `Review` step, which the run keeps. A turn limit (`max-turns`) is reported the same way.
+- `claude-code`, run ended well but its answer fails a check or cannot be posted: a `::warning::`, no comment.
 - `api`: a `::warning::` naming the likely causes; the script's message is in the log.
 - Both: an invalid `engine` input or half a federation pair still fails the `Credentials` step.
 
