@@ -27,6 +27,10 @@ one PR:
    behind (#341).
 4. Run `python3 .harness/scripts/readme-check.py`: a progress table written by hand now gives a warning (#324).
 5. On a self-hosted runner, the security scan now needs Python 3.12 (#270).
+6. Only if one applies to you: the AI review with your own `script` input, point it at the synced copy (#350); Semgrep
+   rules given as `../src/rules`, write `/src/rules` (#270); `flow-metrics.py` in `exclude`, take it out (#331); a page
+   of yours that shows `.harness/docs/diagrams/cycle.svg`, copy the image first (#338).
+7. Optional: copy `templates/.github/workflows/harness-sync.yml` again, the sync never rewrites it (#331).
 
 - **AI review: the `claude-code` engine takes its instructions from the base branch** (#350). Security fix.
   Affected: repositories that use `ai-review.yml` with `engine: claude-code` (the default), v0.4.0 to v1.1.0;
