@@ -198,7 +198,7 @@ def markers(body):
     """(`Steward-Through` value or None, PR numbers of the `Folded:` line) of a steward PR body."""
     through = THROUGH.search(body or "")
     folded = FOLDED.search(body or "")
-    numbers = [int(n) for n in re.findall(r"#(\d+)", folded.group(1))] if folded else []
+    numbers = [int(n) for n in re.findall(r"#(\d{1,9})\b", folded.group(1))] if folded else []
     return (through.group(1) if through else None), numbers
 
 
@@ -218,7 +218,7 @@ def pending(repo, base, branch, ledger_label, http, now=None, since_days=7, ledg
         through, folded = markers(last.get("body"))
         since = parse_time(through or last["merged_at"])
         left = PENDING.search(last.get("body") or "")
-        carried = {int(n) for n in re.findall(r"#(\d+)", left.group(1))} - set(folded) if left else set()
+        carried = {int(n) for n in re.findall(r"#(\d{1,9})\b", left.group(1))} - set(folded) if left else set()
     else:
         since = now - datetime.timedelta(days=since_days)
 

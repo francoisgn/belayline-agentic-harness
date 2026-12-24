@@ -12,7 +12,7 @@
   "merge_gate": { "required_labels": [], "security_labels": ["type: security"], "body_lines": ["issue", "claim", "docs", "models"],
                   "status_check": true, "override_permission": "admin", "verdict_permission": "write", "accept_base_merges": true, "accept_nits": true,
                   "approval_survives_base_merges": false,
-                  "nit_max_files": 3, "nit_max_lines": 20 },
+                  "nit_max_files": 3, "nit_max_lines": 20, "nit_findings": "warn", "max_cycles": 3 },
   "compliance": [],
   "artifacts": { "storage_root": "", "production_check": "", "items": {} },
   "post_merge_verification": { "enabled": false, "max_checks": 3 },

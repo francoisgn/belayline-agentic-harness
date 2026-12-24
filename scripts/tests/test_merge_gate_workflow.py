@@ -98,7 +98,7 @@ class StatusScopeTest(unittest.TestCase):
             (tmp / "gh").chmod(0o755)
             (tmp / "config.json").write_text(json.dumps(config))
             (tmp / "gate.py").write_text(f"import sys\nprint('Merge gate of o/r#12, head {HEAD}')\n"
-                                         f"print('the answer')\nsys.exit({rc})\n")
+                                         f"print('warning   cycle 4')\nprint('the answer')\nsys.exit({rc})\n")
             env = dict(os.environ, PATH=f"{tmp}:{os.environ['PATH']}", PR="12", MERGED="false", RUN_URL="u",
                        SCRIPT=str(tmp / "gate.py"), CONFIG=str(tmp / "config.json"), GITHUB_REPOSITORY="o/r",
                        DEFAULT_BRANCH="main", INPUT_REF=event_ref, GITHUB_STEP_SUMMARY=str(tmp / "summary"),
@@ -108,6 +108,7 @@ class StatusScopeTest(unittest.TestCase):
             done = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", str(tmp / "step.sh")], cwd=tmp,
                                   env=env, capture_output=True, text=True, timeout=30, check=False)
             self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            self.output = done.stdout
             log = tmp / "log"
             return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
 
@@ -133,6 +134,10 @@ class StatusScopeTest(unittest.TestCase):
     def test_pr_to_the_integration_branch_is_judged(self):
         self.assertEqual(self.states("develop", "feat/x"), ["failure"])
         self.assertEqual(self.states("develop", "feat/x", rc=0), ["success"])
+
+    def test_a_warning_of_the_gate_is_an_annotation_and_leaves_the_status_alone(self):   # #325
+        self.assertEqual(self.states("develop", "feat/x", rc=0), ["success"])
+        self.assertIn("\n::warning::cycle 4\n", self.output)
 
     def test_hotfix_pr_to_the_production_branch_is_judged(self):
         self.assertEqual(self.states("master", "hotfix/crash"), ["failure"])

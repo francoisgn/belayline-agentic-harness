@@ -10,6 +10,9 @@ Follow `.harness/docs/REVIEW-ROUNDS.md` (otherwise `${CLAUDE_PLUGIN_ROOT}/docs/R
 
 0. **Two reviews, not one**: the review service on the PR reviews the **code** (diff only); the adversarial review
    (intent, done before "Ready") is separate. A round handles the former; do not blend them.
+   **Before starting**, run `.harness/scripts/merge-gate.py <PR>` and read `correction cycles`: at the bound
+   or above (`3 of 3`, `4 of 3`), do not start a fix without the operator's go for the next cycle (step 8). A warning
+   about a `nits:` commit is not about cycles.
 1. **Read everything**: inline comments, "Outside diff range", nitpicks, "Prompt for AI agents", **each** open
    thread, the state of the checks. Reread the branch head (SHA): a finding on an old head may already be settled.
 2. For each finding, **trace a real path** (input → failure). Classify it: real → fix; unfounded or
@@ -34,7 +37,7 @@ Follow `.harness/docs/REVIEW-ROUNDS.md` (otherwise `${CLAUDE_PLUGIN_ROOT}/docs/R
 8. **Convergence**: a round with no finding on the current head ends the loop (one clean round, within 3 cycles).
    A round = one fix commit, whoever reviewed. Past round 3, minor bot findings go to the next needed push or are
    fixed under a follow-up issue (either way open it: `[deferred: #n]`); a real defect needs the operator's go for a
-   4th round: ask once on the PR (and note it on the issue), do not stall; no merge while it is open and a real defect
+   4th round, recorded as `/cycle-go <cycle> <reason>`: ask once on the PR (and note it on the issue), do not stall; no merge while it is open and a real defect
    stands.
    List the settled findings in the PR with their reason, each line starting with `[fixed]`,
    `[declined: false positive]`, `[declined: not worth it]` or `[deferred: #n]`; a reopened one is answered by pointing to that record

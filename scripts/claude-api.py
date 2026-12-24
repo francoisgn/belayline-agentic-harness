@@ -645,7 +645,7 @@ def review(args, env, http, post, out, sleep=time.sleep, clock=time.monotonic):
     # and, in `unverified`, what the script knows it withheld on top of the model's own count
     claimed = UNVERIFIED.search(verdict.group(2))
     withheld, omissions = not_reviewed(diff, args.max_diff_chars)
-    unverified = withheld + (int(claimed.group(1)) if claimed else 0)
+    unverified = withheld + (int(claimed.group(1)[:9]) if claimed else 0)
     text = (f"**AI review ({data.get('model') or args.model}): {verdict.group(1)}** — head {args.head_sha}"
             + (f" · unverified: {unverified}" if unverified else "") + "\n" + rest)
     text = text.rstrip().removesuffix(FOOTER.strip()).rstrip() + omissions + "\n\n" + FOOTER

@@ -58,7 +58,7 @@ MEMBERS = ("OWNER", "MEMBER", "COLLABORATOR")
 STALE = datetime.timedelta(hours=24)
 CLAIM_RE = re.compile(r"^/claim[ \t]+(\S+)")
 RELEASE_RE = re.compile(r"^/(?:release|unclaim)(?:[ \t]+(\S+))?[ \t]*$")
-REF_RE = re.compile(r"(?<![\w/])#(\d+)\b")       # `#n` of this repository, not `owner/repo#n`
+REF_RE = re.compile(r"(?<![\w/])#(\d{1,9})\b")   # `#n` of this repository, not `owner/repo#n`
 
 # Same parser as issue-hygiene.yml, between `// begin blocker` and `// end blocker` (a test feeds both the same bodies)
 BLOCKED_BY_RE = re.compile(r"^#{2,4}[ \t]*Blocked by[ \t]*\r?\n([\s\S]*?)(?=^#{1,6}[ \t]|(?![\s\S]))", re.I | re.M)

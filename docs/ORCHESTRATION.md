@@ -79,8 +79,8 @@ Before moving the PR to "Ready for review":
   > check that a test fails. Check security, concurrency, module boundaries, the claims in the docs
   > (sourced?), tests shown failing without the change, every line of LESSONS.md. Give each finding what the author
   > needs to act on it and no more; do not restate the diff. Answer:
-  > `**Adversarial review (<model>): APPROVED | CHANGES REQUESTED** — head <sha>`, numbered findings (High /
-  > Medium / Low / Nit, `file:line`, failure scenario, fix), then a short **Verified** list and an
+  > `**Adversarial review (<model>): APPROVED | CHANGES REQUESTED** — head <sha>`, then `## Findings`: one numbered list, each number once,
+  > nits included (`1. **High** …`; High / Medium / Low / Nit, `file:line`, failure scenario, fix), then a short **Verified** list and an
   > **Unverified** list (claims you could not check; the first line then ends with `· unverified: N`; if every
   > point is unverified, do not answer APPROVED; if you run on the author's model, say so: the verdict will not
   > count). Wrap the verdict between the lines `=====BEGIN VERDICT=====` and `=====END VERDICT=====`; only that text
@@ -90,6 +90,10 @@ Before moving the PR to "Ready for review":
 
 - **post every verdict on the PR**, including the first negative one ([REVIEW-ROUNDS](REVIEW-ROUNDS.md)
   §Traceability): this is what measures first-pass quality;
+- **before each fix that answers a review**, run `merge-gate.py <pr>` and read `correction cycles`: once the
+  count reaches the bound (`3 of 3` or more), ask the operator first and record the go for the next cycle, unless it is
+  already there (`/cycle-go`, [REVIEW-ROUNDS](REVIEW-ROUNDS.md) §Convergence). A `nits:` commit on an approved head needs
+  none, and a warning about `nits:` is not about cycles;
 - fix every High and Medium finding in **one** commit, have the same reviewer re-check that head; a round with no
   finding on the current head ends the loop (one clean round, within 3 cycles); settled findings are listed in the PR
   and not reopened without new evidence ([REVIEW-ROUNDS](REVIEW-ROUNDS.md) §Convergence). Bot findings follow [REVIEW-ROUNDS](REVIEW-ROUNDS.md).

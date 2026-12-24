@@ -36,7 +36,7 @@ a stronger model. Each building block can be kept, replaced or extended.
 | The agent guesses the intent | Each issue carries a user story, error behaviours and a definition of done (`/intent`) |
 | Tests written afterwards, sometimes green without the change | TDD: test seen red, then green; proven in the PR |
 | The author reviews their own work | Adversarial review by another model, verdicts recorded on the PR |
-| One push per idea, one expensive CI run per push | Frequent pushes on a draft without the expensive CI, full CI on the switch to "Ready", one commit per review cycle, bounded loops (3 cycles, 6 tested pushes) |
+| One push per idea, one expensive CI run per push | Frequent pushes on a draft without the expensive CI, full CI on the switch to "Ready", one commit per review cycle, loops counted: the merge gate warns past 3 correction cycles without the operator's go, the dashboard past 6 tested pushes |
 | Compliance forgotten or manual | Reviewers for GDPR, AI Act, NIS2, ISO 27001, SOC 2, TISAX, PCI, HDS, or your own, run only when the diff concerns them |
 | A stale README, with no diagram and no progress | README maintained at the end of each lot: badges, Excalidraw diagram, lot table, checked in CI (`/readme-update`) |
 | "Where are we?" | Daily dashboard: milestones, bottlenecks, stalled work, loops, **ratio of PRs with a problem**, cost |
