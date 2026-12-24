@@ -1,6 +1,6 @@
 ---
 name: lot-start
-description: Starts a lot or an issue following the Belayline harness (checks that the issue is ready, claims it with `/claim <id>` and a plan, creates the `<type>/<short-name>` branch from the up-to-date integration branch). Use at the start of any work on one or more issues.
+description: Starts a lot or an issue following the Belayline harness (checks that the issue is ready, claims it with `/claim ID` and a plan, creates the `TYPE/SHORT-NAME` branch from the up-to-date integration branch). Use at the start of any work on one or more issues.
 argument-hint: "<issue number>[,<number>…] [lot-name]"
 ---
 

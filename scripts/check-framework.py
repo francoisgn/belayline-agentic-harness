@@ -2,6 +2,7 @@
 """Consistency checks of the harness, run by CI (standard library only).
 
 - skills: `name` = directory name, `description` present;
+- frontmatter of skills and agents: strict YAML; skills follow the Agent Skills specification (#296);
 - agents: `name` = file name, `description`, `tools`, known `model`; compliance agents with their sections;
 - manifest: every source exists;
 - labels: unique names, `axis: value` format (or one of the plain names), the exclusive axes are all present;
@@ -47,17 +48,98 @@ DEPENDENCY_MANIFESTS = ("package.json", "package-lock.json", "yarn.lock", "pnpm-
 DOC_LINK_RE = re.compile(r"(?:\.harness|\$\{CLAUDE_PLUGIN_ROOT\})/docs/([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)")
 
 
-def frontmatter(path):
-    text = path.read_text(encoding="utf-8")
+# Frontmatter (#296). A strict YAML parser must read it: the Claude API, claude.ai uploads and other agents refuse what
+# Claude Code tolerates. No PyYAML (no dependency), so only the forms used here are accepted: one `key: value` per line,
+# the value plain, 'single-quoted' or "double-quoted" (escapes `\\"` and `\\\\` only). Anything else is a gap.
+KEY_LINE_RE = re.compile(r"^([A-Za-z0-9_-]+):(?:[ \t]+(.*?))?[ \t]*$")
+QUOTED_RES = {"'": re.compile(r"'((?:[^']|'')*)'"), '"': re.compile(r'"((?:[^"\\]|\\["\\])*)"')}
+QUOTED_NAMES = {"'": "single-quoted", '"': "double-quoted"}
+# Plain scalars YAML reads as null, a boolean, a number or a date: not a string
+NOT_A_STRING_RE = re.compile(r"(?i)~|null|true|false|yes|no|on|off|[-+]?\.?\d[\d_.:e+-]*|0x[0-9a-f]+|[-+]?\.(inf|nan)"
+                             r"|\d{4}-\d\d?-\d\d?.*")
+STRING_KEYS = {"name", "description", "argument-hint", "license", "compatibility", "allowed-tools", "tools", "model"}
+# Agent Skills specification (https://agentskills.io/specification), then the two Claude Code extensions used here
+SKILL_KEYS = {"name", "description", "license", "compatibility", "metadata", "allowed-tools",
+              "argument-hint", "disable-model-invocation"}
+SKILL_NAME_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+SKILL_NAME_LIMIT = 64
+SKILL_DESCRIPTION_SPEC_LIMIT = 1024
+
+
+def scalar(raw):
+    """(value, None) for a one-line YAML scalar; (raw, rule broken) otherwise."""
+    if not raw:
+        return raw, "empty value"
+    if raw[0] in QUOTED_RES:
+        m = QUOTED_RES[raw[0]].fullmatch(raw)
+        if not m:
+            return raw, f"invalid {QUOTED_NAMES[raw[0]]} value"
+        return (m.group(1).replace("''", "'") if raw[0] == "'" else re.sub(r'\\(["\\])', r"\1", m.group(1))), None
+    if raw[0] in "[]{}#&*!|>%@`," or re.match(r"[-?:](\s|$)", raw):
+        return raw, f"unquoted value starts with `{raw[0]}`"
+    for found, rule in ((": " in raw, "holds `: `"), (" #" in raw, "holds ` #` (a comment)"),
+                        (raw.endswith(":"), "ends with `:`"), ("\t" in raw, "holds a tab")):
+        if found:
+            return raw, f"unquoted value {rule}: quote it"
+    return raw, None
+
+
+def parse_frontmatter(block):
+    """(meta, gaps) of the lines between the two `---`. A refused value is kept as written."""
+    meta, gaps = {}, []
+    for n, line in enumerate(block.split("\n"), 2):  # line 1 is the opening `---`
+        if not line.strip() or line.startswith("#"):
+            continue
+        m = KEY_LINE_RE.match(line)
+        if not m:
+            gaps.append(f"frontmatter line {n}: not a `key: value` line (one line per key)")
+            continue
+        key, raw = m.group(1), m.group(2) or ""
+        if key in meta:
+            gaps.append(f"frontmatter line {n}: `{key}` is there twice")
+        value, rule = scalar(raw)
+        if not rule and key in STRING_KEYS and raw[0] not in QUOTED_RES and NOT_A_STRING_RE.fullmatch(raw):
+            rule = "not a string: quote it"
+        if rule:
+            gaps.append(f"frontmatter line {n}: `{key}`: {rule}")
+        meta[key] = value
+    return meta, gaps
+
+
+def split_frontmatter(text):
+    """(block, body); block is None when the text does not open with `---`."""
     if not text.startswith("---\n"):
         return None, text
     end = text.find("\n---", 4)
-    meta = {}
-    for line in text[4:end].splitlines():
-        if ":" in line and not line.startswith(" "):
-            key, value = line.split(":", 1)
-            meta[key.strip()] = value.strip()
-    return meta, text[end + 4:]
+    return text[4:end], text[end + 4:]
+
+
+def frontmatter(path):
+    block, body = split_frontmatter(path.read_text(encoding="utf-8"))
+    return (None if block is None else parse_frontmatter(block)[0]), body
+
+
+def frontmatter_gaps(text):
+    block = split_frontmatter(text)[0]
+    if block is None:
+        return ["frontmatter: missing (the file must start with `---`)"]
+    if not re.search(r"\n---[ \t]*(\n|$)", text[3:]):
+        return ["frontmatter: no closing `---`"]
+    return parse_frontmatter(block)[1]
+
+
+def skill_spec_gaps(meta):
+    """Rules of the Agent Skills specification that a skill adds to strict YAML."""
+    name, description = meta.get("name", ""), meta.get("description", "")
+    gaps = [f"`{key}` is not a frontmatter key of the Agent Skills specification or of the harness"
+            for key in sorted(set(meta) - SKILL_KEYS)]
+    if len(name) > SKILL_NAME_LIMIT or not SKILL_NAME_RE.fullmatch(name):
+        gaps.append(f"`name` must be at most {SKILL_NAME_LIMIT} lowercase letters, digits and single inner hyphens")
+    if "<" in description or ">" in description:
+        gaps.append("`description` must not hold `<` or `>`")
+    if len(description) > SKILL_DESCRIPTION_SPEC_LIMIT:
+        gaps.append(f"`description` is over the specification's {SKILL_DESCRIPTION_SPEC_LIMIT} characters")
+    return gaps
 
 
 def size_gaps(root, path, limit, body):
@@ -168,6 +250,8 @@ def check(root):
     for skill in sorted((root / "plugins/harness/skills").glob("*/SKILL.md")):
         meta, _ = frontmatter(skill)
         rel = skill.relative_to(root)
+        errors += [f"{rel}: {g}" for g in frontmatter_gaps(skill.read_text(encoding="utf-8"))]
+        errors += [f"{rel}: {g}" for g in skill_spec_gaps(meta or {})]
         if meta is None or meta.get("name") != skill.parent.name:
             errors.append(f"{rel}: `name` must be {skill.parent.name}")
         if not (meta or {}).get("description"):
@@ -176,6 +260,7 @@ def check(root):
     for agent in sorted((root / "plugins/harness/agents").glob("*.md")):
         meta, body = frontmatter(agent)
         rel = agent.relative_to(root)
+        errors += [f"{rel}: {g}" for g in frontmatter_gaps(agent.read_text(encoding="utf-8"))]
         meta = meta or {}
         if meta.get("name") != agent.stem:
             errors.append(f"{rel}: `name` must be {agent.stem}")

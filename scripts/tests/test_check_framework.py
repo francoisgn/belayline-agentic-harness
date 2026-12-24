@@ -331,5 +331,63 @@ class CheckFrameworkTests(unittest.TestCase):
         self.assertEqual(flag("status-report"), "true")
         self.assertIsNone(flag("feedback-triage"))
 
+    def edit_frontmatter(self, rel, key, line):
+        """Replace the `key:` line of a frontmatter with `line` and return the check's output, which must fail."""
+        p = self.tmp / rel
+        original = p.read_text()
+        text, n = re.subn(rf"^{key}:.*$", lambda _: line, original, count=1, flags=re.M)
+        self.assertEqual(n, 1, key)
+        p.write_text(text)
+        r = run(self.tmp)
+        p.write_text(original)
+        self.assertEqual(r.returncode, 1, f"{line}\n{r.stdout}")
+        return r.stdout
+
+    def test_frontmatter_must_be_strict_yaml(self):
+        """#296: what a strict parser refuses, or reads differently, is a gap naming the file and the rule."""
+        cases = (
+            ("description: Reviews a diff: the rules.", "`: `"),
+            ("description: Reviews a diff #and more.", "` #`"),
+            ("description: Reviews a diff for:", "ends with `:`"),
+            ("description: [draft] Reviews a diff.", "starts with `[`"),
+            ("description: 'ACME's diff.'", "single-quoted"),
+            ('description: "Reviews the \\d diff."', "double-quoted"),
+            ("description: 'Reviews.' and more", "single-quoted"),
+            ("description: true", "not a string"),
+            ("description: Reviews\n  a diff.", "not a `key: value` line"),
+            ("description:", "empty value"),
+            ("description: Reviews.\ndescription: Again.", "twice"),
+        )
+        for rel in ("plugins/harness/skills/intent/SKILL.md", "plugins/harness/agents/flow-monitor.md"):
+            for line, rule in cases:
+                with self.subTest(rel=rel, line=line):
+                    out = self.edit_frontmatter(rel, "description", line)
+                    self.assertTrue(any(rel in gap and rule in gap for gap in out.splitlines()), out)
+
+    def test_skill_frontmatter_follows_the_agent_skills_spec(self):
+        rel = "plugins/harness/skills/intent/SKILL.md"
+        for key, line, rule in (
+            ("description", "description: 'Claims with `/claim <id>`.'", "`<` or `>`"),
+            ("description", "description: 'From a -> b.'", "`<` or `>`"),
+            ("description", "description: " + "x" * 1025, "1024"),
+            ("name", "name: Intent", "lowercase"),
+            ("name", "name: in--tent", "lowercase"),
+            ("name", "name: " + "a" * 65, "64"),
+            ("name", "name: intent\nowner: me", "`owner`"),
+        ):
+            with self.subTest(line=line[:60]):
+                out = self.edit_frontmatter(rel, key, line)
+                self.assertTrue(any(rel in gap and rule in gap for gap in out.splitlines()), out)
+
+    def test_quoted_values_are_accepted_and_unquoted(self):
+        spec = __import__("importlib.util").util.spec_from_file_location("cf6", CHECK)
+        cf = __import__("importlib.util").util.module_from_spec(spec)
+        spec.loader.exec_module(cf)
+        p = self.tmp / "x.md"
+        p.write_text("---\n# comment\nname: 'it''s: here # kept'\nargument-hint: \"a \\\"b\\\": c\"\n---\nbody\n")
+        meta, body = cf.frontmatter(p)
+        self.assertEqual(meta, {"name": "it's: here # kept", "argument-hint": 'a "b": c'})
+        self.assertEqual(cf.frontmatter_gaps(p.read_text()), [])
+
 if __name__ == "__main__":
     unittest.main()

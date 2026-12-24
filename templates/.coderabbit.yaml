@@ -6,6 +6,11 @@
 # Keys, defaults and meanings: https://docs.coderabbit.ai/reference/configuration (read 2026-11-15).
 language: en-US            # default en-US: set the project's language (e.g. fr-FR)
 reviews:
+  # CodeRabbit comments, it does not edit the PR: its summary would be written into the description of a ready PR
+  # minutes after "Ready", a `pull_request: edited` event (.harness/docs/REVIEW-SERVICE.md §5). Never write
+  # `@coderabbitai summary` in a description, nor `@coderabbitai` in a title: they bring the edit back.
+  high_level_summary: false  # default true: "Generate a high-level summary of the changes in the PR description or
+                             # walkthrough."
   # Vendored harness files are not the project's code: excluded from review and from CodeRabbit's per-review file
   # cap (.harness/docs/REVIEW-SERVICE.md §5). The project's OWN skills and agents under .claude/ are excluded too:
   # narrow these globs if it has some. Add the project's own generated files.
