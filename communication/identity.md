@@ -33,7 +33,7 @@ diagram shrunk into a portrait page (crop it into zoomed pages, or make a portra
 | Type | Inter (system sans-serif fallback) | Excalifont, the hand-drawn font of Excalidraw (OFL); not committed, the renderer takes it from the Excalidraw package |
 | Accents | Cyan `#42d5e3` (also `#3aa3b6`, `#2b6f8c`), amber `#e8a94e`, off-white text `#f5f0e6`, muted `#8aa0c0` | One colour per meaning (table below), pastel hachure fills |
 | Motif | A compass with a dashed amber trajectory between waypoints, seen through a glass lens over the chart grid (grid around the compass only) | Hand-drawn boxes, arrows and scenes (the layers, the motorway) |
-| Sources | `docs/assets/header.svg`, `docs/assets/social-preview.svg` | `docs/diagrams/*.excalidraw` with their stamped `.svg` |
+| Sources | `docs/assets/header.svg`, `docs/assets/social-preview.svg` | `docs/diagrams/*.excalidraw` with their stamped `.svg`; [`diagrams/`](diagrams/README.md) for the two README diagrams, which also have a dark twin |
 
 Direction A resolves the contradictions found on 2026-11-17: each background has its role, Inter is shared, and the brand
 cyan and amber stay on navy while the colour code stays on white.

@@ -121,7 +121,7 @@ Notes for the operator:
 
 Images on pages 2 to 6: Anthropic, claude.com, announcement of 23 Nov 2026
 (https://claude.com/resources/articles/introducing-claude-ship), credited on each page; cropped to leave out the
-Claude logo; no customer logo. Belayline images: `docs/diagrams/cycle.svg`, `docs/diagrams/review-scanning.svg`,
+Claude logo; no customer logo. Belayline images: `docs/diagrams/cycle.svg` (in the repository up to 1.1.0), `docs/diagrams/review-scanning.svg`,
 the compass of `docs/assets/social-preview.svg`.
 
 ## Claims and sources

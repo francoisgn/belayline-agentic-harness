@@ -42,22 +42,50 @@ a stronger model. Each building block can be kept, replaced or extended.
 | "Where are we?" | Daily dashboard: milestones, bottlenecks, stalled work, loops, **ratio of PRs with a problem**, cost |
 | The same mistakes from one project to the next | 86 sourced lessons, extended through "Lesson" issues |
 
-## The cycle of a change
+## How it works
 
-![The cycle: intent, ready issue, lot in TDD, reviews (findings loop back to the lot, at most 3 rounds), ready PR, CI and code review, merge, measure, then lessons back to the intent, with four callouts on where a gap is settled](docs/diagrams/cycle.svg)
+### The cycle of a change
 
-In text, eight steps in one loop; a gap is settled at the step where it appears:
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="communication/diagrams/functional-dark.svg">
+  <img src="communication/diagrams/functional.svg" width="100%" alt="How an idea reaches a safe merge, top to bottom: operator, issue, lot agent, test first on a draft PR, adversarial reviewer, ready PR with CI and code review, merge gate, merge, flow dashboard read by the operator; at four steps a red box says what stops the change, and the reviewer sends findings back to the lot">
+</picture>
 
-| Step | What happens | Gap settled there |
+In text, the same steps; a gap is settled at the step where it appears:
+
+| Step | What happens | What can stop it |
 |---|---|---|
-| 1. Intent | user story, errors, definition of done | |
-| 2. Ready issue | labels, duplicates, dependencies | missing product decision: `status: needs-decision`, no coding |
-| 3. Lot in TDD | `/claim`, named agent; red test, code, green | test green without the change: refused |
-| 4. Reviews | lessons, adversarial, intent, compliance; findings back to the lot, one commit per round, at most 3, a clean round ends it | |
-| 5. Ready PR | every verdict traced, ledger if kept | |
-| 6. CI and code review | tests, SAST, SCA, secrets, diff review | CI or review loop: stop, diagnose, reassign |
-| 7. Merge | per the project's policy | |
-| 8. Measure | problem PRs, effort, loops, cost; lessons back to the intent | lesson already known: tighten the self-review |
+| 1. Operator | brings an idea, a bug or a lesson | |
+| 2. Issue (`/intent`) | user story, error behaviours, acceptance criteria, test plan, definition of done; labels, duplicates | a product decision is missing: `status: needs-decision`, no coding |
+| 3. Lot agent (`/lot-start`) | `/claim` on the issue, then its own branch | the issue is claimed by another or blocked: the agent stops |
+| 4. Test first | red test, code, green; pushed often to a draft PR, where the costly CI does not run | a test green without the change is refused; the `guard-git` hook refuses a push to a protected branch, a force-push and `--no-verify` |
+| 5. Adversarial reviewer | another model than the author's, verdict on the PR; compliance reviewers if enabled | changes requested: back to the lot, one commit per round, at most 3 rounds, a clean round ends it |
+| 6. Ready PR | the project's tests and security scans, PR hygiene, review of the diff | CI or review loop: stop, diagnose, reassign |
+| 7. Merge gate (`merge-gate.py`) | says "may merge", or what is missing | red CI, stale approval, open thread: the agent does not merge |
+| 8. Merge | by the project's policy; the issue closes | |
+| 9. Flow dashboard | stalls, loops, problem PRs, cost; read by the operator, who decides what to change next | |
+
+### What it is made of
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="communication/diagrams/architecture-dark.svg">
+  <img src="communication/diagrams/architecture.svg" width="100%" alt="What Belayline is made of: docs, plugin, scripts and templates go through harness-sync.sh into a project that adopts it, as .harness, .claude, a block in CLAUDE.md and AGENTS.md, and seeded files; that project's workflows call the reusable workflows of this repository, pinned to a commit; a coding agent follows the rules, the workflows act on GitHub and, optionally, on the Claude API">
+</picture>
+
+In text:
+
+| Part of this repository | Becomes, in a project that adopts it |
+|---|---|
+| `docs/`: rules, guides, decisions, lessons | `.harness/docs/` |
+| `plugins/harness/`: skills, agents, hooks | `.claude/skills/`, `.claude/agents/`, `.harness/hooks/` (or installed as a Claude Code plugin) |
+| `scripts/`: merge gate, checks, dashboard | `.harness/scripts/` |
+| `templates/`: blocks, labels, forms, config, workflows | one managed block in `CLAUDE.md` and `AGENTS.md`, hook settings in `.claude/settings.json`, the labels in `.harness/`; the rest is created once, then the project's own |
+| `.github/workflows/`: reusable workflows | called by the project's `harness.yml` and `harness-pr.yml`, pinned to a commit; security scans and AI review are opt-in jobs there |
+
+`scripts/harness-sync.sh` copies what `harness.manifest` lists, at one version: a first sync, then an update PR; a
+file changed locally is kept, not overwritten. In the project, the coding agent (Claude Code, or any that reads
+`AGENTS.md`) follows the rules and skills; the workflows read and write issues, labels, PRs, checks and settings on
+GitHub, and call the Claude API only if the AI review is turned on. `ci.yml` checks the harness itself.
 
 ## Quick start: using the harness in your project
 
@@ -86,7 +114,7 @@ and can be taken without the rest.
 
 | You want to | Read | Or ask your agent |
 |---|---|---|
-| Understand the method in 5 minutes | [ESSENTIALS](docs/ESSENTIALS.md), then the three diagrams above | "Read `docs/ESSENTIALS.md` and tell me what my project is missing" |
+| Understand the method in 5 minutes | [ESSENTIALS](docs/ESSENTIALS.md), then the diagrams above | "Read `docs/ESSENTIALS.md` and tell me what my project is missing" |
 | Avoid mistakes already made | [LESSONS](docs/LESSONS.md): 86 lessons sorted by scope, each one sourced | "Review my diff against `docs/LESSONS.md`" (skill `/lessons-check`) |
 | Set up a lean, safe CI | [CI-BASELINE](docs/CI-BASELINE.md) (tiers, invariants), [CI-BUDGET](docs/CI-BUDGET.md) (costs, tools) | "Compare my workflows with the six invariants of `docs/CI-BASELINE.md`"; skill `/local-check` (one local command = the CI) |
 | A README that stays true | [README-STANDARD](docs/README-STANDARD.md) | `/readme-update`, or `python3 scripts/readme-check.py --root <project>` |
@@ -141,7 +169,7 @@ docs/               — the method: rules, guides, standards, ADRs, diagrams (.j
 plugins/            — the Claude Code adapter: skills, agents, hooks, plugin
 scripts/            — sync, dashboard, compliance, settings, diagram rendering, README check, consistency checks, tests
 templates/          — files seeded into a consumer project (AGENTS.md and CLAUDE.md blocks, README, workflows…)
-communication/      — public posts and the visual identity
+communication/      — public posts, the visual identity, the two diagrams of How it works and their sources
 changelog.d/        — one changelog fragment per change, folded into CHANGELOG.md at release
 .github/            — reusable workflows and the harness CI, issue forms, labels and repository settings as code
 .claude-plugin/     — the plugin marketplace entry
@@ -186,6 +214,7 @@ Where to read what:
 | [`docs/adr/`](docs/adr/README.md) | Decisions of the harness |
 | [`docs/assets/`](docs/assets) | Visual identity: README banner (`header.svg` → `header.png`), social preview (`social-preview.svg` → `.png`, 1280×640) |
 | [`docs/diagrams/`](docs/diagrams) | Diagrams: `.json` source, `.excalidraw` scene (editable on excalidraw.com), `.svg` image |
+| [`communication/diagrams/`](communication/diagrams/README.md) | The two diagrams of How it works, light and dark, with their sources; not copied into projects |
 | `plugins/harness/` | Claude Code adapter: 12 skills, 13 agents, hooks, plugin |
 | `templates/` | Vendored templates |
 | `.github/workflows/` | Reusable workflows (labels, hygiene, security, AI review, dashboard, settings) and the harness CI |
