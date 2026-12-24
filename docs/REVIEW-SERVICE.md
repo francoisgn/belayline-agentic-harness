@@ -125,6 +125,20 @@ covers). For that case both workflows take the input `engine: api` (default
 | Failure | review: a warning and a job summary line, not a red run ([below](#when-the-review-cannot-run)); doc steward: the step fails | a warning, never a red run: no review comment; the steward lists every file not updated as unplaced in its docs PR or, when the pass changed nothing and opens none, in the job summary. A refusal (billing, credential, permission, model, a redirect, never followed) or an outage after one retry stops the pass |
 | Cost | turns of the agent | tokens of the calls, with two thresholds for the steward, 400k tokens and 18 minutes per pass, checked before each call: the call under way may go past them (the job itself stops at 30 minutes); each call's `usage` in the job summary |
 
+**What a PR cannot hide from either engine.** `.gitattributes` (`binary`, `-diff`, `linguist-generated`, a diff
+driver, in any folder) is overridden in the runner's clone; a submodule that `.gitmodules` says to ignore stays in the
+diff; the base is read by its full ref name, so a tag named `origin/<base>` changes nothing.
+
+**What can still be missing**, so a green review is not proof that every line was read:
+- a file git detects as binary from its content (a NUL byte is enough in a source file). `api` lists each one;
+  `claude-code` is told to run `git diff --text` on one that should be text and to name what it did not see under
+  "Unverified";
+- `claude-code` is an agent: the commands, the `gh pr diff` warning and the "Unverified" list are instructions in its
+  prompt, not limits on what it runs, and nothing checks that it read the whole diff;
+- `gh pr diff` (and the Files tab) is computed by GitHub, which leaves out what exceeds its
+  [diff limits](https://docs.github.com/en/repositories/creating-and-managing-repositories/repository-limits#diff-limits)
+  (300 files; per file 20,000 lines or 500 KB), which is why the prompt takes the diff from `git diff`.
+
 PR text and diffs are untrusted data in both engines; in `api` the model only returns text, which the workflow parses
 and never executes. Switch-off: drop `engine: api`.
 
