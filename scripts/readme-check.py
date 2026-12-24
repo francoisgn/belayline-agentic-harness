@@ -4,7 +4,7 @@
 Verifies the points below; each one can be switched off in `.harness/config.json` › `readme` (`false` cuts them all):
 - badges        header (before the first `## `) with at least one technology badge;
 - header        the header's shape (README-STANDARD §1-2), one rule per key of an object (`true` or `false` for all):
-                `title` a centred `<h1>`; `banner` the banner (`docs/assets/header.*` or `banner.*`) not after the
+                `title` a centred `<h1>`; `banner` the banner (`docs/assets/banner.*` or `header.*`) not after the
                 title; `licence` a link to the licence file or a licence badge; `row` every badge inside a centred
                 block (`<p align="center">`, a centred table); `links` every badge inside a link to its evidence;
                 `max` at most 8 badges per row;

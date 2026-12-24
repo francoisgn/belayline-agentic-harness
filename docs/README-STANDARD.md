@@ -12,7 +12,7 @@ lot costs a few lines per PR.
 
 | # | Item | Rule | Checked |
 |---|---|---|---|
-| 1 | **Header** | Banner (`docs/assets/header.png`, once it exists), centred title, one sentence: what the product does, for whom, the licence line, then the **technology badges** (language, framework, platform, CI, licence) on one centred row | at least one badge before the first `##`; `header`: a centred `<h1>`, the banner not after the title, a licence link or badge, every badge in a centred block (row or table), each linked, at most 8 per row |
+| 1 | **Header** | Banner (`docs/assets/banner.png`, once it exists), centred title, one sentence: what the product does, for whom, the licence line, then the **technology badges** (language, framework, platform, CI, licence) on one centred row | at least one badge before the first `##`; `header`: a centred `<h1>`, the banner not after the title, a licence link or badge, every badge in a centred block (row or table), each linked, at most 8 per row |
 | 2 | **Image** | A screenshot or an image of the product in use, with alt text | one image other than badges; alt present; local file present |
 | 3 | **Architecture** | A diagram of what is delivered: `docs/diagrams/architecture.svg`, `.excalidraw` source versioned next to it | `.svg` image + `.excalidraw` of the same name |
 | 4 | **Progress** | A table, one row per lot (or milestone), between the markers `harness:begin progress` / `harness:end progress` | markers, table, every `LOT-…` of `docs/LOTS.md` cited |

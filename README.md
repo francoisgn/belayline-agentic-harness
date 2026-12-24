@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/header.png" width="100%" alt="Belayline, &quot;Keep coding agents on track&quot;: a compass whose needle holds its heading while a dashed agent trajectory crosses its rings from one waypoint to the next; intent, TDD, review, merge">
+  <img src="docs/assets/banner.png" width="100%" alt="Belayline, &quot;Keep coding agents on track&quot;: a compass whose needle holds its heading while a dashed agent trajectory crosses its rings from one waypoint to the next; intent, TDD, review, merge">
 </p>
 
 <h1 align="center">Belayline</h1>
@@ -213,7 +213,7 @@ Where to read what:
 | [`docs/factory/`](docs/factory/README.md) | The software factory rethought for agents, by audience: the pace, CI choices, review and scanning, running only when needed, identity, the economics of spawning, agent telemetry |
 | [`communication/`](communication/README.md) | Public posts (text, carousels, visuals, sources of the figures, results) and the visual identity |
 | [`docs/adr/`](docs/adr/README.md) | Decisions of the harness |
-| [`docs/assets/`](docs/assets) | Visual identity: README banner (`header.svg` → `header.png`), social preview (`social-preview.svg` → `.png`, 1280×640) |
+| [`docs/assets/`](docs/assets) | Visual identity: README banner (`banner.svg` → `banner.png`), social preview (`social-preview.svg` → `.png`, 1280×640) |
 | [`docs/diagrams/`](docs/diagrams) | Diagrams: `.json` source, `.excalidraw` scene (editable on excalidraw.com), `.svg` image |
 | [`communication/diagrams/`](communication/diagrams/README.md) | The two diagrams of How it works, light and dark, with their sources; not copied into projects |
 | `plugins/harness/` | Claude Code adapter: 12 skills, 13 agents, hooks, plugin |

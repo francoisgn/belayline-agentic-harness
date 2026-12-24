@@ -18,7 +18,7 @@ def run(root):
 
 
 def banners(assets):
-    """The banner files of a copy of the harness: header.* (the name since #303) or banner.* (still accepted)."""
+    """The banner files of a copy of the harness: banner.* (the seeded name) or header.* (still accepted)."""
     return [p for name in ("header", "banner") for p in sorted(assets.glob(f"{name}.*"))]
 
 class CheckFrameworkTests(unittest.TestCase):
@@ -106,7 +106,7 @@ class CheckFrameworkTests(unittest.TestCase):
             readme.write_text(readme.read_text().replace(f"docs/assets/banner.{ext}", "docs/assets/BANNER"))
 
     def test_banner_may_be_named_header(self):
-        # #303: the seeded template names docs/assets/header.png; banner.* stays accepted
+        # the seeded template names docs/assets/banner.png; header.* stays accepted
         readme = self.tmp / "README.md"
         for banner in banners(self.tmp / "docs/assets"):
             readme.write_text(readme.read_text().replace(f"docs/assets/{banner.name}", "docs/assets/header.png"))
@@ -115,7 +115,7 @@ class CheckFrameworkTests(unittest.TestCase):
         self.assertEqual(run(self.tmp).returncode, 0)
 
     def test_banner_inside_a_comment_is_not_shown(self):
-        # #303 review: the seeded slot names header.png inside a comment; only a visible reference counts
+        # #303 review: a banner named inside a comment does not count; only a visible reference does
         p = self.tmp / "README.md"
         text = p.read_text()
         for banner in banners(self.tmp / "docs/assets"):

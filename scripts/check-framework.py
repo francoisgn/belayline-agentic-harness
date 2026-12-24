@@ -241,11 +241,11 @@ def check(root):
         spec.loader.exec_module(rc)
         return rc.visible(path.read_text(encoding="utf-8"))
 
-    banners = [f"docs/assets/{name}.{ext}" for name in ("header", "banner") for ext in ("png", "svg")
-               if (root / f"docs/assets/{name}.{ext}").is_file()]   # header.* seeded since #303, banner.* accepted
+    banners = [f"docs/assets/{name}.{ext}" for name in ("banner", "header") for ext in ("png", "svg")
+               if (root / f"docs/assets/{name}.{ext}").is_file()]   # banner.* seeded, header.* still accepted
     readme = root / "README.md"
     if not banners:
-        errors.append("docs/assets/header.png (or docs/assets/banner.svg, .png): README banner not found")
+        errors.append("docs/assets/banner.png (or banner.svg; header.* accepted): README banner not found")
     elif readme.is_file() and not any(b in shown(readme) for b in banners):
         errors.append(f"README.md: the banner {banners[0]} is not shown in it")
     if not social.is_file():

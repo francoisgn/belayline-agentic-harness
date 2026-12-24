@@ -33,7 +33,7 @@ diagram shrunk into a portrait page (crop it into zoomed pages, or make a portra
 | Type | Inter (system sans-serif fallback) | Excalifont, the hand-drawn font of Excalidraw (OFL); not committed, the renderer takes it from the Excalidraw package |
 | Accents | Cyan `#42d5e3` (also `#3aa3b6`, `#2b6f8c`), amber `#e8a94e`, off-white text `#f5f0e6`, muted `#8aa0c0` | One colour per meaning (table below), pastel hachure fills |
 | Motif | A compass with a dashed amber trajectory between waypoints, seen through a glass lens over the chart grid (grid around the compass only) | Hand-drawn boxes, arrows and scenes (the layers, the motorway) |
-| Sources | `docs/assets/header.svg`, `docs/assets/social-preview.svg` | `docs/diagrams/*.excalidraw` with their stamped `.svg`; [`diagrams/`](diagrams/README.md) for the two README diagrams, which also have a dark twin |
+| Sources | `docs/assets/banner.svg`, `docs/assets/social-preview.svg` | `docs/diagrams/*.excalidraw` with their stamped `.svg`; [`diagrams/`](diagrams/README.md) for the two README diagrams, which also have a dark twin |
 
 Direction A resolves the contradictions found on 2026-11-17: each background has its role, Inter is shared, and the brand
 cyan and amber stay on navy while the colour code stays on white.
@@ -61,13 +61,13 @@ In this register every colour means the same thing, in every diagram and slide. 
 | Carousel (LinkedIn "document") | 1080 × 1350 px pages (the launch used 1125 × 1407), 6 to 10 slides, PDF; a document title under ~30 characters | `carousel.pdf`, plus `carousel-cover.png` |
 | Single image | 3000 px wide PNG | `<topic>.png` |
 | Social preview of the repository | 1280 × 640 PNG, under 1 MB | `docs/assets/social-preview.png` (checked by `check-framework.py`) |
-| README banner | SVG with a PNG fallback | `docs/assets/header.svg`, `.png` |
+| README banner | SVG with a PNG fallback | `docs/assets/banner.svg`, `.png` |
 
 ## When the identity changes
 
 Change these together, in one PR, and add a line to the history below:
 
-1. `docs/assets/header.svg` and `.png` (README header).
+1. `docs/assets/banner.svg` and `.png` (README banner).
 2. `docs/assets/social-preview.svg` and `.png` (GitHub › Settings › Social preview: upload it again by hand).
 3. This file: registers, palette, type, motif, formats.
 4. The templates or generators of posts and carousels, and the next post; published posts stay as they were.

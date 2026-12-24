@@ -1,7 +1,7 @@
-<!-- Banner: docs/assets/header.png (1280×360 source rendered at 2x), its twin docs/assets/social-preview.png
+<!-- Banner: docs/assets/banner.png (1280×360 source rendered at 2x), its twin docs/assets/social-preview.png
      (1280×640) for link previews. Uncomment once the image exists; never an invented image.
 <p align="center">
-  <img src="docs/assets/header.png" width="100%" alt="PROJECT banner: WHAT THE IMAGE SHOWS">
+  <img src="docs/assets/banner.png" width="100%" alt="PROJECT banner: WHAT THE IMAGE SHOWS">
 </p>
 -->
 
