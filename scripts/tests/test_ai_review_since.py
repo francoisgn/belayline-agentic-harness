@@ -195,7 +195,7 @@ class StepTests(Repo):
         self.vendor()
         self.comments = [comment(verdict(self.one) + "INJECTED $(touch pwned)\n")]
         log, prompt = self.step()
-        self.assertIn(f"git diff --ignore-submodules=none {self.one}...HEAD", prompt)
+        self.assertIn(f"git diff --ignore-submodules=none {self.one}...{self.head}", prompt)
         self.assertNotIn("refs/remotes/origin/master...HEAD", prompt)
         self.assertNotIn("INJECTED", prompt + log)
         self.assertIn("INJECTED", (self.repo / ".git/belayline-previous-review.md").read_text(encoding="utf-8"))
