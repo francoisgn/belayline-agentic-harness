@@ -315,15 +315,18 @@ def _protected_patterns(config):
     return patterns + [x for x in value if isinstance(x, str)] if isinstance(value, list) else patterns
 
 
-def _left_out_because(repo, http, name):
+def _left_out_because(repo, http, name, parent=None):
     """Why a candidate is not listed, or None. Asked just before listing it: an open PR can slip between two pages of
     the whole list. Anything unreadable leaves the branch out."""
     unread = "its rulesets or pull requests could not be read"
     owner = repo.split("/")[0]
+    asked = [(repo, "head", f"{owner}:{name}"), (repo, "base", name)]
+    if parent:   # a fork's branch can be the head of a pull request in the parent repository (#348)
+        asked.append((parent, "head", f"{owner}:{name}"))
     try:
-        for side, value in (("head", f"{owner}:{name}"), ("base", name)):
+        for where, side, value in asked:
             query = f"state=open&{side}={urllib.parse.quote(value, safe='')}&per_page={PER_PAGE}"
-            opened = http(f"/repos/{repo}/pulls?{query}")
+            opened = http(f"/repos/{where}/pulls?{query}")
             if not isinstance(opened, list):
                 return unread
             if opened:
@@ -344,7 +347,7 @@ def _merged_into(p):
     return ((p.get("base") or {}).get("ref") or "unknown") if p.get("merged_at") else None
 
 
-def branch_leftovers(repo, http, default, config):
+def branch_leftovers(repo, http, default, config, parent=None):
     """Lines of the branch part: the leftovers, then what was left out or only counted. Raises FetchError."""
     base = f"/repos/{repo}"
     branches = _whole(http, f"{base}/branches?per_page={PER_PAGE}")
@@ -381,7 +384,7 @@ def branch_leftovers(repo, http, default, config):
 
     lines, left = [], {}
     for number, name, head, state in sorted(found)[:MAX_LEFTOVERS]:
-        why = _left_out_because(repo, http, name)
+        why = _left_out_because(repo, http, name, parent)
         if why:
             left[why] = left.get(why, 0) + 1
         else:
@@ -431,7 +434,10 @@ def leftovers(repo, http, root):
     try:
         if broken:
             raise FetchError(broken)
-        lines = branch_leftovers(repo, http, default, config)
+        parent = (info.get("parent") or {}).get("full_name") if info.get("fork") else None
+        lines = branch_leftovers(repo, http, default, config, parent)
+        if info.get("fork") and not parent:
+            lines.append("A fork whose parent is not said: open pull requests of the parent repository are not checked.")
     except (FetchError, KeyError, TypeError, AttributeError) as e:
         code, lines = 2, [f"Branches not listed: {_text(e, 300)}"]
 

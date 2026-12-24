@@ -13,5 +13,7 @@
   Correction cycles: a negative review of an approved head answered by `nits:` counts; `/cycle-go` takes a whole
   number; a title such as "Details of what I verified" is not a findings section. Known limits: an all-bold line closes
   the findings section; the State prints `not counted` where the gate prints a partial count.
+  Leftovers check: in a fork, a branch with an open PR in the parent repository is not listed. It needs the vendored
+  `.harness/hooks/guard-git.py`.
   **Action**: run `harness-sync.sh`; a project that excludes `.harness/scripts/flow-metrics.py` removes that
   exclusion to keep the reconcile job.
