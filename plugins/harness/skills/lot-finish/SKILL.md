@@ -64,6 +64,7 @@ References: `.harness/docs/CONVENTIONS.md` (§Pull requests, §Ledger, §GitHub 
    close the issue: "Done in #PR (merged at `<sha>`)", then check that it is closed;
    then `python3 .harness/scripts/issue-reconcile.py --apply` (status labels). `post_merge_verification` on:
    `Refs #n`, closed by the checks of METHODOLOGY.md §2 bis. Report: PR link, what is left,
-   what must be checked on the Mac (`/review-round` for what follows).
-10. **Clean up** after the merge or closure (ORCHESTRATION.md §5): your branches, worktree, clones, temporary files.
-   Check the integration branch's CI. Report "workspace clean", or each leftover and why.
+   Mac checks (`/review-round` next).
+10. **Clean up** after merge or closure (ORCHESTRATION §5): your branches
+   (`.harness/scripts/orch-state.py --leftovers --repo <owner/name>` lists everyone's), worktree, clones,
+   temp files. Check integration CI. Report what stays, why.
