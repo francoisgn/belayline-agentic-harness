@@ -19,8 +19,10 @@ Coming from 1.0.0 or earlier, follow the steps of 1.1.0 below first, with `v1.2.
 one PR:
 
 1. Sync from a clean clone of the harness at `v1.2.0`: `<clone>/scripts/harness-sync.sh --target . --skip-seed`. It
-   moves the pins of your workflows too; check that they show a commit SHA. With the AI review, both are needed: without
-   the synced script there is no review, and this PR itself gets none (#350).
+   moves the pins of `harness.yml`, `harness-pr.yml` and `harness-relay.yml` too; check that they show a commit SHA.
+   🔴 A `review` job in **another** workflow file keeps its old pin, and the flaws: move it by hand to the same SHA
+   (`grep -rn 'ai-review.yml@' .github/workflows`). The review needs both the pin and the synced script: this PR itself
+   gets no review (#350).
 2. If you have a `.coderabbit.yaml`, add `high_level_summary: false` under `reviews:` (#296).
 3. Check that `.github/repo-settings.json` has `"delete_branch_on_merge": true` and that the setting is live:
    `.harness/scripts/orch-state.py --leftovers --repo <owner/name>` reports a difference, and the branches left
