@@ -69,6 +69,7 @@ class InstructionsTests(unittest.TestCase):
         p = subprocess.run(["bash", "-e", str(self.runner / "step.sh")], cwd=self.repo, env=env,
                            capture_output=True, text=True)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.output = p.stdout
         return (self.runner / "prompt.md").read_text(encoding="utf-8").replace(head, "HEAD_SHA")
 
     def copies(self):
@@ -140,12 +141,56 @@ class InstructionsTests(unittest.TestCase):
         self.assertEqual(self.copies()["CLAUDE.md"], content("CLAUDE.md", "BASE"))
         self.assertNotIn(".gitattributes", self.copies())
 
+    def test_the_bases_export_attributes_neither_drop_nor_rewrite_a_copy(self):
+        self.write(".gitattributes", "AGENTS.md export-ignore\nCLAUDE.md export-subst\n")
+        self.write("app.py", "x = 1\n")
+        self.write("AGENTS.md", "BASE rules\n")
+        self.write("CLAUDE.md", "BASE $Format:%H$\n")
+        self.commit()
+        self.git("update-ref", "refs/remotes/origin/master", "HEAD")
+        self.step()
+        self.assertEqual(self.copies()["AGENTS.md"], "BASE rules\n")
+        self.assertEqual(self.copies()["CLAUDE.md"], "BASE $Format:%H$\n")
+
+    def test_the_copy_downloads_no_lfs_object(self):
+        # The git-lfs package registers a required smudge filter, and the job holds no git credential
+        self.write(".gitattributes", "*.bin filter=lfs\n")
+        self.git("config", "filter.lfs.clean", "cat")
+        self.git("config", "filter.lfs.smudge", 'test "$GIT_LFS_SKIP_SMUDGE" = 1 && cat')
+        self.git("config", "filter.lfs.required", "true")
+        self.write("asset.bin", "pointer\n")
+        self.base()
+        prompt = self.step()
+        self.assertIn("BASE " + PROMPT_FILE, prompt)
+        self.assertEqual(self.copies()["asset.bin"], "pointer\n")
+
+    def test_a_tag_named_like_the_base_is_not_archived(self):
+        self.base()
+        self.write("CLAUDE.md", "PR\n")
+        self.commit()
+        self.git("tag", "origin/master")
+        self.step()
+        self.assertEqual(self.copies()["CLAUDE.md"], content("CLAUDE.md", "BASE"))
+
+    def test_nothing_left_in_the_copy_folder_survives(self):
+        self.base()
+        self.write(".git/belayline-base/sub/stale.md", "STALE\n")
+        self.step()
+        self.assertNotIn("sub/stale.md", self.copies())
+
+    def test_a_path_the_project_instructions_name_is_read_in_the_copy(self):
+        self.base()
+        prompt = self.step()
+        self.assertIn("A path named below is read under .git/belayline-base/.\n\nProject instructions:", prompt)
+
     def test_without_a_base_copy_the_review_runs_and_obeys_nothing(self):
         self.base()
         self.git("update-ref", "-d", "refs/remotes/origin/master")
         prompt = self.step()
         self.assertNotIn("BASE " + PROMPT_FILE, prompt)
         self.assertIn("could not be read: you have no project instructions", " ".join(prompt.split()))
+        self.assertIn("::warning::AI review (engine claude-code): the base branch's files could not be copied",
+                      self.output)
 
     def test_a_submodule_name_that_is_not_utf8_keeps_the_configuration_readable(self):
         self.base()
@@ -164,6 +209,11 @@ class ReviewerArgumentsTests(unittest.TestCase):
         args = re.search(r"(?ms)claude_args: >-\n(.*?)\n\n", text).group(1).split()
         self.assertEqual(args[args.index("--setting-sources") + 1], "user")
         self.assertIn("--strict-mcp-config", args)
+        # Exact values: widening either one is a decision, not a side effect
+        self.assertEqual(args[args.index("--permission-mode") + 1], "default")
+        self.assertEqual(" ".join(args[args.index("--allowedTools") + 1:]),
+                         '"Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(gh pr view:*),'
+                         'Bash(gh pr diff:*),Bash(gh pr comment:*)"')
 
 
 if __name__ == "__main__":
