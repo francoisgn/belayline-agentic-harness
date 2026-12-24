@@ -126,10 +126,11 @@ Workflow hygiene (checked by zizmor and by review):
 - never a `${{ … }}` coming from an event in a `run:`: go through `env:`;
 - never a `pull_request_target` that checks out the PR's code; every required check passes **without a secret**
   (fork PRs);
-- tools run in a container at a fixed version (`semgrep/semgrep:1.122.0`, `aquasec/trivy:0.62.1`,
-  `ghcr.io/gitleaks/gitleaks:v8.30.1`, `zizmor==1.31.1`) or a binary with a verified
-  SHA-256 digest (SwiftLint, actionlint 1.7.7: a GitHub Releases download, because anonymous Docker Hub pulls from
-  GitHub runners hit `429 Too Many Requests`; a service container image goes through `mirror.gcr.io/library/`);
+- tools run at a fixed version and never come from Docker Hub, whose anonymous pulls from GitHub runners hit
+  `429 Too Many Requests`: an image from another registry (`ghcr.io/aquasecurity/trivy:0.62.1` pinned by digest,
+  `ghcr.io/gitleaks/gitleaks:v8.30.1`), a package or binary with a verified SHA-256 digest (`semgrep==1.122.0` from
+  PyPI with a hash lock, actionlint 1.7.7 and SwiftLint from GitHub Releases) or `zizmor==1.31.1`; a service container
+  image goes through `mirror.gcr.io/library/`;
 - pre-commit: hook repositories frozen by SHA (Dependabot does not read this file: update by hand); no
   reformatting hook (test data stays byte for byte).
 

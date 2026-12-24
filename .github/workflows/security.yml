@@ -57,18 +57,100 @@ jobs:
           persist-credentials: false
           fetch-depth: 0   # gitleaks reads the history
 
+      # Python for Semgrep: the version of the lock below, whatever the runner image; `python-path` only, the job's
+      # environment is left unchanged.
+      - name: SAST · Python for Semgrep
+        id: semgrep-python
+        if: ${{ !cancelled() && inputs.semgrep }}
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+          update-environment: false
+
       # Named registry rules (`p/…`): usable without metrics; `--config auto` would require them (to confirm on the
       # first real run, otherwise switch to --metrics=auto).
+      # Semgrep CE comes from PyPI, not the Docker Hub image: anonymous Docker Hub pulls from GitHub runners hit 429
+      # Too Many Requests, and Semgrep publishes no release binary and no image on ghcr.io or public.ecr.aws. The lock
+      # holds the package set of the semgrep/semgrep:1.122.0 image, one sha256 each (the Linux x86_64 wheel; peewee has
+      # no wheel: its source archive, built with the pinned setuptools), checked by pip before anything is installed.
+      # Files and digests: https://pypi.org/project/semgrep/1.122.0/#files and the same page of each package.
+      # A version bump regenerates the whole lock.
       - name: SAST · Semgrep CE
         if: ${{ !cancelled() && inputs.semgrep }}
         env:
           CONFIGS: ${{ inputs.semgrep-configs }}
+          PYTHON: ${{ steps.semgrep-python.outputs.python-path }}
         run: |
+          if [ -z "$PYTHON" ]; then
+            echo "::error::Semgrep: no Python 3.12 (see the step above); nothing was scanned"
+            exit 1
+          fi
+          REQ="$RUNNER_TEMP/semgrep-requirements.txt"
+          VENV="$RUNNER_TEMP/semgrep-venv"
+          cat > "$REQ" <<'REQUIREMENTS'
+          attrs==24.2.0 --hash=sha256:81921eb96de3191c8258c199618104dd27ac608d9366f5e35d011eae1867ede2
+          boltons==21.0.0 --hash=sha256:b9bb7b58b2b420bbe11a6025fdef6d3e5edc9f76a42fb467afe7ca212ef9948b
+          bracex==2.5.post1 --hash=sha256:13e5732fec27828d6af308628285ad358047cec36801598368cb28bc631dbaf6
+          certifi==2024.8.30 --hash=sha256:922820b53db7a7257ffbda3f597266d435245903d80737e34f8a45ff3e3230d8
+          charset-normalizer==3.4.0 --hash=sha256:8cda06946eac330cbe6598f77bb54e690b4ca93f593dee1568ad22b04f347c15
+          click==8.1.8 --hash=sha256:63c132bbbed01578a06712a2d1f497bb62d9c1c0d329b7903a866228027263b2
+          click-option-group==0.5.7 --hash=sha256:96b9f52f397ef4d916f81929bd6c1f85e89046c7a401a64e72a61ae74ad35c24
+          colorama==0.4.6 --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6
+          defusedxml==0.7.1 --hash=sha256:a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61
+          deprecated==1.2.18 --hash=sha256:bd5011788200372a32418f888e326a09ff80d0214bd961147cfed01b5c018eec
+          exceptiongroup==1.2.2 --hash=sha256:3111b9d131c238bec2f8f516e123e14ba243563fb135d3fe885990585aa7795b
+          face==24.0.0 --hash=sha256:0e2c17b426fa4639a4e77d1de9580f74a98f4869ba4c7c8c175b810611622cd3
+          glom==22.1.0 --hash=sha256:5339da206bf3532e01a83a35aca202960ea885156986d190574b779598e9e772
+          googleapis-common-protos==1.70.0 --hash=sha256:b8bfcca8c25a2bb253e0e0b0adaf8c00773e5e6af6fd92397576680b807e0fd8
+          idna==3.10 --hash=sha256:946d195a0d259cbba61165e88e65941f16e9b36ea6ddb97f00452bae8b1287d3
+          importlib-metadata==7.1.0 --hash=sha256:30962b96c0c223483ed6cc7280e7f0199feb01a0e40cfae4d4450fc6fab1f570
+          jsonschema==4.23.0 --hash=sha256:fbadb6f8b144a8f8cf9f0b89ba94501d143e50411a1278633f56a7acf7fd5566
+          jsonschema-specifications==2024.10.1 --hash=sha256:a09a0680616357d9a0ecf05c12ad234479f549239d0f5b55f3deea67475da9bf
+          markdown-it-py==3.0.0 --hash=sha256:355216845c60bd96232cd8d8c40e8f9765cc86f46880e43a8fd22dc1a1a8cab1
+          mdurl==0.1.2 --hash=sha256:84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8
+          opentelemetry-api==1.25.0 --hash=sha256:757fa1aa020a0f8fa139f8959e53dec2051cc26b832e76fa839a6d76ecefd737
+          opentelemetry-exporter-otlp-proto-common==1.25.0 --hash=sha256:15637b7d580c2675f70246563363775b4e6de947871e01d0f4e3881d1848d693
+          opentelemetry-exporter-otlp-proto-http==1.25.0 --hash=sha256:2eca686ee11b27acd28198b3ea5e5863a53d1266b91cda47c839d95d5e0541a6
+          opentelemetry-instrumentation==0.46b0 --hash=sha256:89cd721b9c18c014ca848ccd11181e6b3fd3f6c7669e35d59c48dc527408c18b
+          opentelemetry-instrumentation-requests==0.46b0 --hash=sha256:a8c2472800d8686f3f286cd524b8746b386154092e85a791ba14110d1acc9b81
+          opentelemetry-proto==1.25.0 --hash=sha256:f07e3341c78d835d9b86665903b199893befa5e98866f63d22b00d0b7ca4972f
+          opentelemetry-sdk==1.25.0 --hash=sha256:d97ff7ec4b351692e9d5a15af570c693b8715ad78b8aafbec5c7100fe966b4c9
+          opentelemetry-semantic-conventions==0.46b0 --hash=sha256:6daef4ef9fa51d51855d9f8e0ccd3a1bd59e0e545abe99ac6203804e36ab3e07
+          opentelemetry-util-http==0.46b0 --hash=sha256:8dc1949ce63caef08db84ae977fdc1848fe6dc38e6bbaad0ae3e6ecd0d451629
+          packaging==24.2 --hash=sha256:09abb1bccd265c01f4a3aa3f7a7db064b36514d2cba19a2f694fe6150451a759
+          peewee==3.18.1 --hash=sha256:a76a694b3b3012ce22f00d51fd83e55bf80b595275a90ed62cd36eb45496cf1d
+          protobuf==4.25.7 --hash=sha256:d41fb7ae72a25fcb79b2d71e4247f0547a02e8185ed51587c22827a87e5736ed
+          pygments==2.19.1 --hash=sha256:9ea1544ad55cecf4b8242fab6dd35a93bbce657034b0611ee383099054ab6d8c
+          referencing==0.35.1 --hash=sha256:eda6d3234d62814d1c64e305c1331c9a3a6132da475ab6382eaa997b21ee75de
+          requests==2.32.3 --hash=sha256:70761cfe03c773ceb22aa2f671b4757976145175cdfca038c02654d061d6dcc6
+          rich==13.5.3 --hash=sha256:9257b468badc3d347e146a4faa268ff229039d4c2d176ab0cffb4c4fbc73d5d9
+          rpds-py==0.22.1 --hash=sha256:d280b4bf09f719b89fd9aab3b71067acc0d0449b7d1eba99a2ade4939cef8296
+          ruamel-yaml==0.18.10 --hash=sha256:30f22513ab2301b3d2b577adc121c6471f28734d3d9728581245f1e76468b4f1
+          ruamel-yaml-clib==0.2.8 --hash=sha256:d176b57452ab5b7028ac47e7b3cf644bcfdc8cacfecf7e71759f7f51a59e5c92
+          semgrep==1.122.0 --hash=sha256:42fe84f4fbd60a6338437328af933405d9b4e2b8e12bc7a4aceea8d22650311e
+          setuptools==70.3.0 --hash=sha256:fe384da74336c398e0d956d1cae0669bc02eed936cdb1d49b57de1990dc11ffc
+          tomli==2.0.2 --hash=sha256:2ebe24485c53d303f690b0ec092806a085f07af5a5aa1464f3931eec36caaa38
+          typing-extensions==4.13.2 --hash=sha256:a439e7c04b49fec3e5d3e2beaa21755cadbbdc391694e28ccdd36ca4a1408f8c
+          urllib3==2.4.0 --hash=sha256:4e16665048960a0900c702d4a66415956a584919c03361cac9f1df5c5dd7e813
+          wcmatch==8.5.2 --hash=sha256:17d3ad3758f9d0b5b4dedc770b65420d4dac62e680229c287bf24c9db856a478
+          wrapt==1.17.2 --hash=sha256:bc570b5f14a79734437cb7b0500376b6b791153314986074486e0b0fa8d71d98
+          zipp==3.21.0 --hash=sha256:ac1bbe05fd2991f160ebce24ffbac5f6d11d83dc90891255885223d42b3cd931
+          REQUIREMENTS
+          # -I: the working directory is the scanned checkout, which must not provide a module to pip.
+          install() { "$VENV/bin/python" -I -m pip install --quiet --no-deps --require-hashes "$@"; }
+          if ! { "$PYTHON" -I -m venv "$VENV" &&
+                 grep '^setuptools==' "$REQ" > "$REQ.build" && install -r "$REQ.build" &&
+                 install --no-build-isolation -r "$REQ"; }; then
+            echo "::error::Semgrep could not be installed (download or sha256 check failed): nothing was scanned"
+            exit 1
+          fi
           ARGS=()
           for c in $CONFIGS; do ARGS+=(--config "$c"); done
-          docker run --rm -v "$PWD":/src -w /src semgrep/semgrep:1.122.0 \
-            semgrep scan "${ARGS[@]}" --error --metrics=off --disable-version-check
+          PATH="$VENV/bin:$PATH" semgrep scan "${ARGS[@]}" --error --metrics=off --disable-version-check
 
+      # The same image as Docker Hub's aquasec/trivy:0.62.1 (same digest), from ghcr.io, which has no anonymous pull
+      # limit: https://github.com/aquasecurity/trivy/pkgs/container/trivy. Docker checks the digest on the pull. No
+      # release binary: the files of the v0.62.1 GitHub release answer 404 (read 2026-12-24).
       - name: SCA · Trivy (dependencies)
         if: ${{ !cancelled() && inputs.trivy }}
         env:
@@ -92,7 +174,12 @@ jobs:
             fi
             EXTRA+=(--ignorefile "/src/$IGNOREFILE")
           fi
-          docker run --rm -v "$PWD":/src aquasec/trivy:0.62.1 fs /src \
+          IMAGE=ghcr.io/aquasecurity/trivy:0.62.1@sha256:fc10faf341a1d8fa8256c5ff1a6662ef74dd38b65034c8ce42346cf958a02d5d
+          if ! docker pull --quiet "$IMAGE"; then
+            echo "::error::Trivy image could not be pulled or does not match its sha256: nothing was scanned"
+            exit 1
+          fi
+          docker run --rm -v "$PWD":/src "$IMAGE" fs /src \
             --scanners vuln --severity "$SEVERITY" --exit-code 1 --no-progress "${EXTRA[@]}"
 
       - name: Secrets · gitleaks
