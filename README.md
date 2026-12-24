@@ -59,11 +59,11 @@ In text, the same steps; a gap is settled at the step where it appears:
 | 2. Issue (`/intent`) | user story, error behaviours, acceptance criteria, test plan, definition of done; labels, duplicates | a product decision is missing: `status: needs-decision`, no coding |
 | 3. Lot agent (`/lot-start`) | `/claim` on the issue, then its own branch | the issue is claimed by another or blocked: the agent stops |
 | 4. Test first | red test, code, green; pushed often to a draft PR, where the costly CI does not run | a test green without the change is refused; the `guard-git` hook refuses a push to a protected branch, a force-push and `--no-verify` |
-| 5. Adversarial reviewer | another model than the author's, verdict on the PR; compliance reviewers if enabled | changes requested: back to the lot, one commit per round, at most 3 rounds, a clean round ends it |
+| 5. Adversarial reviewer | self-review against LESSONS, then another model than the author's, verdict on the PR; compliance reviewers if enabled | changes requested: back to the lot, one commit per round, at most 3 rounds, a clean round ends it |
 | 6. Ready PR | the project's tests and security scans, PR hygiene, review of the diff | CI or review loop: stop, diagnose, reassign |
 | 7. Merge gate (`merge-gate.py`) | says "may merge", or what is missing | red CI, stale approval, open thread: the agent does not merge |
 | 8. Merge | by the project's policy; the issue closes | |
-| 9. Flow dashboard | stalls, loops, problem PRs, cost; read by the operator, who decides what to change next | |
+| 9. Flow dashboard | stalls, loops, problem PRs, effort, cost; read by the operator, who decides what to change next | |
 
 ### What it is made of
 
@@ -85,7 +85,8 @@ In text:
 `scripts/harness-sync.sh` copies what `harness.manifest` lists, at one version: a first sync, then an update PR; a
 file changed locally is kept, not overwritten. In the project, the coding agent (Claude Code, or any that reads
 `AGENTS.md`) follows the rules and skills; the workflows read and write issues, labels, PRs, checks and settings on
-GitHub, and call the Claude API only if the AI review is turned on. `ci.yml` checks the harness itself.
+GitHub, and call the Claude API only if the AI review or the doc steward is turned on. `ci.yml` checks the harness
+itself.
 
 ## Quick start: using the harness in your project
 
