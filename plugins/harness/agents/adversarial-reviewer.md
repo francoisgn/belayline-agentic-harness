@@ -42,7 +42,7 @@ line included, between the lines `=====BEGIN VERDICT=====` and `=====END VERDICT
 first line follows exactly the format below. Answer:
 `**Adversarial review (<model>): APPROVED | CHANGES REQUESTED** — head <sha>`, where `<model>` is the model you actually
 run on (if it is the author's model, say so: the verdict will not count as the adversarial review, LESSONS L84),
-numbered findings (High / Medium / Low / Detail, `file:line`, failure scenario, fix), then **Verified** (what you
+numbered findings, nits included: a `nits:` commit names them (High / Medium / Low / Detail, `file:line`, failure scenario, fix), then **Verified** (what you
 actually ran) and **Unverified** (claims you could not check, with why). With unverified points, the first line ends
 with `· unverified: N`; if every point is unverified, do not answer APPROVED. Give each finding what the author needs to
 act on it and no more; do not restate the diff. Security flaw: only "CHANGES REQUESTED — security finding, detail sent

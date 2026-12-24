@@ -21,7 +21,7 @@ LOADS_GET = re.compile(r"""json\.loads?\([^\n]*\)\.get\(\s*["']([a-z_]+)["']""")
 SECTION_CONST = re.compile(r"""^SECTION\s*=\s*["']([a-z_]+)["']""", re.M)   # SECTION = "toolchain_parity"
 JQ = re.compile(r"""jq\b[^\n]*?['"]\.([a-z_]+(?:\.[a-z_]+)*)""")
 # Fields of GitHub API objects the same readers fetch with `data.get(...)` / `c.get(...)`: not configuration
-API_FIELDS = {"author_association", "created_at", "in_reply_to_id", "parents", "pulls", "runs", "issues", "milestones", "user"}
+API_FIELDS = {"author_association", "commit_id", "created_at", "original_commit_id", "in_reply_to_id", "parents", "pulls", "runs", "issues", "milestones", "user"}
 API_FIELDS |= {"access_token"}   # Anthropic token exchange response (`engine: api` step of the workflows)
 # Keys of a script's own report or internal dict, read with the same `.get`: not configuration (`batch_prefix` is
 # `batches.prefix` copied into the merge gate's settings)

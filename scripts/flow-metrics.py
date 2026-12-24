@@ -81,6 +81,43 @@ OVERRIDE_RE = re.compile(r"^/merge-override[ \t]+(?=[0-9a-f]*[0-9])[0-9a-f]{7,40
 MERGED_WITHOUT_GATE = "<!-- harness:merged-without-gate -->"
 BYPASS_LABEL = "review: bypass"   # doc-only PR merged without an adversarial review (#234), counted apart
 MIN_QUALITY_SAMPLE = 3
+# Correction cycles (#325) and the findings a `nits:` commit names (#316), read by merge-gate.py and orch-state.py
+MAX_CYCLES = 3   # default of `merge_gate.max_cycles` (FINOPS.md §3)
+# The verdict asks for nits explicitly ("APPROVED, with nits", "Nits: …"); "no nits" is not an invitation
+NITS_RE = re.compile(r"\bwith nits?\b|(?<!no )\bnits?[ \t]*:", re.I)
+# A numbered finding at the start of a line: `1. …`, `**1. …`, `- **N5**: …`, `### 4 — …`; `1.0.0` or a date is not one
+FINDING_RE = re.compile(r"\s*(?:[-*+][ \t]+|#{1,6}[ \t]+)?\**(?:(?:Finding|Nit)[ \t]+)?([a-z]{0,3}-?\d{1,3})"
+                        r"(?:\*\*|[ \t]*[.):](?=[\s*]|$)|[ \t]*[—–·(])", re.I)
+# A heading, or a bold line that is not a finding: it opens a section. The numbered lists of "Verified" and
+# "Unverified" are not findings.
+SECTION_TITLE_RE = re.compile(r"(?:#{1,6}[ \t]+\**|\*\*)(?!(?:Finding|Nit)?[ \t]*[A-Za-z]{0,3}-?\d)([^*:]+)")
+NOT_FINDINGS_RE = re.compile(r"(?:un|not )?verified\b", re.I)
+REPLACES_RE = re.compile(r"^\**(?:Replaces|Supersedes)[ \t]+#(\d+)\b", re.M | re.I)
+MAX_REPLACED = 5   # pull requests followed through `Replaces #n`
+
+
+def readable_lines(body):
+    """Lines of a comment that can carry a verdict or a finding: outside code fences, quotes (`>`) and tables (`|`)."""
+    lines, fence, limit, in_list = [], None, 3, False
+    for line in body.splitlines():
+        f = FENCE_RE.match(line)
+        indent = len(line.expandtabs(4)) - len(line.expandtabs(4).lstrip())
+        if fence is None:
+            if LIST_ITEM_RE.match(line):
+                in_list = True
+            elif line.strip() and not indent:
+                in_list = False
+            if f and not (f.group(1)[0] == "`" and "`" in f.group(2)) and (indent <= 3 or in_list):
+                fence, limit = f.group(1), indent + 3 if in_list else 3
+                continue
+        if fence is not None:
+            if (f and f.group(1)[0] == fence[0] and len(f.group(1)) >= len(fence) and not f.group(2).strip()
+                    and indent <= limit):
+                fence = None
+            continue
+        if not line.lstrip().startswith((">", "|")):
+            lines.append(line)
+    return lines
 
 
 def verdict_matches(body):
@@ -100,25 +137,7 @@ def verdict_matches(body):
     The two-part form is matched as the one line it stands for, so for both `m.string` is a verdict line that
     UNVERIFIED_RE and HEAD_RE apply to. Shared with merge-gate.py and orch-state.py: the format is parsed in one place.
     """
-    lines, fence, limit, in_list = [], None, 3, False
-    for line in body.splitlines():
-        f = FENCE_RE.match(line)
-        indent = len(line.expandtabs(4)) - len(line.expandtabs(4).lstrip())
-        if fence is None:
-            if LIST_ITEM_RE.match(line):
-                in_list = True
-            elif line.strip() and not indent:
-                in_list = False
-            if f and not (f.group(1)[0] == "`" and "`" in f.group(2)) and (indent <= 3 or in_list):
-                fence, limit = f.group(1), indent + 3 if in_list else 3
-                continue
-        if fence is not None:
-            if (f and f.group(1)[0] == fence[0] and len(f.group(1)) >= len(fence) and not f.group(2).strip()
-                    and indent <= limit):
-                fence = None
-            continue
-        if not line.lstrip().startswith((">", "|")):
-            lines.append(re.sub(r"^(?:[-*]|\d+[.)])\s+", "", line.strip()))
+    lines = [re.sub(r"^(?:[-*]|\d+[.)])\s+", "", line.strip()) for line in readable_lines(body)]
     found, heading, final, strict, worded = [], None, None, False, False
 
     def close():
@@ -139,6 +158,124 @@ def verdict_matches(body):
             worded = worded or bool(VERDICT_WORD_RE.match(line))
     close()
     return found
+
+
+def finding_ids(body):
+    """Numbers of the findings of a verdict, lower case ("1", "n5"): the numbered lines outside its Verified and
+    Unverified sections. A number of any other list of the comment counts too: a check that the finding exists, not
+    that the commit answers it."""
+    found, counted = set(), True
+    for line in readable_lines(body or ""):
+        m = FINDING_RE.match(line)
+        title = None if m else SECTION_TITLE_RE.match(line)
+        if title:
+            counted = not NOT_FINDINGS_RE.match(title.group(1).strip())
+        elif m and counted:
+            found.add(m.group(1).lower())
+    return found
+
+
+def cycle_bound(gate):
+    """`merge_gate.max_cycles`: a whole number, 0 (or false) switches the count off; anything else raises ValueError."""
+    bound = gate.get("max_cycles", MAX_CYCLES)
+    if bound is False:
+        return 0
+    if isinstance(bound, bool) or not isinstance(bound, int) or bound < 0:
+        raise ValueError("`merge_gate.max_cycles` must be a whole number (0: off)")
+    return bound
+
+
+def review_cycles(commits, reviews, comments, review_comments, author):
+    """(correction cycles, open) of a pull request, from REST shapes (REVIEW-ROUNDS.md §Convergence).
+
+    A cycle is one answer to a review with findings: at least one commit between the head it reviewed and the next
+    reviewed head, however many commits or pushes. A review is placed on the commit it names (`head <sha>` of a
+    verdict, `commit_id` of a GitHub review, `original_commit_id` of a review comment), never on a time.
+    Findings: a negative or unreadable verdict; an approval that asks for nits or numbers findings; a GitHub review
+    requesting changes; a review comment opened by someone else than `author`. Only bots and repository members count.
+    Not a cycle: a merge commit; a `nits:` commit after an adversarial approval; a commit after a clean approval.
+    A negative review of a commit no longer in the list (force-push) counts as one cycle per reviewed head.
+    `open`: "fix" (negative findings wait on the head), "nits" (an approval's findings do) or "".
+    """
+    shas = [(c.get("sha") or "").lower() for c in commits]
+    placed, lost = {}, set()
+
+    def trusted(item):
+        return item.get("author_association") in MEMBERS or (item.get("user") or {}).get("type") == "Bot"
+
+    def place(sha, kind, at="", adversarial=False):
+        if not sha:
+            return
+        sha = sha.lower()
+        i = next((i for i, s in enumerate(shas) if s.startswith(sha)), None)
+        if i is not None:
+            placed.setdefault(i, []).append((at or "", kind, adversarial))
+        elif kind == "fix":
+            lost.add(sha[:7])
+
+    for item in [*reviews, *comments]:
+        if not trusted(item):
+            continue
+        body, at = item.get("body") or "", item.get("submitted_at") or item.get("created_at")
+        for m in verdict_matches(body):
+            if m.group(2) == VERDICT_IGNORED:
+                continue
+            head = HEAD_RE.search(m.string[m.end():])
+            kind = ("fix" if m.group(2) in VERDICT_PROBLEMS else
+                    "nits" if NITS_RE.search(body) or finding_ids(body) else "")
+            place(head.group(1) if head else item.get("commit_id"), kind, at, m.group(1) == "Adversarial")
+        if item.get("state") == "CHANGES_REQUESTED":
+            place(item.get("commit_id"), "fix", at)
+    for c in review_comments:
+        if trusted(c) and not c.get("in_reply_to_id") and (c.get("user") or {}).get("login") != author:
+            place(c.get("original_commit_id") or c.get("commit_id"), "fix", c.get("created_at"))
+
+    count, waiting, approved = len(lost), "", False
+    for i, c in enumerate(commits):
+        message = ((c.get("commit") or {}).get("message") or "").strip().lower()
+        if waiting and len(c.get("parents") or []) < 2:
+            count += not (approved and message.startswith("nits:"))
+            waiting = ""
+        here = sorted(placed.get(i, []))
+        verdicts = [kind for _, kind, adversarial in here if adversarial]
+        if verdicts:   # the latest adversarial verdict of this head says whether it is approved
+            approved, waiting = verdicts[-1] != "fix", ""
+        kinds = [kind for _, kind, _ in here] + [waiting]
+        waiting = "fix" if "fix" in kinds else "nits" if "nits" in kinds else ""
+    return count, waiting
+
+
+def read_cycles(read, read_list, repo, pull, error, have=None):
+    """{count, open, replaced, unread} of `pull`, the cycles of the pull requests it replaces included (a body line
+    starting with `Replaces #n` or `Supersedes #n`): a new pull request does not restart the count. `read(path)` and
+    `read_list(path)` call the REST API and raise `error`; `have`: (commits, reviews, comments) already read. A
+    replaced pull request that cannot be read is listed in `unread`."""
+    def one(p, lists=None):
+        n = p.get("number")
+        commits, reviews, comments = lists or (read_list(f"/repos/{repo}/pulls/{n}/commits?per_page=100"),
+                                               read_list(f"/repos/{repo}/pulls/{n}/reviews?per_page=100"),
+                                               read_list(f"/repos/{repo}/issues/{n}/comments?per_page=100"))
+        return review_cycles(commits, reviews, comments, read_list(f"/repos/{repo}/pulls/{n}/comments?per_page=100"),
+                             (p.get("user") or {}).get("login"))
+
+    def older(p):
+        return [int(n) for n in REPLACES_RE.findall((p.get("body") or "").replace("\r", ""))]
+    count, waiting = one(pull, have)
+    replaced, unread, todo = [], [], older(pull)
+    while todo and len(replaced) + len(unread) < MAX_REPLACED:
+        n = todo.pop(0)
+        if n == pull.get("number") or n in replaced or n in unread:
+            continue
+        try:
+            p = dict(read(f"/repos/{repo}/pulls/{n}"), number=n)
+            earlier, left = one(p)
+        except error:
+            unread.append(n)
+            continue
+        count += earlier + (left == "fix")   # findings left open there are answered here
+        replaced.append(n)
+        todo += older(p)
+    return {"count": count, "open": waiting, "replaced": replaced, "unread": unread}
 
 
 def review_events(pull):

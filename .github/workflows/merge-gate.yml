@@ -87,6 +87,8 @@ jobs:
           rc=0
           python3 "$SCRIPT" "${args[@]}" >gate.txt || rc=$?
           cat gate.txt
+          # A warning of the gate (correction cycles, unnamed nits) never changes its status: shown as an annotation
+          sed -n 's/^warning  */::warning::/p' gate.txt
           { echo '```'; cat gate.txt; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
           head=$(sed -n '1s/.*, head \([0-9a-f]\{40\}\).*/\1/p' gate.txt)
           last=$(tail -n 1 gate.txt | python3 -c 'import sys; print(sys.stdin.read().strip()[:138])')

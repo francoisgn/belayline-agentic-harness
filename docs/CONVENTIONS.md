@@ -76,7 +76,8 @@ Detail and promotions: [BRANCHING-RELEASE](BRANCHING-RELEASE.md).
   overlap in time are both judged, and otherwise the later one decides. Merge only on "may merge", **with the head sha it
   prints** as the expected head (`gh pr merge <pr> --match-head-commit <sha>`); "could not check" (exit 2) is never a
   go. After an APPROVED, a merge of the base and declared `nits:` commits keep the approval ([REVIEW-ROUNDS](REVIEW-ROUNDS.md),
-  re-check after an approval). Without GraphQL (sandboxed cloud sessions), the gate reads the review threads from REST
+  re-check after an approval). A `note` line gives the correction cycle; a `warning` (past the bound without
+  `/cycle-go <cycle> <reason>`, a `nits:` commit that names no finding) never changes the answer. Without GraphQL (sandboxed cloud sessions), the gate reads the review threads from REST
   (answered when the PR's author opened it or replied in it, not resolved; a security thread stays open) and prints
   the REST merge call (`gh api -X PUT repos/<o>/<r>/pulls/<n>/merge -f merge_method=<method> -f sha=<head>`, the
   method from `merge_gate.merge_method`, the project's: merge, squash or rebase; unset, `MERGE_METHOD` to replace).

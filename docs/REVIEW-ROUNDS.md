@@ -36,7 +36,8 @@ checks the change against the **intent**, the second checks the **code** on its 
   Two deltas need **no** new verdict, the merge gate keeps the approval (#233): a merge of the base branch that brings
   nothing but the base's content, and the nits the verdict asks for ("APPROVED, with nits" or a `Nits:` list),
   committed as `nits: <what>` within the bounds, counted over all nit commits (`.harness/config.json` › merge_gate:
-  `nit_max_files` 3, `nit_max_lines` 20, only files of the approved diff). Opt-in, `merge_gate.approval_survives_base_merges`
+  `nit_max_files` 3, `nit_max_lines` 20, only files of the approved diff). The commit names the findings it answers
+  (next point). Opt-in, `merge_gate.approval_survives_base_merges`
   (default false, #243): any two-parent merge whose merged parent is on the base branch keeps the approval (a PR
   never stays blocked by a conflict). Nothing inside that merge commit is reviewed: a conflict resolution, or a file
   added in it, passes unread.
@@ -44,15 +45,50 @@ checks the change against the **intent**, the second checks the **code** on its 
   confirmation from the same reviewer, on the delta only, posted as a verdict on the new head with the usual first
   line (`**Adversarial review (<model>): APPROVED** — head <sha>`, or `CHANGES REQUESTED`). Any other delta (code,
   tests, configuration, a sourced fact, anything security-related) gets a full re-review.
+- **A `nits:` commit names the findings it answers** (#316; option 1 of the issue: cheap, deterministic, and it reads
+  what the verdict already carries). Author: `nits: [1, 3] <what>`, with the numbers of the approving verdict.
+  Reviewer: number every finding, nits included. The gate checks that each number is a numbered line of that verdict,
+  outside its Verified and Unverified sections. It does not judge whether the commit answers the finding well, nor
+  see an extra change in the same commit: that stays a human's look at the delta. `merge_gate.nit_findings`: `"warn"`
+  (default) keeps the approval and prints a warning for a commit that names nothing, or a number the verdict does not
+  have; `"require"` makes the approval stale (for a commit already pushed, the reviewer confirms the head); `"off"`
+  checks the size only. A verdict that numbers nothing leaves nothing to name: a warning, in both modes. A project
+  that does not use `nits:` commits has nothing to do.
 - **A round is one fix commit, whoever triggered it.** Adversarial review, review service, CodeQL or a human: each
   fix commit answering a review counts as one of the 3 cycles ([FINOPS](FINOPS.md) §3), and a clean review of a
   head costs none.
+- **The gate counts the cycles** (#325). `merge-gate.py` prints `correction cycles: 2 of 3`, and `orch-state.py` shows
+  the count of each open PR, drafts included. A cycle is **one answer to a review with findings**: at least one commit
+  between the head that review read and the next reviewed head. Reviews are placed on the commit they name (the
+  `head <sha>` of a verdict, the commit of a GitHub review), never on a time.
+
+  | On the PR | Counts as |
+  |---|---|
+  | Several commits or pushes between two reviewed heads | one cycle |
+  | Several reviews of the same head, bots included | one cycle, once a commit answers them |
+  | A merge commit (base merge) | nothing; the findings stay open |
+  | A `nits:` commit after an adversarial approval | nothing; after CHANGES REQUESTED, a cycle |
+  | A commit after an approval with no nit and no numbered finding | nothing: it answers no review |
+  | A bot's or a member's review comment, a GitHub "Request changes" | a review with findings |
+  | A force-push | nothing by itself; each negatively reviewed head it removed stays one cycle |
+  | `Replaces #n` or `Supersedes #n` at the start of a line of the PR body | the cycles of #n are added |
+
+  Not seen: a review comment opened by the PR's own account, a verdict with no head sha, findings a bot writes only in
+  its summary, a comment by someone who is neither a bot nor a member.
+- **Past the bound, the go is on the PR.** From the 4th cycle (`merge_gate.max_cycles`, default 3; 0 switches the count
+  off), or when negative findings on the head make the next fix the 4th, the gate prints a `warning` until a PR comment
+  starts with `/cycle-go <cycle> <reason>`, e.g. `/cycle-go 4 the fail-open must be fixed here`. Same check as
+  `/merge-override`: a reason, and an author with `merge_gate.override_permission` (default admin). It covers the
+  cycles up to that number, on any head. **A warning, never a block**: the answer and the exit code do not change.
+  **What it does not prove**: agents often post with the operator's own account, so the comment shows that the go was
+  recorded, not who typed it. An agent posts it only to record a go the operator gave, and says where; it never gives
+  the go itself.
 - **After the bound, minor bot findings do not reopen the loop.** A bot review of the head after round 3 that finds
   only minor things (nit, suggestion, no failing path) is not a 4th round: each finding goes to the next push that is
   needed anyway (e.g. a harness update) or is fixed under a follow-up issue; either way open the issue, and the PR
   lists the finding as `[deferred: #n]`, `#n` being that issue (a push that has not happened yet has no number).
   A real defect (a failing path, a regression, a security finding) is handled by a 4th round, which **needs the operator's go**. This is the
-  one rule past the bound (FINOPS §3 and REVIEW-SERVICE §3 point here): the agent asks **once** on the PR (the
+  one rule past the bound (FINOPS §3 and REVIEW-SERVICE §3 point here), recorded by `/cycle-go` (above): the agent asks **once** on the PR (the
   findings, its classification, "4th round: yes/no"), writes the same on the issue, and carries on with other work
   instead of stalling or polling. The PR is not merged while the question is open and a real defect stands; the
   orchestrator stops the author only if the operator declines or the work is blocked, and reassigns.

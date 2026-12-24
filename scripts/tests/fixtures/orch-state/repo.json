@@ -286,6 +286,18 @@
     }
    ]
   },
+  "/repos/acme/app/pulls/40/reviews?per_page=100&page=1": [],
+  "/repos/acme/app/issues/40/comments?per_page=100&page=1": [],
+  "/repos/acme/app/pulls/40/commits?per_page=100&page=1": [],
+  "/repos/acme/app/pulls/40/comments?per_page=100&page=1": [],
+  "/repos/acme/app/pulls/41/commits?per_page=100&page=1": [],
+  "/repos/acme/app/pulls/41/comments?per_page=100&page=1": [],
+  "/repos/acme/app/pulls/42/commits?per_page=100&page=1": [],
+  "/repos/acme/app/pulls/42/comments?per_page=100&page=1": [],
+  "/repos/acme/app/pulls/43/commits?per_page=100&page=1": [],
+  "/repos/acme/app/pulls/43/comments?per_page=100&page=1": [],
+  "/repos/acme/app/pulls/44/commits?per_page=100&page=1": [],
+  "/repos/acme/app/pulls/44/comments?per_page=100&page=1": [],
   "/repos/acme/app/pulls/41/reviews?per_page=100&page=1": [],
   "/repos/acme/app/pulls/42/reviews?per_page=100&page=1": [],
   "/repos/acme/app/pulls/43/reviews?per_page=100&page=1": [],

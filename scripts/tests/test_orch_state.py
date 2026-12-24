@@ -243,6 +243,9 @@ class SizeTests(unittest.TestCase):
                      "/repos/acme/app/pulls?state=open&per_page=100&page=1": pulls[:100],
                      "/repos/acme/app/pulls?state=open&per_page=100&page=2": pulls[100:],
                      "/repos/acme/app/pulls?state=open&per_page=100&page=3": []}
+        for n in range(181, 201):   # the listed ones only: the cycles of the 180 others are not read (#325)
+            for path in (f"pulls/{n}/commits", f"pulls/{n}/reviews", f"pulls/{n}/comments", f"issues/{n}/comments"):
+                responses[f"/repos/acme/app/{path}?per_page=100&page=1"] = []
         code, out = run(ws.args("--issue", "100", "--print"), FakeGitHub(responses))
         ws.tmp.cleanup()
         self.assertEqual(code, 0, out)

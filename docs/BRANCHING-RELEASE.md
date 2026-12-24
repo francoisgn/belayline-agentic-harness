@@ -99,7 +99,7 @@ Stable (only a MAJOR breaks them):
   <VERDICT>** — head <sha>`, or the heading `**… review (…)**` then a final line `<VERDICT> — head <sha>`, with
   APPROVED (or `APPROVED, with nits`), CHANGES REQUESTED, COMPLIANT, GAPS or OUT OF SCOPE, optionally followed by
   `· unverified: N`; a verdict the gate cannot read is UNREADABLE and blocks;
-- the comment commands `/claim`, `/release`, `/unclaim` and `/merge-override`;
+- the comment commands `/claim`, `/release`, `/unclaim`, `/merge-override` and `/cycle-go`;
 - the markers `<!-- harness:begin <id> -->` / `<!-- harness:end <id> -->`, `<!-- harness:report -->` and
   `<!-- harness:state -->`;
 - the flags and exit codes of `harness-sync.sh` (0 ok, 1 drift, 2 usage or error, 3 conflicts, 4 first adoption

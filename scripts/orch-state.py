@@ -9,6 +9,8 @@ one whose first line is MARKER; the script creates it on the first run, then rew
                    (approved on the head: the latest adversarial verdict is APPROVED and names that sha, parsed
                    by flow-metrics.py's `verdict_matches` and `HEAD_RE`, vendored next to this script, as
                    merge-gate.py and the dashboard do);
+                   correction cycles answered so far, of `merge_gate.max_cycles` (flow-metrics.py's `read_cycles`, #325;
+                   drafts included; nothing at 0): read it before starting a round;
                    link to the report (a PR comment carrying `<!-- harness:report -->`). The merge gate decides.
   Children         who holds what. Source, and the only one: `/claim <id>` comments on open issues labelled
                    `status: claimed` (replayed: members only, first claim wins, `/release` or `/unclaim` hands it back) and the
@@ -180,18 +182,27 @@ def approved_on(head, reviews, comments):
     return verdict == "APPROVED" and bool(named) and head.lower().startswith(named)
 
 
-def pull_facts(repo, http, p):
+def pull_cycles(repo, http, p, have=None):
+    """Correction cycles of an open PR (#325), counted as by the merge gate."""
+    return flow.read_cycles(http, lambda path: paged(http, path), repo, p, FetchError, have)["count"]
+
+
+def pull_facts(repo, http, p, bound=flow.MAX_CYCLES):
     head = (p.get("head") or {}).get("sha") or ""
     fact = {"number": p["number"], "title": p.get("title", ""), "url": p.get("html_url", ""), "head": head,
-            "created": p.get("created_at") or "", "ci": None, "report": None,
+            "created": p.get("created_at") or "", "ci": None, "report": None, "cycles": 0, "bound": bound,
             "claims": CLAIM_LINE_RE.findall((p.get("body") or "").replace("\r", ""))}
     if p.get("draft"):
         fact["stage"] = "draft"
+        fact["cycles"] = pull_cycles(repo, http, p) if bound else 0   # adversarial rounds run on the draft
         return fact
     runs = paged(http, f"/repos/{repo}/commits/{head}/check-runs?per_page={PER_PAGE}", key="check_runs")
     combined = http(f"/repos/{repo}/commits/{head}/status")
     reviews = paged(http, f"/repos/{repo}/pulls/{p['number']}/reviews?per_page={PER_PAGE}")
     comments = paged(http, f"/repos/{repo}/issues/{p['number']}/comments?per_page={PER_PAGE}")
+    if bound:
+        commits = paged(http, f"/repos/{repo}/pulls/{p['number']}/commits?per_page={PER_PAGE}")
+        fact["cycles"] = pull_cycles(repo, http, p, (commits, reviews, comments))
     reports = [c for c in comments if REPORT_MARKER in (c.get("body") or "")]
     fact["report"] = reports[-1].get("html_url") if reports else None
     fact["ci"] = ci_state(runs, combined if isinstance(combined, dict) else {})
@@ -206,11 +217,14 @@ def pull_facts(repo, http, p):
     return fact
 
 
-def collect(repo, http):
+def collect(repo, http, bound=flow.MAX_CYCLES):
     """The facts of the State, read from GitHub. Raises FetchError."""
     issues = [i for i in paged(http, f"/repos/{repo}/issues?state=open&per_page={PER_PAGE}")
               if "pull_request" not in i]
-    pulls = [pull_facts(repo, http, p) for p in paged(http, f"/repos/{repo}/pulls?state=open&per_page={PER_PAGE}")]
+    pulls = paged(http, f"/repos/{repo}/pulls?state=open&per_page={PER_PAGE}")
+    # The State lists the newest MAX_ITEMS: the cycles of the others are not read (a few requests per pull request)
+    listed = set(sorted((p["number"] for p in pulls), reverse=True)[:MAX_ITEMS])
+    pulls = [pull_facts(repo, http, p, bound if p["number"] in listed else 0) for p in pulls]
 
     holders = {}
     for issue in issues:
@@ -299,6 +313,10 @@ def _pull_line(p):
         parts.append(f"CI {p['ci']}")
     if p["stage"] == "waiting for merge":
         parts.append("approved on head")
+    if p["cycles"]:
+        n, bound = p["cycles"], p["bound"]
+        parts.append(f"cycle {n} of {bound}" + (": the next one needs the operator's go" if n == bound else "") if n <= bound
+                     else f"cycle {n}, past the bound of {bound}: each one needs the operator's go")
     if p["report"]:
         parts.append(f"[report]({p['report']})")
     return f"- #{p['number']} [{_text(p['title'], TITLE_CHARS)}]({p['url']}) — " + " · ".join(parts)
@@ -427,13 +445,20 @@ def run(argv=None, http=None, env=None, out=sys.stdout, now=None):
     def say(line):
         print(line, file=out)
 
-    reason, issue = None, a.issue
+    reason, issue, bound = None, a.issue, flow.MAX_CYCLES
     config = root / ".harness" / "config.json"
-    if issue is None and config.is_file():
+    if config.is_file():
         try:
-            issue = (json.loads(config.read_text(encoding="utf-8")).get("orchestration") or {}).get("memory_issue")
+            data = json.loads(config.read_text(encoding="utf-8"))
+            if issue is None:
+                issue = (data.get("orchestration") or {}).get("memory_issue")
         except (OSError, ValueError, AttributeError) as e:
-            reason = f"unreadable {config}: {e}"
+            data = {}
+            reason = f"unreadable {config}: {e}" if a.issue is None else None
+        try:
+            bound = flow.cycle_bound(data.get("merge_gate") or {})
+        except (ValueError, AttributeError):
+            pass   # the default bound; the merge gate reports the bad value
     token = env.get("GH_TOKEN") or env.get("GITHUB_TOKEN")
     facts = None
     if not token:
@@ -442,7 +467,7 @@ def run(argv=None, http=None, env=None, out=sys.stdout, now=None):
         reason = reason or "no repository (--repo owner/name or GITHUB_REPOSITORY)"
     else:
         try:
-            facts = collect(a.repo, http or github(token))
+            facts = collect(a.repo, http or github(token), bound)
         except FetchError as e:
             reason = reason or str(e)
     content = render(a.repo, rules_in_force(root / a.decisions), facts, reason, now, a.decisions)
