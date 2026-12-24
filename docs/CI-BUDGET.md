@@ -158,6 +158,9 @@ more per run, so at most one more billed minute (measured 2026-12-24 in a cloud 
 a GitHub runner). A self-hosted runner (the workflow says `ubuntu-latest`) needs Linux x86_64, Docker (Trivy,
 gitleaks), Python 3.12 with `venv` and `ensurepip`, and access to PyPI, `ghcr.io` and the Semgrep registry; without
 that Python the job is red and says that nothing was scanned.
+GitHub keeps the five most used Python versions on its images
+([policy](https://github.com/actions/runner-images/blob/main/README.md)): the day 3.12 leaves, a pin to an older release
+turns red until it is updated, so the lock must move to a newer Python before that.
 
 **Accepted advisories** (input `trivy-ignorefile` of `security.yml`, default empty: no ignore file). A project that
 accepts an advisory, for example one fixed only in a major version its framework cannot take yet, records it in its
