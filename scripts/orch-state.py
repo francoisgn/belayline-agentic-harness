@@ -189,7 +189,8 @@ def pull_cycles(repo, http, p, have=None):
     try:
         if have:
             have = (paged(http, f"/repos/{repo}/pulls/{p['number']}/commits?per_page={PER_PAGE}"), *have)
-        return flow.read_cycles(http, lambda path: paged(http, path), repo, p, have)["count"]
+        found = flow.read_cycles(http, lambda path: paged(http, path), repo, p, have)
+        return None if found["unread"] else found["count"]   # a pull request it replaces not read: a partial count
     except Exception:
         return None
 

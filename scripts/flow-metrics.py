@@ -207,7 +207,7 @@ def review_cycles(commits, reviews, comments, review_comments, author):
     verdict, `commit_id` of a GitHub review, `original_commit_id` of a review comment), never on a time.
     Findings: a negative or unreadable verdict; an approval that asks for nits or numbers findings; a GitHub review
     requesting changes; a review comment opened by someone else than `author`. Only bots and repository members count.
-    Not a cycle: a merge commit; a `nits:` commit after an adversarial approval; a commit after a clean approval.
+    Not a cycle: a merge commit; a `nits:` commit on a head an adversarial approval covers; a commit after a clean approval.
     A negative review of a commit no longer in the list (force-push) counts as one cycle per reviewed head.
     `open`, what waits on the head: "fix" (negative findings), "nits" (findings of an approval, or review comments on a
     head it approves: a fix of them is a cycle, but nobody has to ask for one) or "".
@@ -245,19 +245,19 @@ def review_cycles(commits, reviews, comments, review_comments, author):
         if trusted(c) and not c.get("in_reply_to_id") and (c.get("user") or {}).get("login") != author:
             place(c.get("original_commit_id") or c.get("commit_id"), "comment", c.get("created_at"))
 
-    # approved: the latest adversarial verdict so far; holds: that approval still covers the commit
-    count, waiting, approved, holds = len(lost), "", False, False
+    # holds: the latest adversarial verdict is an approval that still covers the commit
+    count, waiting, holds = len(lost), "", False
     for i, c in enumerate(commits):
         message = ((c.get("commit") or {}).get("message") or "").strip().lower()
         if len(c.get("parents") or []) < 2:
             nits = message.startswith("nits:")
             holds = holds and nits
-            count += bool(waiting) and not (approved and nits)
+            count += bool(waiting) and not holds
             waiting = ""
         here = sorted(placed.get(i, []))
         verdicts = [kind for _, kind, adversarial in here if adversarial]
         if verdicts:   # the latest adversarial verdict of this head says whether it is approved
-            approved = holds = verdicts[-1] != "fix"
+            holds = verdicts[-1] != "fix"
             waiting = ""
         kinds = {kind for _, kind, adversarial in here if not adversarial} | {waiting, *verdicts[-1:]}
         if "comment" in kinds:

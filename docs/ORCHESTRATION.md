@@ -90,9 +90,10 @@ Before moving the PR to "Ready for review":
 
 - **post every verdict on the PR**, including the first negative one ([REVIEW-ROUNDS](REVIEW-ROUNDS.md)
   §Traceability): this is what measures first-pass quality;
-- **before each fix that answers a review**, run `merge-gate.py <pr>` and read `correction cycles`: at the bound
-  (`3 of 3`) or on a `warning`, ask the operator first and record the go (`/cycle-go`, [REVIEW-ROUNDS](REVIEW-ROUNDS.md)
-  §Convergence); a `nits:` commit after an approval needs none;
+- **before each fix that answers a review**, run `merge-gate.py <pr>` and read `correction cycles`: once the
+  count reaches the bound (`3 of 3` or more), ask the operator first and record the go for the next cycle, unless it is
+  already there (`/cycle-go`, [REVIEW-ROUNDS](REVIEW-ROUNDS.md) §Convergence). A `nits:` commit on an approved head needs
+  none, and a warning about `nits:` is not about cycles;
 - fix every High and Medium finding in **one** commit, have the same reviewer re-check that head; a round with no
   finding on the current head ends the loop (one clean round, within 3 cycles); settled findings are listed in the PR
   and not reopened without new evidence ([REVIEW-ROUNDS](REVIEW-ROUNDS.md) §Convergence). Bot findings follow [REVIEW-ROUNDS](REVIEW-ROUNDS.md).

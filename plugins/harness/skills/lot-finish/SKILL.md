@@ -23,7 +23,7 @@ References: `.harness/docs/CONVENTIONS.md` (§Pull requests, §Ledger, §GitHub 
    origin/<integration>...HEAD`), the spec, `ESSENTIALS.md`, `LESSONS.md`, with the instruction from ORCHESTRATION.md
    §3. Never your conclusions. If it cannot be isolated it gives no verdict and the PR is not Ready. Post on the PR only
    its verdict block, nothing if a marker is missing (REVIEW-ROUNDS §Traceability). **Before each fix**, run
-   `merge-gate.py <pr>`: at `cycles: 3 of 3` or a `warning`, ask the operator first (`/cycle-go`, §Convergence). Fix
+   `merge-gate.py <pr>`: `correction cycles` at `3 of 3` or more: operator's go (`/cycle-go`, §Convergence). Fix
    each High/Medium finding in **one** commit, have it rechecked: one round with no finding on the head ends the loop;
    list settled findings in the PR with their outcome tag (`[fixed]`, `[declined: false positive]`,
    `[declined: not worth it]`, `[deferred: #n]`), not reopened without new evidence. A big lot says why in the PR. The

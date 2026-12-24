@@ -88,6 +88,14 @@ class CountTests(unittest.TestCase):
     def test_a_nits_commit_after_changes_requested_is_a_fix(self):
         self.assertEqual(count(["1111111 feat", "2222222 nits: all of it"], [says("1111111")])[0], 1)
 
+    def test_a_nits_commit_is_free_only_while_the_approval_covers_the_commit_before_it(self):
+        rows = ["1111111 feat", "2222222 more", "3333333 nits: the bot's finding"]
+        clean = says("1111111", "APPROVED", "No finding.")
+        self.assertEqual(count(rows, [clean], review_comments=[inline("2222222")]), (1, ""))
+        self.assertEqual(count([rows[0], rows[2]], [clean], review_comments=[inline("1111111")]), (0, ""))
+        self.assertEqual(count([rows[0], "2222222 M Merge main", rows[2]], [clean],
+                               review_comments=[inline("2222222")]), (0, ""))
+
     def test_two_reviews_of_one_head_are_one_cycle(self):
         self.assertEqual(count(["1111111 feat", "2222222 fix"], [says("1111111"), says("1111111", kind="AI")],
                                review_comments=[inline("1111111")])[0], 1)
@@ -498,6 +506,14 @@ class OrchStateCycleTests(unittest.TestCase):
             self.assertEqual(len(lines), 5, out)
             self.assertEqual(["correction cycles not counted" in x for x in lines],
                              [note and x.startswith("- #40 ") for x in lines], out)
+
+    def test_a_replaced_pull_request_that_cannot_be_read_is_not_a_partial_count(self):
+        def change(http):
+            p = next(p for p in http.responses["/repos/acme/app/pulls?state=open&per_page=100&page=1"] if p["number"] == 40)
+            p["body"] = (p.get("body") or "") + "\nReplaces #987654"
+        code, out = self.state(change)
+        self.assertEqual(code, 0, out[-300:])
+        self.assertEqual([x[:6] for x in out.splitlines() if "correction cycles not counted" in x], ["- #40 "], out)
 
     def test_the_pull_requests_left_out_are_counted_and_not_read(self):
         read = []

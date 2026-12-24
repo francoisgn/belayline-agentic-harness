@@ -53,8 +53,8 @@ checks the change against the **intent**, the second checks the **code** on its 
   (default) keeps the approval and prints a warning for a commit that names nothing, or a number the verdict does not
   have; `"require"` makes the approval stale (for a commit already pushed, the reviewer confirms the head); `"off"`
   checks the size only. In both modes a verdict that numbers a finding twice (a list that restarts) names nothing for
-  sure: same warning or refusal, with the reason. A verdict that numbers nothing leaves nothing to name: a warning, in
-  both modes. A project that does not use `nits:` commits has nothing to do.
+  sure: same warning or refusal, with the reason. After a verdict that numbers nothing, write a bare `nits:`: a warning, in
+  both modes; a number would be one the verdict does not have. A project that does not use `nits:` commits has nothing to do.
   **Where the setting is read**: `.harness/config.json` of the folder the gate is run from (or `--config`). The
   `merge-gate.yml` job reads the default branch's copy (or its `ref` input's), never the PR's. By hand, run the gate from
   an up-to-date checkout of the integration branch: from the PR's own worktree, the PR's copy decides.
@@ -72,7 +72,7 @@ checks the change against the **intent**, the second checks the **code** on its 
   | Several commits or pushes between two reviewed heads | one cycle |
   | Several reviews of the same head, bots included | one cycle, once a commit answers them |
   | A merge commit (base merge) | nothing; the findings stay open |
-  | A `nits:` commit after an adversarial approval | nothing, even when it answers later bot comments; after CHANGES REQUESTED, a cycle |
+  | A `nits:` commit on a head an adversarial approval covers | nothing, even when it answers later bot comments; after CHANGES REQUESTED, or after an ordinary commit that ended the approval, a cycle |
   | A commit after an approval with no nit and no numbered finding | nothing: it answers no review |
   | A bot's or a member's review comment, a GitHub "Request changes" | a review with findings |
   | A force-push | nothing by itself; each negatively reviewed head it removed stays one cycle |
