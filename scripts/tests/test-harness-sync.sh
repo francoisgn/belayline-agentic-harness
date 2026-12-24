@@ -409,6 +409,9 @@ NOTE313='harness-pr.yml is missing'
 mv "$T/.github/workflows/harness-pr.yml" "$WORK/harness-pr.yml"
 [ "$(run --skip-seed --skip-workflows)" = 0 ] && grep -q "$NOTE313" "$WORK/out" || fail "#313: missing harness-pr.yml not reported"
 grep -q '`' <<<"$(grep "$NOTE313" "$WORK/out")" && fail "#313 note carries a backtick: the sync PR body strips them"
+grep -q -- 'then run harness-sync.sh --skip-seed' <<<"$(grep "$NOTE313" "$WORK/out")" || fail "#326: a copy by hand must be followed by a sync"
+# #326: a run that would create the file says nothing, a preview included
+[ "$(run --dry-run)" = 0 ] && ! grep -q "$NOTE313" "$WORK/out" || fail "#326: #313 note on a --dry-run without --skip-seed"
 [ "$(run --skip-seed)" = 0 ] && grep -q "$NOTE313" "$WORK/out" || fail "#313 note must not depend on --skip-workflows"
 mv "$T/.github/workflows/harness.yml" "$WORK/harness.yml"
 [ "$(run --skip-seed)" = 0 ] && ! grep -q "$NOTE313" "$WORK/out" || fail "#313 note on a target without harness.yml (first adoption)"
@@ -470,6 +473,36 @@ YML
   || fail "#312: model A flow in a 1.0.0 harness.yml not reported: $(cat "$WORK/out")"
 sed 's/^      flow: .*/      flow: ""/' "$T/.github/workflows/harness.yml" >"$WORK/h" && cp "$WORK/h" "$T/.github/workflows/harness.yml"
 [ "$(run --skip-seed)" = 0 ] && ! notes || fail "#312: note on model B with an empty flow"
+# #331: a block scalar and a quoted key are read; an excluded file is not named; an unknown branch_model is said
+printf '%s\n' 'jobs:' '  pr:' '    uses: francoisgn/belayline-agentic-harness/.github/workflows/pr-hygiene.yml@v1.1.0' '    with:' \
+  '      flow: >-' "        $FLOW_A" '      ledger-label: ""' >"$W"
+rm "$T/.github/workflows/harness.yml"
+[ "$(run --skip-seed)" = 0 ] && notes >/dev/null || fail "#331: model A pairs in a block scalar not reported on model B"
+sed 's/^      flow: >-/      "flow": >-/' "$W" >"$WORK/h" && cp "$WORK/h" "$W"
+[ "$(run --skip-seed)" = 0 ] && notes >/dev/null || fail "#331: quoted flow key not read on model B"
+model A
+[ "$(run --skip-seed)" = 0 ] && ! notes || fail "#331: quoted flow key with a value reported as empty on model A: $(cat "$WORK/out")"
+sed 's/"flow": >-/"flow": ""/; /^        /d' "$W" >"$WORK/h" && cp "$WORK/h" "$W"
+[ "$(run --skip-seed)" = 0 ] && notes >/dev/null || fail "#331: empty quoted flow not reported on model A"
+cp "$T/.harness/config.json" "$WORK/config.a"
+printf '{"integration_branch": "master", "branch_model": "A", "exclude": [".github/workflows/harness-pr.yml"]}\n' >"$T/.harness/config.json"
+[ "$(run --skip-seed)" = 0 ] && ! notes || fail "#331: flow note on an excluded harness-pr.yml"
+# The end of a block scalar is the next line at the key's indent; `|` is one too; a quoted key in an inline mapping
+model A
+printf '%s\n' 'jobs:' '  pr:' '    uses: francoisgn/belayline-agentic-harness/.github/workflows/pr-hygiene.yml@v1.1.0' '    with:' \
+  '      flow: >-' '      ledger-label: ""' >"$W"
+[ "$(run --skip-seed)" = 0 ] && notes >/dev/null || fail "#331: an empty block scalar swallowed the next key"
+printf '%s\n' 'jobs:' '  pr:' '    uses: francoisgn/belayline-agentic-harness/.github/workflows/pr-hygiene.yml@v1.1.0' \
+  '    with: {"flow": "master:feat/*"}' >"$W"
+[ "$(run --skip-seed)" = 0 ] && ! notes || fail "#331: quoted flow in an inline mapping reported as empty: $(cat "$WORK/out")"
+model B
+printf '%s\n' 'jobs:' '  pr:' '    uses: francoisgn/belayline-agentic-harness/.github/workflows/pr-hygiene.yml@v1.1.0' '    with:' \
+  '      flow: |' "        $FLOW_A" >"$W"
+[ "$(run --skip-seed)" = 0 ] && notes >/dev/null || fail "#331: model A pairs in a | block scalar not reported on model B"
+model 'model B'
+[ "$(run --skip-seed)" = 0 ] && grep -q 'branch_model .* is neither A nor B' "$WORK/out" || fail "#331: unknown branch_model not said"
+model A
+[ "$(run --skip-seed)" = 0 ] && ! grep -q 'neither A nor B' "$WORK/out" || fail "#331: known branch_model reported as unknown"
 T="$T_KEEP"
 ok "#312: flow seeded from branch_model; a contradicting flow is named, exit codes unchanged"
 

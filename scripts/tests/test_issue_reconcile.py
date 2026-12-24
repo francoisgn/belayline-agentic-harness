@@ -7,6 +7,8 @@ import pathlib
 import re
 import shutil
 import subprocess
+import sys
+import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -43,6 +45,24 @@ def run(argv, http, env=ENV):
     out = io.StringIO()
     code = ir.run(argv, http=http, env=env, out=out, now=NOW)
     return code, out.getvalue()
+
+
+class SiblingTests(unittest.TestCase):
+    def test_a_missing_or_older_flow_metrics_is_said_and_exits_2(self):
+        for older in (None, "CLAIM_RE = RELEASE_RE = None\n", "def broken(:\n", "<<<<<<< ours\n", "import no_such_module\n", "undefined\n",
+                      "x = 1\0\n"):
+            with self.subTest(older=older), tempfile.TemporaryDirectory() as tmp:
+                for name in ("issue-reconcile.py", "readme-progress.py", "pr-issue-line.py"):
+                    shutil.copy(ROOT / "scripts" / name, tmp)
+                if older:
+                    (pathlib.Path(tmp) / "flow-metrics.py").write_text(older, encoding="utf-8")
+                r = subprocess.run([sys.executable, "-B", str(pathlib.Path(tmp) / "issue-reconcile.py")],
+                                   capture_output=True, text=True)
+                said = r.stdout + r.stderr
+                self.assertEqual(r.returncode, 2, said)
+                self.assertIn("flow-metrics.py", r.stdout)
+                self.assertIn("harness-sync.sh", r.stdout)
+                self.assertNotIn("Traceback", said)
 
 
 class RulesTests(unittest.TestCase):
@@ -276,6 +296,18 @@ class FirstLineAnchorTests(unittest.TestCase):
     def test_patterns_are_anchored_at_the_start(self):
         self.assertTrue(ir.CLAIM_RE.pattern.startswith("^"))
         self.assertTrue(ir.RELEASE_RE.pattern.startswith("^"))
+
+
+class SharedClaimCasesTests(unittest.TestCase):
+    """One first-line rule for the three claim readers (#292): the same cases, in fixtures/claim-cases.json."""
+
+    def test_shared_cases(self):
+        cases = json.loads((ROOT / "scripts" / "tests" / "fixtures" / "claim-cases.json").read_text(encoding="utf-8"))
+        for case in cases:
+            comments = [{"body": b, "author_association": "OWNER", "created_at": "2026-12-01T00:00:00Z"}
+                        for b in case["comments"]]
+            with self.subTest(case["name"]):
+                self.assertEqual((ir.live_claim(comments) or (None,))[0], case["holder"])
 
 
 if __name__ == "__main__":

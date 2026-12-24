@@ -163,7 +163,7 @@ jobs:
                 exit 0
               fi
               state=pending
-              last="not judged: base $base is not the integration branch"
+              last="base $base is out of scope: needs a green gate or /merge-override"
               last="${last:0:138}"
             fi
           fi

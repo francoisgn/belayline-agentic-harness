@@ -156,7 +156,8 @@ left to be discovered in the diff. The rule it breaks stays in force for every l
   hygiene and no merge gate at all. The adopter is warned by their own sync PR, whatever release their
   `harness-sync.yml` comes from: that workflow runs the new release's `harness-sync.sh` and pastes its log into
   the PR body, and the script names the missing `harness-pr.yml` there — which is why that note sits in the script
-  and not only in the template workflow. At release, the `@vX.Y.Z` references of
+  and not only in the template workflow (the script prints no
+  such line when the file is under `exclude` or when there is no `harness.yml`). At release, the `@vX.Y.Z` references of
   `templates/.github/workflows/harness-pr.yml` move with those of the other templates: a copy still calling
   `pr-hygiene.yml@v1.0.0` has neither the caller guard nor the inner one.
 - **1.1.0 (#322)** — `readme-check.py` checks the README header by default. What a check verifies is not on the stable

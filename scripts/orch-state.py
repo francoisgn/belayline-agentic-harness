@@ -78,16 +78,13 @@ MAX_LEFTOVERS = 100   # leftover candidates re-checked (rulesets, open PRs), so 
 PLAIN_REF_RE = re.compile(r"(?!-)[A-Za-z0-9._/@+-]+")   # printable as is: no Markdown or shell meaning
 STATUS_PREFIX = "status: "
 CLAIMED, NEEDS_DECISION = "status: claimed", "status: needs-decision"
-MEMBERS = {"OWNER", "MEMBER", "COLLABORATOR"}   # only their claims count (CONVENTIONS.md §GitHub comments)
 CI_OK = ("success", "neutral", "skipped")
 STAGES = ("waiting for merge", "waiting for review", "waiting for CI", "CI red", "draft")
-CLAIM_RE = re.compile(r"^/claim[ \t]+(\S+)")
-RELEASE_RE = re.compile(r"^/(?:release|unclaim)(?:[ \t]+(\S+))?[ \t]*$")
 CLAIM_LINE_RE = re.compile(r"^Claim:[ \t]*(\S+)", re.M)
 
 
 def _load_flow():
-    """flow-metrics.py, vendored in the same folder: the single parser of verdict lines (as in merge-gate.py)."""
+    """flow-metrics.py, vendored in the same folder: the single parser of verdict and claim lines."""
     path = pathlib.Path(__file__).resolve().with_name("flow-metrics.py")
     spec = importlib.util.spec_from_file_location("flow_metrics_shared", path)
     module = importlib.util.module_from_spec(spec)
@@ -96,6 +93,8 @@ def _load_flow():
 
 
 flow = _load_flow()
+# The claim commands are read by flow-metrics.py only (#292)
+CLAIM_RE, RELEASE_RE, claim_holder = flow.CLAIM_RE, flow.RELEASE_RE, flow.claim_replay
 
 
 class FetchError(Exception):
@@ -138,26 +137,6 @@ def paged(http, path, key=None):
 
 def _labels(item):
     return [lb["name"] if isinstance(lb, dict) else lb for lb in item.get("labels", [])]
-
-
-def _first_line(body):
-    text = (body or "").strip()
-    return text.splitlines()[0].strip() if text else ""
-
-
-def claim_holder(comments):
-    """(id, since) of the active claim after replaying the comments in order, or None."""
-    holder = None
-    for c in comments:
-        if c.get("author_association") not in MEMBERS:
-            continue
-        line = _first_line(c.get("body"))
-        claim, release = CLAIM_RE.match(line), RELEASE_RE.match(line)
-        if claim and holder is None:
-            holder = (claim.group(1), c.get("created_at") or "")
-        elif release and holder and release.group(1) in (None, holder[0]):
-            holder = None
-    return holder
 
 
 def ci_state(runs, combined):
@@ -336,15 +315,20 @@ def _protected_patterns(config):
     return patterns + [x for x in value if isinstance(x, str)] if isinstance(value, list) else patterns
 
 
-def _left_out_because(repo, http, name):
+def _left_out_because(repo, http, name, upstreams=()):
     """Why a candidate is not listed, or None. Asked just before listing it: an open PR can slip between two pages of
     the whole list. Anything unreadable leaves the branch out."""
     unread = "its rulesets or pull requests could not be read"
     owner = repo.split("/")[0]
+    asked = [(repo, "head", f"{owner}:{name}"), (repo, "base", name)]
+    if upstreams is None:
+        return "this fork's parent or root repository is not said, so its open pull requests cannot be checked"
+    # a fork's branch can be the head of a pull request in the parent or root repository (#348)
+    asked += [(up, "head", f"{owner}:{name}") for up in upstreams]
     try:
-        for side, value in (("head", f"{owner}:{name}"), ("base", name)):
+        for where, side, value in asked:
             query = f"state=open&{side}={urllib.parse.quote(value, safe='')}&per_page={PER_PAGE}"
-            opened = http(f"/repos/{repo}/pulls?{query}")
+            opened = http(f"/repos/{where}/pulls?{query}")
             if not isinstance(opened, list):
                 return unread
             if opened:
@@ -365,7 +349,7 @@ def _merged_into(p):
     return ((p.get("base") or {}).get("ref") or "unknown") if p.get("merged_at") else None
 
 
-def branch_leftovers(repo, http, default, config):
+def branch_leftovers(repo, http, default, config, upstreams=()):
     """Lines of the branch part: the leftovers, then what was left out or only counted. Raises FetchError."""
     base = f"/repos/{repo}"
     branches = _whole(http, f"{base}/branches?per_page={PER_PAGE}")
@@ -402,7 +386,7 @@ def branch_leftovers(repo, http, default, config):
 
     lines, left = [], {}
     for number, name, head, state in sorted(found)[:MAX_LEFTOVERS]:
-        why = _left_out_because(repo, http, name)
+        why = _left_out_because(repo, http, name, upstreams)
         if why:
             left[why] = left.get(why, 0) + 1
         else:
@@ -452,7 +436,11 @@ def leftovers(repo, http, root):
     try:
         if broken:
             raise FetchError(broken)
-        lines = branch_leftovers(repo, http, default, config)
+        upstreams = []   # of a fork: its parent, and the root of the network when that is another one
+        if info.get("fork"):
+            parent, root_repo = ((info.get(k) or {}).get("full_name") for k in ("parent", "source"))
+            upstreams = list(dict.fromkeys(x for x in (parent, root_repo) if x)) if parent and root_repo else None
+        lines = branch_leftovers(repo, http, default, config, upstreams)
     except (FetchError, KeyError, TypeError, AttributeError) as e:
         code, lines = 2, [f"Branches not listed: {_text(e, 300)}"]
 

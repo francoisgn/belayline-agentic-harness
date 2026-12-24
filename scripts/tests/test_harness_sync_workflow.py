@@ -101,6 +101,13 @@ class WorkflowTest(unittest.TestCase):
     def output(self):
         return self.out.read_text() if self.out.exists() else ""
 
+    def test_a_flow_note_is_not_read_as_a_missing_harness_pr(self):
+        (self.rt / "sync.log").write_text("🟠 .github/workflows/harness-pr.yml: the flow of the pr job contradicts "
+                                          "branch_model B\n")
+        r = self.run_step("Open the draft PR")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("is missing", self.body())
+
     def test_sync_status_0_and_3_reach_the_pr_step(self):
         for status in ("0", "3"):
             self.out.unlink(missing_ok=True)
@@ -266,13 +273,13 @@ class WorkflowTest(unittest.TestCase):
         self.run_step("Open the draft PR", STUB_PR_JSON="[]")
         return self.body()
 
-    def test_missing_harness_pr_note_fires_only_with_a_harness_yml(self):
-        # It fires on a project that has harness.yml without harness-pr.yml…
+    def test_missing_harness_pr_note_follows_the_sync_log(self):
+        # harness-sync.sh decides (harness.yml present, file missing, not under `exclude`); the bold note follows it,
+        # so a project that excluded harness-pr.yml on purpose is not told on every sync PR (#326).
+        (self.rt / "sync.log").write_text("🟠 .github/workflows/harness-pr.yml is missing: 1.1.0 moved...\n")
         self.assertIn(self.MISSING, self.note_body(harness=self.CODE_ONLY))
-        # …not once the file is there…
-        self.assertNotIn(self.MISSING, self.note_body(harness=self.CODE_ONLY, harness_pr="on: {}\n"))
-        # …and not on a project that uses neither (nit of round 4: no harness.yml, nothing is owed).
-        self.assertNotIn(self.MISSING, self.note_body())
+        (self.rt / "sync.log").write_text("sync-output\n")
+        self.assertNotIn(self.MISSING, self.note_body(harness=self.CODE_ONLY))
 
     def test_313_note_fires_on_every_shape_of_a_metadata_trigger(self):
         shapes = {

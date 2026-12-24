@@ -119,6 +119,19 @@ class StatusScopeTest(unittest.TestCase):
         for rc in (1, 2, 3):
             self.assertEqual(self.states("beta", "develop", rc=rc), [], rc)
 
+    def test_an_out_of_scope_pending_says_how_to_unblock(self):   # #331
+        statuses = [{"context": "merge-gate", "state": "success"}]
+        posted = self.run_gate("beta", "develop", statuses=statuses)
+        self.assertEqual(posted[0]["description"], "base beta is out of scope: needs a green gate or /merge-override")
+
+    def test_a_config_that_cannot_be_read_counts_as_in_scope(self):   # #331: both `|| base=""`
+        self.assertEqual(self.states("beta", "develop", config=[]), ["failure"])
+
+    def test_the_step_is_given_the_ref_input_and_the_default_branch(self):   # #331: the tests set them themselves
+        text = WORKFLOW.read_text()
+        self.assertIn("\n          INPUT_REF: ${{ inputs.ref }}\n", text)
+        self.assertIn("\n          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}\n", text)
+
     def test_promotion_pr_still_gets_a_real_green(self):
         self.assertEqual(self.states("beta", "develop", rc=0), ["success"])
 

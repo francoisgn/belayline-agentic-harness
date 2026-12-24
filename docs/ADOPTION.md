@@ -20,7 +20,7 @@ Why this mechanism (vendoring + plugin + reusable workflows) and its limits: [AD
 | `.harness/scripts/merge-gate.py` | copy | Harness: merge gate, "may merge now" or why not (CONVENTIONS.md §Pull requests); needs `flow-metrics.py` and `pr-issue-line.py` next to it |
 | `.harness/scripts/pr-issue-line.py` | copy | Harness: the one parser of a PR's issue line, `Closes/Refs #n` (CONVENTIONS.md §Pull requests); imported by `merge-gate.py` and `readme-progress.py` |
 | `.harness/scripts/readme-progress.py` | copy | Harness: README progress table generated from the issues (`/readme-update`); needs `pr-issue-line.py` next to it |
-| `.harness/scripts/issue-reconcile.py` | copy | Harness: `status:` labels brought in line with issues, PRs and claims, no workflow needed (session start, after a merge, `issue-reconcile.yml`); imports `readme-progress.py` (and so `pr-issue-line.py`) |
+| `.harness/scripts/issue-reconcile.py` | copy | Harness: `status:` labels brought in line with issues, PRs and claims, no workflow needed (session start, after a merge, `issue-reconcile.yml`); imports `readme-progress.py` (and so `pr-issue-line.py`) and `flow-metrics.py` (absent, older or broken: exit 2) |
 | `.harness/scripts/decisions-check.py` | copy | Harness: `docs/DECISIONS.md` has at most one decision in force per scope key (`docs-security.yml`, input `decisions`) |
 | `.harness/scripts/toolchain-parity.py` | copy | Harness: the cloud setup script (default `scripts/cloud-setup.sh`) pins the toolchain versions the workflows pin (`docs-security.yml`, input `toolchain-parity`; patterns and exceptions in `.harness/config.json` › `toolchain_parity`) |
 | `.harness/scripts/xcodebuild-signing.py` | copy | Harness: no `xcodebuild` call in a workflow or script signs (`-allowProvisioningUpdates`, or a build without `CODE_SIGNING_ALLOWED=NO`); nothing to check without Xcode (`docs-security.yml`, input `xcodebuild-signing`; a signed release build and the switch in `.harness/config.json` › `xcodebuild_signing`) |
@@ -149,7 +149,10 @@ adopted, a later sync never stops: it prints a 🟠 line.
   `.harness/config.json`). `HARNESS_SYNC_WORKFLOWS=true` only lets it rewrite the `@vX.Y.Z` references of the files
   already there. Its PR body still names a missing `harness-pr.yml` whatever release your own `harness-sync.yml`
   comes from: the workflow clones the harness at the new tag, runs **that release's** `harness-sync.sh` and pastes
-  its log into the body, and the script prints that 🟠 there. The notes **outside** the log — what the sync left
+  its log into the body, and the script prints that 🟠 there. No 🟠 when the file is listed under `exclude` (the way
+  to silence it) or when the project has no `.github/workflows/harness.yml`; a `harness-sync.yml` template older than
+  1.2.0 still adds its own bold note about an excluded file. After copying it by hand, run a sync, which pins its
+  references. The notes **outside** the log — what the sync left
   alone, and a `harness.yml` whose `types:` still carries the metadata actions — are printed by your own copy, so
   they appear only once it comes from 1.1.0 or later. To get those too, replace the `Open the draft PR` step of
   your `harness-sync.yml` with the template's.
@@ -260,7 +263,7 @@ Other keys, read by the hooks and the skills (missing: default values):
 | `protected_branches` | `["main", "master", "develop", "beta"]` | Branches that the `guard-git` hook protects |
 | `branch_types` | `["lot", "fix", "feat", "chore", "docs"]` | Branch types `<type>/<short-name>` offered by `/lot-start` and the hook |
 | `orchestration.memory_issue` | `null` | Number of the orchestrator's memory issue, where `orch-state.py` keeps the State comment ([ORCHESTRATION](ORCHESTRATION.md) §8); `null`: the script prints the State and writes nothing |
-| `leftovers_check` | `true` | `orch-state.py --leftovers` ([ORCHESTRATION](ORCHESTRATION.md) §5): read-only list of the remote branches whose PR is merged or closed at the same head, and of a live `delete_branch_on_merge` that differs from `.github/repo-settings.json`; protected branches (`protected_branches`, with `guard-git`'s defaults when empty; branch protection; any active ruleset rule) and `integration_branch` are never listed; `false` switches it off |
+| `leftovers_check` | `true` | `orch-state.py --leftovers` ([ORCHESTRATION](ORCHESTRATION.md) §5): read-only list of the remote branches whose PR is merged or closed at the same head, and of a live `delete_branch_on_merge` that differs from `.github/repo-settings.json`; protected branches (`protected_branches`, with `guard-git`'s defaults when empty; branch protection; any active ruleset rule) and `integration_branch` are never listed; in a fork, an open PR in the parent or the root repository keeps its branch too (a fork between the two is not asked), and nothing is listed when one of them is not said; needs the vendored `.harness/hooks/guard-git.py` (excluded or missing: no list, exit 2); `false` switches it off |
 | `labels.model_prefixes` | `["difficulty:"]` | Prefixes of the model-tier labels; `[]` = no such axis (tier deduced from the text and the routing) |
 | `labels.size_prefixes` | `[]` | Prefixes of the size labels when the project has a separate size axis (e.g. `["size:"]`); `[]` = no such axis |
 | `default_branch_check` | `true` | When `integration_branch` is not the repository's default branch (GitHub runs `issues`, `issue_comment`, `pull_request_target` and `schedule` workflows from the default branch only), a first adoption stops and later syncs, the session start and `pr-hygiene.yml` print a 🟠 warning ([above](#integration-branch-that-is-not-the-default-branch)); `false` does neither (the adoption says once what will not run) |

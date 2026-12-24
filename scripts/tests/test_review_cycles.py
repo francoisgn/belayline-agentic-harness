@@ -459,6 +459,61 @@ class NitFindingsTests(unittest.TestCase):
         self.assertEqual(config["merge_gate"]["nit_findings"], "require")
 
 
+class DeferredNitTests(unittest.TestCase):
+    """The points deferred from the review of #344 (#345)."""
+
+    ROWS = ("1111111 work", "2222222 nits: wording")
+
+    def test_a_review_comment_on_a_head_removed_by_force_push_counts(self):
+        self.assertEqual(count(["1111111 work"], review_comments=[inline("9999999")])[0], 1)
+
+    def test_the_nits_prefix_is_read_with_its_colon(self):
+        approval = [says("1111111", "APPROVED, with nits")]
+        self.assertEqual(count(["1111111 work", "2222222 nitsfile: rename"], approval)[0], 1)
+
+    def test_no_nits_is_not_an_invitation(self):
+        approval = [says("1111111", "APPROVED", extra="no nits: clean.")]
+        self.assertEqual(count(["1111111 work", "2222222 more"], approval)[0], 0)
+
+    def test_request_changes_on_a_covered_head_answered_by_nits_is_a_cycle(self):
+        approval = [says("1111111", "APPROVED, with nits")]
+        review = {"state": "CHANGES_REQUESTED", "commit_id": sha("1111111"), "author_association": "OWNER",
+                  "user": {"login": "maintainer", "type": "User"}, "submitted_at": "2026-12-01T11:00:00Z", "body": ""}
+        self.assertEqual(count(self.ROWS, approval)[0], 0)
+        self.assertEqual(count(self.ROWS, approval, reviews=[review])[0], 1)
+        bot = says("1111111", kind="AI", association="NONE", user="Bot", at="2026-12-01T11:00:00Z")
+        self.assertEqual(count(self.ROWS, approval + [bot])[0], 1)
+
+    def test_leading_zeros_do_not_turn_a_count_into_zero(self):
+        items = [{"body": "**Adversarial review (m): APPROVED** — head 1111111 · unverified: 0000000003"}]
+        self.assertEqual(flow.review_events({"comments": items})[0]["unverified"], 3)
+
+    def test_a_section_about_what_was_verified_is_not_a_findings_section(self):
+        for title in ("## Details of what I verified", "## High-level checks", "**Details: what I have checked**",
+                      "## Low-level checks"):
+            body = f"## Findings\n1. a\n\n{title}\n3. ran"
+            self.assertEqual(flow.finding_numbers(body), ["1"], title)
+        for title in ("## Findings (each verified)", "## Findings I verified",
+                      "## Findings (reproduced; I checked each)"):
+            self.assertEqual(flow.finding_numbers(f"{title}\n1. a\n2. b"), ["1", "2"], title)
+
+    def test_cycle_go_takes_a_whole_number_only(self):
+        for text, ok in (("/cycle-go 4.0 ok", False), ("/cycle-go 4x ok", False), ("/cycle-go 4 ok", True),
+                         ("/cycle-go 4\tok", True), ("/cycle-go 4: ok", True), ("/cycle-go 4, ok", True),
+                         ("/cycle-go 4:ok", True), ("/cycle-go 4,5 ok", False), ("/cycle-go 4. ok", True), ("/cycle-go 4; ok", True),
+                         ("/cycle-go 4) ok", True), ("/cycle-go 4-ok", True), ("/cycle-go 4.5 ok", False),
+                         ("/cycle-go 4-5 ok", False), ("/cycle-go 4.", False)):
+            go, _ = mg.find_cycle_go([over.override(text)], 4, mg.DEFAULTS, lambda login: "admin")
+            self.assertEqual(go is not None, ok, text)
+            if ok:
+                self.assertEqual(go[2], "ok", text)
+
+    def test_the_hint_is_about_the_verdict_when_the_verdict_is_what_is_wrong(self):
+        restarts = "## Findings\n1. a\n\nEarlier:\n\n1. c"
+        for message, verdict in (("nits: wording", restarts), ("nits: [1] wording", "Nits: wording.")):
+            self.assertEqual(mg.nit_gap(message, verdict)[1], mg.VERDICT_HINT, message)
+
+
 class HugeNumberTests(unittest.TestCase):
     """The same class of failure elsewhere: int() raises on more than 4300 digits, whoever wrote them."""
 
@@ -506,6 +561,13 @@ class OrchStateCycleTests(unittest.TestCase):
             self.assertEqual(len(lines), 5, out)
             self.assertEqual(["correction cycles not counted" in x for x in lines],
                              [note and x.startswith("- #40 ") for x in lines], out)
+
+    def test_commits_that_cannot_be_read_do_not_stop_the_state(self):
+        def change(http):   # #44 is ready: its reviews are read first, then its commits for the count
+            http.responses["/repos/acme/app/pulls/44/commits?per_page=100&page=1"] = {"message": "Server Error"}
+        code, out = self.state(change)
+        self.assertEqual(code, 0, out[-300:])
+        self.assertEqual([x[:6] for x in out.splitlines() if "correction cycles not counted" in x], ["- #44 "], out)
 
     def test_a_replaced_pull_request_that_cannot_be_read_is_not_a_partial_count(self):
         def change(http):

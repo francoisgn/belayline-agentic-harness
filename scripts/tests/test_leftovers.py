@@ -32,8 +32,9 @@ def pull(number, ref, n, merged=True, base="master", repo=REPO):
 
 class Fake:
     def __init__(self, branches=(), closed=(), opened=(), live=True, rules=None, fail=(), late=(), answers=None,
-                 full_name=REPO, error="HTTP 500"):
+                 full_name=REPO, error="HTTP 500", repository=None):
         self.late, self.answers, self.full_name, self.error = list(late), answers or {}, full_name, error
+        self.repository = repository
         self.data = {"branches": list(branches), "closed": list(closed), "open": list(opened)}
         self.live, self.rules, self.fail, self.calls = live, rules or {}, fail, []
 
@@ -46,6 +47,8 @@ class Fake:
         for part, answer in self.answers.items():
             if part in path:
                 return answer
+        if path == f"/repos/{REPO}" and self.repository:
+            return self.repository
         if path == f"/repos/{REPO}":
             info = {"full_name": self.full_name, "default_branch": "master"}
             if self.live is not None:
@@ -120,6 +123,86 @@ class LeftoverTests(unittest.TestCase):
                 self.assertEqual(self.listed(out), [], out)
                 self.assertIn("1 branch left out: its rulesets or pull requests could not be read", out)
                 self.assertNotIn("No leftover", out)
+
+    def test_in_a_fork_a_branch_with_an_open_pull_request_upstream_is_left_out(self):   # #348
+        upstream = "/repos/up/app/pulls?state=open&head=acme%3Afix%2Fa&"
+        repo = {"full_name": REPO, "default_branch": "master", "fork": True, "parent": {"full_name": "up/app"},
+                "source": {"full_name": "up/app"}}
+        _, out = self.check(self.one(answers={upstream: [pull(9, "fix/a", 2)]}), declared=None)
+        self.assertEqual(len(self.listed(out)), 1, out)   # not a fork: the parent is not asked
+        for answer, why in (([pull(9, "fix/a", 2)], "an open pull request uses it"),
+                            ({"message": "Not Found"}, "its rulesets or pull requests could not be read")):
+            http = self.one(answers={upstream: answer}, repository=repo)
+            _, out = self.check(http)
+            self.assertEqual(self.listed(out), [], out)
+            self.assertIn(f"1 branch left out: {why}", out)
+        http = self.one(answers={upstream: []}, repository=repo)
+        self.assertEqual(len(self.listed(self.check(http)[1])), 1)
+        _, out = self.check(self.one(repository={"full_name": REPO, "default_branch": "master", "fork": True}))
+        self.assertEqual(self.listed(out), [], out)
+        self.assertIn("1 branch left out: this fork's parent or root repository is not said", out)
+        _, out = self.check(self.one(answers={"/repos/up/app/pulls?": []}, repository={   # the root is not said
+            "full_name": REPO, "default_branch": "master", "fork": True, "parent": {"full_name": "up/app"}}))
+        self.assertEqual(self.listed(out), [], out)
+
+    def test_in_a_fork_of_a_fork_the_root_repository_is_asked_too(self):   # #348
+        root = "/repos/root/app/pulls?state=open&head=acme%3Afix%2Fa&"
+        repo = {"full_name": REPO, "default_branch": "master", "fork": True, "parent": {"full_name": "up/app"},
+                "source": {"full_name": "root/app"}}
+        empty = {"/repos/up/app/pulls?": []}
+        for answer, why in (([pull(9, "fix/a", 2)], "an open pull request uses it"),
+                            (None, "its rulesets or pull requests could not be read")):
+            _, out = self.check(self.one(answers={root: answer, **empty}, repository=repo))
+            self.assertEqual(self.listed(out), [], out)
+            self.assertIn(f"1 branch left out: {why}", out)
+        http = self.one(answers={root: [], **empty}, repository=repo)
+        self.assertEqual(len(self.listed(self.check(http)[1])), 1)
+        same = self.one(answers=empty, repository=dict(repo, source={"full_name": "up/app"}))
+        self.check(same)
+        self.assertEqual(len([c for c in same.calls if c.startswith("/repos/up/app/")]), 1, same.calls)
+
+    def test_a_repository_that_is_not_a_fork_asks_no_parent(self):
+        http = self.one(repository={"full_name": REPO, "default_branch": "master", "fork": False,
+                                    "parent": {"full_name": "up/app"}, "source": {"full_name": "up/app"}})
+        self.assertEqual(len(self.listed(self.check(http)[1])), 1)
+        self.assertFalse([c for c in http.calls if "up/app" in c], http.calls)
+
+    def test_guard_git_not_loadable_lists_nothing(self):
+        real = st.__file__
+        with tempfile.TemporaryDirectory() as tmp:
+            st.__file__ = str(pathlib.Path(tmp) / "scripts" / "orch-state.py")   # no hooks/ next to it
+            try:
+                code, out = self.check(self.one())
+            finally:
+                st.__file__ = real
+        self.assertEqual((code, self.listed(out)), (2, []), out)
+        self.assertIn("guard-git.py not loaded", out)
+
+    def test_a_branch_name_is_percent_encoded_in_every_query(self):
+        name = "fix/a&b#c%d"
+        http = Fake([branch(name, 2)], [pull(7, name, 2)])
+        self.assertEqual(len(self.listed(self.check(http)[1])), 1)
+        self.assertTrue(any("&head=acme%3Afix%2Fa%26b%23c%25d&" in c for c in http.calls), http.calls)
+        self.assertTrue(any("&base=fix%2Fa%26b%23c%25d&" in c for c in http.calls), http.calls)
+        self.assertTrue(any("/rules/branches/fix/a%26b%23c%25d?" in c for c in http.calls), http.calls)
+
+    def test_the_base_of_an_open_pull_request_is_not_even_a_candidate(self):
+        http = Fake([branch("fix/a", 2)], [pull(7, "fix/a", 2)], [pull(9, "other", 4, base="fix/a")])
+        _, out = self.check(http)
+        self.assertEqual(self.listed(out), [], out)
+        self.assertNotIn("left out", out)
+
+    def test_what_the_report_says_about_the_list(self):   # #348
+        http = Fake([branch("fix/a", 2), branch("orphan", 3)],
+                    [pull(8, "fix/a", 2, base="develop"), pull(7, "fix/a", 2, base="develop")])
+        _, out = self.check(http)
+        self.assertEqual(self.listed(out), ["- `fix/a` `0000002` PR #8 merged into `develop`"], out)
+        self.assertIn("a PR closed without a merge only when", out)
+        self.assertIn("1 branch without a pull request", out)
+        names = [f"b{i}" for i in range(101)]
+        heads = [pull(i + 1, n, i + 1) for i, n in enumerate(names)]
+        self.assertIn("run again after deleting these", self.check(Fake([branch(n, i + 1) for i, n in enumerate(names)],
+                                                                         heads))[1])
 
     def test_candidates_past_the_limit_are_said_not_checked(self):
         names = [f"b{i}" for i in range(150)]

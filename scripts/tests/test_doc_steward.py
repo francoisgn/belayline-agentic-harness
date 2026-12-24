@@ -199,6 +199,12 @@ class PendingTests(unittest.TestCase):
         self.assertEqual(result["ledger"], [8])
         self.assertEqual(result["mark_done"], [7])
 
+    def test_a_huge_number_on_the_pending_line_is_not_read(self):
+        steward = pr(3, "2026-11-05T00:00:00Z", "Steward-Through: 2026-11-05T00:00:00Z\nFolded: none\n\n"
+                     f"Pending entries: #{'9' * 5000} #8.\n", head="docs/steward")
+        result = pending({STEWARD: [steward], MERGED: [], LEDGER: []})
+        self.assertEqual(result["ledger"], [8])
+
     def test_malformed_entry_is_reported_with_the_entry_not_skipped(self):
         result = pending({
             STEWARD: [],

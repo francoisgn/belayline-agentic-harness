@@ -72,7 +72,7 @@ checks the change against the **intent**, the second checks the **code** on its 
   | Several commits or pushes between two reviewed heads | one cycle |
   | Several reviews of the same head, bots included | one cycle, once a commit answers them |
   | A merge commit (base merge) | nothing; the findings stay open |
-  | A `nits:` commit on a head an adversarial approval covers | nothing, even when it answers later bot comments; after CHANGES REQUESTED, or after an ordinary commit that ended the approval, a cycle |
+  | A `nits:` commit on a head an adversarial approval covers | nothing, even when it answers later bot comments; after CHANGES REQUESTED, any reviewer's or GitHub's "Request changes", or after an ordinary commit that ended the approval, a cycle |
   | A commit after an approval with no nit and no numbered finding | nothing: it answers no review |
   | A bot's or a member's review comment, a GitHub "Request changes" | a review with findings |
   | A force-push | nothing by itself; each negatively reviewed head it removed stays one cycle |
@@ -80,7 +80,8 @@ checks the change against the **intent**, the second checks the **code** on its 
 
   Not seen: a review comment opened by the PR's own account, a verdict with no head sha, findings a bot writes only in
   its summary, a comment by someone who is neither a bot nor a member. Counted twice: the same findings reviewed again
-  after a rebase. A count that fails is a note (`not counted`) and changes nothing else.
+  after a rebase. A count that fails is a note (`not counted`) and changes nothing else. A replaced PR that cannot be
+  read leaves the gate a partial count that names it; `orch-state.py` then prints `not counted`.
 - **Past the bound, the go is on the PR.** From the 4th cycle (`merge_gate.max_cycles`, default 3; 0 switches the count
   off), or when negative findings on the head make the next fix the 4th, the gate prints a `warning` until a PR comment
   starts with `/cycle-go <cycle> <reason>`, e.g. `/cycle-go 4 the fail-open must be fixed here`. Same check as
@@ -215,7 +216,8 @@ right if **all** verdicts are visible on the PR, above all the first negative on
 - **the findings are numbered once each**, so that a `nits:` commit can name them (#316): one list under a heading or a
   bold line `Findings`, `New findings`, `Nits`, `Details` or a severity (`High`, `Low`, `Blocking`…), each number at the
   very start of its line (`1. …`, `**1. …**`, `- **N1**: …`, `### 1 — …`) or in the first cell of a table row. Without
-  such a section, the numbers before the first other heading or all-bold line count. Earlier findings, checks and
+  such a section, the numbers before the first other heading or all-bold line count. A line that is all bold closes
+  the section even inside a finding (the later numbers are not read): do not put a label alone on its line. Earlier findings, checks and
   unverified points go in sections of their own; a number that comes back among the findings makes them unusable;
 - a review done before the PR is opened is posted as soon as it opens, in order;
 - a claim the reviewer could not check (host blocked, tool missing, page not readable) is listed under

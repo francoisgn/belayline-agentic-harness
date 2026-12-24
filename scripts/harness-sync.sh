@@ -433,7 +433,11 @@ default_branch_alert() {
 # Both are project files the sync never rewrites, so it says so, on stdout and without a backtick: the weekly sync PR
 # body carries this log. Informational: the exit code does not change.
 flow_report() {
-  [ -n "$BRANCH_MODEL" ] || return 0
+  case "$BRANCH_MODEL" in
+    A|B) ;;
+    '') return 0 ;;
+    *) printf '🟠 branch_model of .harness/config.json is neither A nor B: the flow of the pr job is not checked, and a new harness-pr.yml is seeded with the model A flow (#331).\n'; return 0 ;;
+  esac
   python3 - "$TARGET" "$BRANCH_MODEL" >"$WORK/flow" <<'PY' || return 0
 import re, sys
 root, model = sys.argv[1:3]
@@ -447,10 +451,17 @@ for rel in (".github/workflows/harness-pr.yml", ".github/workflows/harness.yml")
     if not jobs:
         continue
     for block in re.split(rf"\n(?={jobs.group(1)}\S)", text[jobs.start():]):
-        if "/.github/workflows/pr-hygiene.yml@" not in block or re.search(r"\{[^}\n]*\bflow:", block):
+        if "/.github/workflows/pr-hygiene.yml@" not in block or re.search(r"""\{[^}\n]*\bflow["']?:""", block):
             continue
-        m = re.search(r"^[ \t]+flow:[ \t]*(.*)$", block, re.M)
-        value = re.sub(r"(^|\s+)#.*$", "", m.group(1)).strip() if m else ""
+        m = re.search(r"""^([ \t]+)["']?flow["']?:[ \t]*(.*)$""", block, re.M)
+        value = re.sub(r"(^|\s+)#.*$", "", m.group(2)).strip() if m else ""
+        if m and re.fullmatch(r"[>|][-+0-9]*", value):   # a block scalar: the deeper-indented lines that follow
+            rest = []
+            for line in block[m.end():].split("\n")[1:]:
+                if line.strip() and len(line) - len(line.lstrip()) <= len(m.group(1)):
+                    break
+                rest.append(line.strip())
+            value = " ".join(rest).strip()
         if model == "B" and re.search(r"(?<![\w/-])(beta:develop|master:beta)(?![\w/-])", value):
             print(f"B {rel}")
         elif model == "A" and value in ("", '""', "''"):
@@ -458,6 +469,7 @@ for rel in (".github/workflows/harness-pr.yml", ".github/workflows/harness.yml")
 PY
   local model rel
   while read -r model rel; do
+    ! is_excluded "$rel" || continue
     case "$model" in
       B) printf '🟠 %s: the flow of the pr job contradicts branch_model B of .harness/config.json: it carries the model A pairs, so a PR to master or main is refused as forbidden flow. Set flow: "" in that file, on the integration branch (#312).\n' "$rel" ;;
       A) printf '🟠 %s: the flow of the pr job contradicts branch_model A of .harness/config.json: it is empty, so nothing guards beta and master. Restore the flow of templates/.github/workflows/harness-pr.yml of the harness, or set branch_model to B if the project has one integration branch (#312).\n' "$rel" ;;
@@ -570,7 +582,7 @@ default_branch_alert
 # an older harness-sync.yml runs THIS script and pastes its log into the PR body, so that adopter is warned too.
 if [ "$SKIP_SEED" = 1 ] && [ -f "$TARGET/.github/workflows/harness.yml" ] \
   && [ ! -f "$TARGET/.github/workflows/harness-pr.yml" ] && ! is_excluded ".github/workflows/harness-pr.yml"; then
-  printf '🟠 .github/workflows/harness-pr.yml is missing: 1.1.0 moved the pr, gate and steward jobs into that seeded workflow (#313). No automatic sync creates it. Copy templates/.github/workflows/harness-pr.yml from the harness, or run harness-sync.sh yourself without --skip-seed, and cut your own harness.yml down in the same PR. See the CHANGELOG entry for #313.\n'
+  printf '🟠 .github/workflows/harness-pr.yml is missing: 1.1.0 moved the pr, gate and steward jobs into that seeded workflow (#313). No automatic sync creates it. Copy templates/.github/workflows/harness-pr.yml from the harness, then run harness-sync.sh --skip-seed, which pins its references, or run harness-sync.sh yourself without --skip-seed; cut your own harness.yml down in the same PR. See the CHANGELOG entry for #313.\n'
 fi
 flow_report
 [ -z "$GITIGNORE_NOTE" ] || printf '%s\n' "$GITIGNORE_NOTE"
