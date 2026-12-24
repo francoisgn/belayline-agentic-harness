@@ -570,7 +570,7 @@ default_branch_alert
 # an older harness-sync.yml runs THIS script and pastes its log into the PR body, so that adopter is warned too.
 if [ "$SKIP_SEED" = 1 ] && [ -f "$TARGET/.github/workflows/harness.yml" ] \
   && [ ! -f "$TARGET/.github/workflows/harness-pr.yml" ] && ! is_excluded ".github/workflows/harness-pr.yml"; then
-  printf '🟠 .github/workflows/harness-pr.yml is missing: 1.1.0 moved the pr, gate and steward jobs into that seeded workflow (#313). No automatic sync creates it. Copy templates/.github/workflows/harness-pr.yml from the harness, or run harness-sync.sh yourself without --skip-seed, and cut your own harness.yml down in the same PR. See the CHANGELOG entry for #313.\n'
+  printf '🟠 .github/workflows/harness-pr.yml is missing: 1.1.0 moved the pr, gate and steward jobs into that seeded workflow (#313). No automatic sync creates it. Copy templates/.github/workflows/harness-pr.yml from the harness, then run harness-sync.sh --skip-seed, which pins its references, or run harness-sync.sh yourself without --skip-seed; cut your own harness.yml down in the same PR. See the CHANGELOG entry for #313.\n'
 fi
 flow_report
 [ -z "$GITIGNORE_NOTE" ] || printf '%s\n' "$GITIGNORE_NOTE"

@@ -149,7 +149,10 @@ adopted, a later sync never stops: it prints a 🟠 line.
   `.harness/config.json`). `HARNESS_SYNC_WORKFLOWS=true` only lets it rewrite the `@vX.Y.Z` references of the files
   already there. Its PR body still names a missing `harness-pr.yml` whatever release your own `harness-sync.yml`
   comes from: the workflow clones the harness at the new tag, runs **that release's** `harness-sync.sh` and pastes
-  its log into the body, and the script prints that 🟠 there. The notes **outside** the log — what the sync left
+  its log into the body, and the script prints that 🟠 there. No 🟠 when the file is listed under `exclude` (the way
+  to silence it) or when the project has no `.github/workflows/harness.yml`; a `harness-sync.yml` template older than
+  1.2.0 still adds its own bold note about an excluded file. After copying it by hand, run a sync, which pins its
+  references. The notes **outside** the log — what the sync left
   alone, and a `harness.yml` whose `types:` still carries the metadata actions — are printed by your own copy, so
   they appear only once it comes from 1.1.0 or later. To get those too, replace the `Open the draft PR` step of
   your `harness-sync.yml` with the template's.

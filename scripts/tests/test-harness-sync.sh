@@ -409,6 +409,9 @@ NOTE313='harness-pr.yml is missing'
 mv "$T/.github/workflows/harness-pr.yml" "$WORK/harness-pr.yml"
 [ "$(run --skip-seed --skip-workflows)" = 0 ] && grep -q "$NOTE313" "$WORK/out" || fail "#313: missing harness-pr.yml not reported"
 grep -q '`' <<<"$(grep "$NOTE313" "$WORK/out")" && fail "#313 note carries a backtick: the sync PR body strips them"
+grep -q -- 'then run harness-sync.sh --skip-seed' <<<"$(grep "$NOTE313" "$WORK/out")" || fail "#326: a copy by hand must be followed by a sync"
+# #326: a run that would create the file says nothing, a preview included
+[ "$(run --dry-run)" = 0 ] && ! grep -q "$NOTE313" "$WORK/out" || fail "#326: #313 note on a --dry-run without --skip-seed"
 [ "$(run --skip-seed)" = 0 ] && grep -q "$NOTE313" "$WORK/out" || fail "#313 note must not depend on --skip-workflows"
 mv "$T/.github/workflows/harness.yml" "$WORK/harness.yml"
 [ "$(run --skip-seed)" = 0 ] && ! grep -q "$NOTE313" "$WORK/out" || fail "#313 note on a target without harness.yml (first adoption)"

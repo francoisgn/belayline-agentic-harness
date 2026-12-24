@@ -155,8 +155,9 @@ jobs:
               # A seeded file is NEVER created by this sync: it always runs with `--skip-seed` (seed mode is
               # all-or-nothing and would re-create every project file the repository deleted on purpose). A workflow
               # added by a harness release therefore has to be copied by hand; say so while it is missing.
-              if [ -f .github/workflows/harness.yml ] && [ ! -f .github/workflows/harness-pr.yml ]; then
-                echo "🟠 **\`.github/workflows/harness-pr.yml\` is missing**: harness 1.1.0 moved the \`pr\`, \`gate\` and \`steward\` jobs into that seeded workflow (#313). No **automatic** sync creates it — this one always runs with \`--skip-seed\`, and \`HARNESS_SYNC_WORKFLOWS\` only bumps references. Copy \`templates/.github/workflows/harness-pr.yml\` from the harness, or run \`harness-sync.sh\` yourself without \`--skip-seed\` (a local run does create it, together with every other seeded file this repository deleted or never took, unless they are listed under \`exclude\` in \`.harness/config.json\`), in the same PR as the edit of your own \`harness.yml\` (CHANGELOG entry for #313)."; echo
+              # harness-sync.sh decides (file missing, not under `exclude`, harness.yml there): its line is in the log.
+              if grep -qF '.github/workflows/harness-pr.yml is missing' "$RUNNER_TEMP/sync.log"; then
+                echo "🟠 **\`.github/workflows/harness-pr.yml\` is missing**: harness 1.1.0 moved the \`pr\`, \`gate\` and \`steward\` jobs into that seeded workflow (#313). No **automatic** sync creates it — this one always runs with \`--skip-seed\`, and \`HARNESS_SYNC_WORKFLOWS\` only bumps references. Copy \`templates/.github/workflows/harness-pr.yml\` from the harness and sync again (that pins its references), or run \`harness-sync.sh\` yourself without \`--skip-seed\` (a local run does create it, together with every other seeded file this repository deleted or never took, unless they are listed under \`exclude\` in \`.harness/config.json\`), in the same PR as the edit of your own \`harness.yml\` (CHANGELOG entry for #313)."; echo
               fi
               # #313: harness.yml is a seeded project file the sync never rewrites. While its `pull_request` trigger
               # still carries a metadata action, a title, body or label edit decides its required checks, and the
@@ -169,7 +170,8 @@ jobs:
               # is printed, so the `issues:` types, the explanations around them and a branch filter such as
               # `branches: [types-closed]` never trip it, and a key merely ending in `pull_request` is not one
               # (`my_pull_request: {…}`). It reads YAML line by line, not as a document: a workflow snippet
-              # inside a `run: |` block would be read as a trigger. It can only add a 🟠, never hide one.
+              # inside a `run: |` block would be read as a trigger, and so would a `pull_request: {types: […]}`
+              # nested in a flow mapping (under a job's `with:`). Both can only add a 🟠, never hide one.
               # Tested with mawk, the runner's awk.
               if [ -f .github/workflows/harness.yml ] && awk '
                 function braces(s,   t, n) { t = s; n = gsub(/\{/, "", t); t = s; return n - gsub(/\}/, "", t) }
