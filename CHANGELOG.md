@@ -7,6 +7,197 @@ Pending changes are fragments in [`changelog.d/`](changelog.d/README.md), moved 
 
 ## Unreleased
 
+## 1.2.0 — 2026-12-24
+
+🔴 **Security: update promptly if you use the AI review** (`ai-review.yml` with `engine: claude-code`, the default, v0.4.0
+to v1.1.0). A text it read, a comment on a PR included, could make it publish credentials of the run or skip commits,
+and a PR could change its reviewer's instructions (#320, #350). On a public repository, replace the review's credential
+too. If you cannot update now, remove the `review` job. The review is off unless you added that job; `engine: api` is
+not concerned by these flaws.
+
+Coming from 1.0.0 or earlier, follow the steps of 1.1.0 below first, with `v1.2.0` instead of `v1.1.0`. From 1.1.0, in
+one PR:
+
+1. Sync from a clean clone of the harness at `v1.2.0`: `<clone>/scripts/harness-sync.sh --target . --skip-seed`. It
+   moves the pins of your workflows too; check that they show a commit SHA. With the AI review, both are needed: without
+   the synced script there is no review, and this PR itself gets none (#350).
+2. If you have a `.coderabbit.yaml`, add `high_level_summary: false` under `reviews:` (#296).
+3. Check that `.github/repo-settings.json` has `"delete_branch_on_merge": true` and that the setting is live:
+   `.harness/scripts/orch-state.py --leftovers --repo <owner/name>` reports a difference, and the branches left
+   behind (#341).
+4. Run `python3 .harness/scripts/readme-check.py`: a progress table written by hand now gives a warning (#324).
+5. On a self-hosted runner, the security scan now needs Python 3.12 (#270).
+
+- **AI review: the `claude-code` engine takes its instructions from the base branch** (#350). Security fix.
+  Affected: repositories that use `ai-review.yml` with `engine: claude-code` (the default), v0.4.0 to v1.1.0;
+  `engine: api` is not concerned, and a fork PR never ran this job.
+  Impact: a PR from a branch of the repository (not a fork) could change what its own reviewer was told and loaded,
+  through `prompt-file`, the harness docs, `.harness/config.json`, imported or nested rule files. `ai-review.yml`
+  now gives the agent a copy of the base branch as its only instructions and loads no project or local setting from the
+  checkout; the submodule override also handles names that are not UTF-8. Detail and limits: `docs/REVIEW-SERVICE.md` §4.
+  **Action** (this one covers the four AI review entries of this release, #350 and #320):
+  - Move the `ai-review.yml` pin **and** run the harness sync in the same PR, promptly, first where people or agents you
+    do not fully trust can comment on a PR or push a branch. The script that posts is read on the base branch: without
+    the new one there is no review, only a warning, so that upgrade PR itself gets none. With your own `script` input,
+    point it at the synced copy. With `engine: api`, moving the pin is enough.
+  - If people you do not trust could comment on your PRs or push branches (any public repository), also replace the
+    credential the review used (`ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`; with keyless federation, check its
+    usage), and look through past review comments of `claude[bot]` for anything that is not a review.
+  - A PR that changes a rule is now reviewed under the old one. The project's `.claude/` settings (hooks, permissions,
+    skills, plugins) and `.mcp.json` no longer apply to the CI review: put what the reviewer must know in `prompt-file`
+    or `CLAUDE.md`, merged first.
+  - Reviews are now posted by `github-actions[bot]`: the first one on an open PR reads the full diff again. The reviewer
+    no longer sees PR comments, the PR's title and body, or runs `git`.
+  - Files the project marks `-diff` or `binary` (lockfiles, generated text) now appear in full in both engines' diff:
+    with large ones, check `max-turns` (`claude-code`) and the "unverified" count of the review (`api`, whose diff is
+    capped).
+  - No switch-off: an older pin keeps the flaws. To stop the review, remove the `review` job (label `review: skip` for
+    one PR).
+
+- **AI review: the `claude-code` agent can only read, and the workflow posts its answer** (#350). Security fix.
+  Affected: repositories that use `ai-review.yml` with `engine: claude-code` (the default), v0.4.0 to v1.1.0;
+  `engine: api` is not concerned, and a fork PR never ran this job.
+  Who: anyone whose text the reviewer read, which includes anyone able to comment on a PR of a branch of the repository.
+  Impact: such text could lead the reviewer to publish in a PR comment what a file of the runner holds, the run's
+  credentials included, or to write a file there. The agent now has `Read`, `Grep` and `Glob` only, on the checkout
+  without `.git/` and on a folder holding the diff and the base branch's rules; a later step checks its answer and posts
+  it: an approval must be its first line, a quoted harness marker is posted inert, credential shapes are
+  replaced before the checks. Detail and limits: `docs/REVIEW-SERVICE.md` §4.
+  **Action**: the one of "the `claude-code` engine takes its instructions from the base branch" (#350), nothing more.
+
+- **The agent leaves a clean workspace** (#341)
+  New rule in ESSENTIALS, detailed in ORCHESTRATION §5: whoever creates a branch, worktree, clone or temporary file
+  removes it once its PR is merged or closed, and at the end of the session; the operator never cleans up after an agent.
+  `/lot-finish` ends with that step, and with a look at the CI of the integration branch after the merge.
+  **Action**: run `harness-sync.sh`. Check that your `.github/repo-settings.json` has `"delete_branch_on_merge": true`: new
+  projects are seeded with it, the sync never rewrites your file. Change it by a PR, and let the `settings` job apply it;
+  without that job, turn on "Automatically delete head branches" in the repository's settings as well. A project that
+  wants another rule writes it in the "Harness overrides" section of its `AGENTS.md`.
+
+- **A read-only check lists the leftover branches** (#341)
+  `orch-state.py --leftovers` lists the remote branches whose PR is merged or closed at exactly their head, with sha,
+  PR number and state, and reports a live `delete_branch_on_merge` that differs from `.github/repo-settings.json`.
+  It only reads: it deletes nothing and writes no comment. The default, integration and protected branches, the head
+  or base of an open PR, a branch reused since and a branch without a PR are never listed; protected means
+  `protected_branches` (`guard-git`'s defaults when empty), branch protection or any active ruleset rule. What is left
+  out or not checked is counted, with the reason. `/lot-finish` runs it at clean-up.
+  **Action**: run `harness-sync.sh`. To switch it off: `"leftovers_check": false` in `.harness/config.json`.
+
+- **The README banner is `docs/assets/banner.png`** (#340)
+  The template, the docs and the checks name `banner.*` (source `banner.svg`) instead of `header.*`, which is still
+  accepted; the `header` configuration key keeps its name.
+  **Action**: none.
+
+- **README: a functional and an architecture diagram, light and dark** (#338): from an idea to the merge with what can
+  stop a change, and what the harness is made of. They live in `communication/diagrams/`, so projects do not receive
+  them. `docs/diagrams/cycle.*`, which the first one replaces, is gone: the next sync removes the unmodified copy
+  from `.harness/docs/diagrams/`.
+  **Action**: none, unless one of your own pages shows `.harness/docs/diagrams/cycle.svg`: copy it first.
+
+- **Deferred review fixes** (#292, #326, #331, #345, #348)
+  The three claim readers (flow report, orchestrator state, status reconcile) read a comment's first line the same
+  way: leading blank lines are ignored. `issue-reconcile.py` now reads it from `flow-metrics.py`, vendored next to it,
+  and exits 2, saying so, when that file is absent, older or broken.
+  The missing-`harness-pr.yml` note now says to sync after a copy by hand, and the bold one of the `harness-sync.yml`
+  template follows the script, so `exclude` silences both (absent too without a `harness.yml`); copy the template
+  again to get that. Known limit of the `types:` note: a `pull_request` flow mapping nested under `with:` adds it too.
+  Merge gate: the out-of-scope `pending` status says how to unblock it. Since 1.1.0, a project without
+  `integration_branch` in `.harness/config.json` has the status scoped by the workflow's `ref` input, then the default
+  branch: a failing gate on a PR to another branch publishes no red, so check that key. The `flow` note reads block
+  scalars and quoted keys, honours `exclude` and names an unknown `branch_model`.
+  Correction cycles: a negative review of an approved head answered by `nits:` counts; `/cycle-go` takes a whole
+  number; a title such as "Details of what I verified" is not a findings section. Known limits: an all-bold line closes
+  the findings section; the State prints `not counted` where the gate prints a partial count.
+  Leftovers check: in a fork, a branch with an open PR in the parent or root repository is not listed, nor any branch
+  when one of the two is not said. It needs the vendored `.harness/hooks/guard-git.py`.
+  **Action**: run `harness-sync.sh`; a project that excludes `.harness/scripts/flow-metrics.py` removes that
+  exclusion to keep the reconcile job.
+
+- **Merge gate: the correction cycle a PR is on, and a warning past the bound** (#325)
+  The bound of 3 cycles lived in prose only, and this repository passed it unnoticed. `merge-gate.py` now prints
+  `correction cycles: N of 3`, counted from the reviewed heads, and warns from the 4th cycle until a PR comment
+  `/cycle-go <cycle> <reason>` (permission: `merge_gate.override_permission`) records the operator's go. Never a block:
+  answer, exit code and status are unchanged. `orch-state.py` shows the count of the 20 newest open PRs, drafts
+  included; `/lot-finish` and `/review-round` read it before a fix. A go covers
+  the one cycle it names. `Replaces #n` in a PR body carries the count over.
+  A number too long to be one, in a PR body or a comment, no longer stops the gate, the State or the dashboard.
+  Command and key are not covered by the stability promise yet.
+  **Action**: none. Another bound: `merge_gate.max_cycles`; `0` switches it off.
+
+- **README check: a hand-written progress block is reported** (#324)
+  `readme-check.py` accepted any table between the `harness:` markers, so a table typed by hand could contradict the
+  issues unseen. It now warns, without failing, when the block does not have the shape `readme-progress.py` writes. New
+  value `"readme": {"progress": "manual"}` for a table that is written by hand on purpose:
+  `readme-progress.py` neither rewrites it nor compares it (so neither do the doc steward and the weekly audit). Any other value than `true`,
+  `"manual"` or `false` is refused. The seeded README template uses the generator's columns.
+  **Action**: on the warning, run `readme-progress.py`; a project that tracks its lots outside GitHub issues sets
+  `"progress": "manual"`.
+
+- **README progress: a started lot is never "to do"** (#324)
+  `readme-progress.py` showed `⚪ to do` on a lot with closed sub-issues when nobody was on the remaining ones (10 of
+  12 closed read as not started). Such a lot is now `🔵 in progress`, the rule milestones already followed; the
+  `(n waiting)` count is kept, and in review, blocked and on hold still come first.
+  **Action**: none; the next run of `readme-progress.py` may rewrite some rows, and `--check` reports them until then.
+
+- **AI review: a PR can no longer hide its diff from the `claude-code` engine** (#320). `ai-review.yml` overrides the
+  PR's `.gitattributes` in the runner's clone, gives the agent the base by its full ref name, keeps a submodule that
+  `.gitmodules` says to ignore in the diff (also with `engine: api`), and asks for the changes it could not see under
+  "Unverified"; what can still be missing is listed in `docs/REVIEW-SERVICE.md` §4.
+  **Action**: the one of "the `claude-code` engine takes its instructions from the base branch" (#350), nothing more.
+
+- **AI review: a comment can no longer choose where the `claude-code` review starts** (#320). Security fix. Affected:
+  repositories that use `ai-review.yml` with `engine: claude-code` (the default), v0.4.0 to v1.1.0; `engine: api` is not
+  concerned. The agent took the last reviewed commit from any PR comment, so anyone able to comment could make the
+  advisory review skip commits. The merge gate is not affected: it asks for the adversarial verdict, not this one. The
+  workflow now chooses the starting point, from a review comment of `github-actions[bot]` that was never edited, and
+  never from the review of a diff that `engine: api` had truncated; what stays possible is in `docs/REVIEW-SERVICE.md`
+  §4.
+  **Action**: the one of "the `claude-code` engine takes its instructions from the base branch" (#350), nothing more.
+
+- **Merge gate: a `nits:` commit names the findings it answers** (#316)
+  Only the size of a `nits:` commit was checked, so an unrelated small change could ride on an approval. Write
+  `nits: [1, 3] <what>`, with the numbers of the approving verdict: the gate checks that each exists there. A bare
+  `nits:` commit still keeps the approval, with a warning; the bounds (3 files, 20 lines) do not change.
+  Reviewers number each finding once, in one Findings list or table (REVIEW-ROUNDS §Traceability). The key is not
+  covered by the stability promise yet.
+  **Action**: none. `merge_gate.nit_findings`: `"require"` refuses a commit that names no finding of the verdict,
+  `"off"` returns to the size-only check.
+
+- **Skill and agent frontmatter is strict YAML, and the seeded CodeRabbit settings leave the PR description alone** (#296)
+  Eight descriptions are quoted, words unchanged, so that a strict parser reads them; `lot-start` writes `ID` and
+  `TYPE/SHORT-NAME` instead of angle brackets; `check-framework.py` refuses a regression. The seeded
+  `.coderabbit.yaml` sets `reviews.high_level_summary: false` (#336): the bot's summary no longer edits a ready PR.
+  **Action**: run `harness-sync.sh`. A `.coderabbit.yaml` you already have is never rewritten: add
+  `high_level_summary: false` under `reviews:`. To keep the summary in the description, set it to `true`; the
+  frontmatter fix has no switch.
+
+- **The security workflow no longer pulls from Docker Hub: Semgrep from PyPI, Trivy from ghcr.io** (#270)
+  `security.yml` pulled `semgrep/semgrep` and `aquasec/trivy` anonymously from Docker Hub, which answers
+  `429 Too Many Requests` on GitHub-hosted runners, so the check could fail before scanning anything. Trivy 0.62.1 is
+  now the same image from `ghcr.io`, pinned by digest. Semgrep 1.122.0 is installed from PyPI, in the runner's own
+  Python 3.12 (no new action), with a hash lock of the image's package set (rpds-py raised past a yanked version). A
+  failed download or digest, or no Python 3.12, is a red job that says nothing was scanned; findings, exit codes,
+  inputs and the job name are unchanged, local rules paths under `/src` included (write `/src/rules`, not
+  `../src/rules`, which now fails), and `semgrep: false` or
+  `trivy: false` still switch a scan off. Also: actionlint's version and sha256 are written once, in
+  `docs-security.yml`, which `scripts/actionlint.sh` reads (#271); `local-check.sh` accepts `<tool>>=<version>` and
+  the harness's own requires `shellcheck>=0.11` (#335).
+  **Action**: run `/harness-update` to the release that carries this change; it moves your pin of the reusable
+  workflows. A self-hosted runner also needs Python 3.12 (`docs/CI-BUDGET.md` §3). An existing
+  `scripts/local-check.sh` is not rewritten: copy the new engine part to use versioned tools.
+
+- **Workflows lint without anonymous Docker Hub pulls: `docs-security.yml` installs the actionlint release binary** (#268)
+  The reusable `docs-security.yml` ran actionlint from the Docker Hub image `rhysd/actionlint`; anonymous pulls from
+  GitHub-hosted runners fail with `429 Too Many Requests`, so the check of every calling project could fail before
+  linting. It now downloads the pinned actionlint 1.7.7 release binary from GitHub Releases and verifies its SHA-256
+  before running it (the `run:` blocks are checked with the runner's shellcheck). `scripts/actionlint.sh` does the
+  same for this repository's CI; `scripts/local-check.sh` uses an `actionlint` and a `shellcheck` on PATH and reports
+  INCOMPLETE without either, never green.
+  **Action**: run `/harness-update` to the release that carries this change; it moves your pin of the reusable
+  workflows. Only if the 429s block you before that release, pin `docs-security.yml` by hand to a `master` commit with
+  the change. A project with its own `local-check.sh` that runs actionlint through docker can install the `actionlint`
+  binary and run it directly.
+
 ## 1.1.0 — 2026-12-22
 
 🔴 **Updating from 1.0.0 or earlier takes manual work**, which a MINOR normally does not. The PR jobs move to a new

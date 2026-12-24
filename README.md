@@ -93,7 +93,7 @@ itself.
 ![Six steps: fetch, sync, configure, work, steer, update, with a new version looping from update back to sync; any coding agent; every building block replaceable](docs/diagrams/leverage.svg)
 
 ```bash
-git clone --depth 1 --branch v1.1.0 https://github.com/francoisgn/belayline-agentic-harness.git ../belayline
+git clone --depth 1 --branch v1.2.0 https://github.com/francoisgn/belayline-agentic-harness.git ../belayline
 ../belayline/scripts/harness-sync.sh --target . --dry-run   # look before writing
 ../belayline/scripts/harness-sync.sh --target .
 ```

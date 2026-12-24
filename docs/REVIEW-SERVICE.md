@@ -88,7 +88,7 @@ those of `anthropics/claude-code-action`
      pull-requests: write
      issues: read
      id-token: write
-   uses: francoisgn/belayline-agentic-harness/.github/workflows/ai-review.yml@v1.1.0   # or later
+   uses: francoisgn/belayline-agentic-harness/.github/workflows/ai-review.yml@v1.2.0   # or later
    with:
      anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
      anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
