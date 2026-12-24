@@ -127,12 +127,16 @@ covers). For that case both workflows take the input `engine: api` (default
 
 **What a PR cannot hide from either engine.** `.gitattributes` (`binary`, `-diff`, `linguist-generated`, a diff
 driver, in any folder) is overridden in the runner's clone; a submodule that `.gitmodules` says to ignore stays in the
-diff; the base is read by its full ref name, so a tag named `origin/<base>` changes nothing.
+diff; the base is read by its full ref name, so a tag named `origin/<base>` changes nothing. This also undoes the
+marks a project sets on purpose, such as `-diff` on a lockfile: text files now appear in full, at the cost of turns
+(`claude-code`) or of room under the diff cap (`api`). The base branch's `.gitattributes` is not read back.
 
 **What can still be missing**, so a green review is not proof that every line was read:
 - a file git detects as binary from its content (a NUL byte is enough in a source file). `api` lists each one;
   `claude-code` is told to run `git diff --text` on one that should be text and to name what it did not see under
   "Unverified";
+- the content of a submodule or of a Git LFS file: the diff shows only the commit a submodule moved to, or the LFS
+  pointer;
 - `claude-code` is an agent: the commands, the `gh pr diff` warning and the "Unverified" list are instructions in its
   prompt, not limits on what it runs, and nothing checks that it read the whole diff;
 - `gh pr diff` (and the Files tab) is computed by GitHub, which leaves out what exceeds its
