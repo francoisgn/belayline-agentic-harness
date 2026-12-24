@@ -89,7 +89,7 @@ to the session; on the Mac: `gh auth login && gh auth setup-git`).
    - `.harness/config.json` → `compliance`: compliance frameworks whose reviewers are run ([COMPLIANCE](COMPLIANCE.md)). Delete the workflows it replaces (e.g. `branch-flow.yml`).
    - **Repository identity** ([CONVENTIONS](CONVENTIONS.md) §Repository identity): in `.github/repo-settings.json`,
      replace the template's description with one sentence and fill `topics` (5 to 15 keywords); a banner
-     `docs/assets/header.png` (or `banner.svg`) at the top of `README.md` and a social preview `docs/assets/social-preview.png`
+     `docs/assets/banner.png` (or `banner.svg`) at the top of `README.md` and a social preview `docs/assets/social-preview.png`
      (1280×640). Images missing: an issue, they can follow the adoption.
 5. **Verify**: `../belayline/scripts/harness-sync.sh --target . --check` exits with 0; `git status` and
    `git diff HEAD --stat` (staged entries included) show only what is expected; start a Claude session and see the "Belayline" message at startup.
