@@ -113,7 +113,7 @@ STATUS_CONTEXT = "merge-gate"   # the commit status the gate's own workflow sets
 # A sha is a hex word with at least one digit, so a reason starting with "defaced…" is not read as one
 OVERRIDE_RE = re.compile(r"^/merge-override\b[ \t]*(?:((?=[0-9a-f]*[0-9])[0-9a-f]{7,40})\b)?[ \t]*(.*)$", re.I)
 # `/cycle-go <cycle> <reason>`: the operator's go for that correction cycle (#325)
-CYCLE_GO_RE = re.compile(r"^/cycle-go\b[ \t]*(?:(\d{1,3})\b)?[ \t]*(.*)$", re.I)
+CYCLE_GO_RE = re.compile(r"^/cycle-go\b[ \t]*(?:(\d{1,3})(?!\S))?[ \t]*(.*)$", re.I)
 # `nits: [1, 3] <what>`: the findings of the verdict the commit answers (#316)
 NIT_NAMES_RE = re.compile(r"^nits:[ \t]*\[([^\]\n]*)\]", re.I)
 NIT_ID_RE = re.compile(r"[a-z]{0,3}-?\d{1,3}", re.I)
@@ -461,7 +461,7 @@ def nit_gap(message, verdict_body):
     if not names and not known:
         return "names no finding: the verdict numbers no finding, so there is nothing to check it against", ""
     if not names:
-        return "names no finding of the verdict", NIT_HINT
+        return "names no finding of the verdict", VERDICT_HINT if twice else NIT_HINT
     if twice:   # which one is meant cannot be told: a list that restarts would accept a wrong number
         return f"names {', '.join(names)}, but the verdict numbers {twice} twice", VERDICT_HINT
     absent = [n for n in names if n not in known]

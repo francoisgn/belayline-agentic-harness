@@ -10,5 +10,8 @@
   `integration_branch` in `.harness/config.json` has the status scoped by the workflow's `ref` input, then the default
   branch: a failing gate on a PR to another branch publishes no red, so check that key. The `flow` note reads block
   scalars and quoted keys, honours `exclude` and names an unknown `branch_model`.
+  Correction cycles: a negative review of an approved head answered by `nits:` counts; `/cycle-go` takes a whole
+  number; a title such as "Details of what I verified" is not a findings section. Known limits: an all-bold line closes
+  the findings section; the State prints `not counted` where the gate prints a partial count.
   **Action**: run `harness-sync.sh`; a project that excludes `.harness/scripts/flow-metrics.py` removes that
   exclusion to keep the reconcile job.

@@ -99,6 +99,8 @@ SECTION_TITLE_RE = re.compile(r"#{1,6}[ \t]+\**(.+)|\*\*([^*]+)\*\*[ \t]*[:.]?[ 
                               r"|((?:(?:un|not )?verified|checks|findings|nits|details)\b[^:]{0,60}):[ \t]*$", re.I)
 FINDINGS_TITLE_RE = re.compile(r"(?:(?:new|all)[ \t]+)?(?:findings?|nits?|details?|critical|high|medium|low|blocking|"
                                r"deferrable)\b", re.I)
+# A title that opens like a findings section and says it is about checks, not findings (#345)
+CHECKS_TITLE_RE = re.compile(r"(?:high|low)-level checks\b|.*\bI (?:have )?(?:verified|checked)\b", re.I)
 VERDICT_LINE_RE = re.compile(r"\*\*(?:Adversarial|AI|Compliance) review")
 REPLACES_RE = re.compile(r"^\**(?:Replaces|Supersedes)[ \t]+#(\d{1,9})\b", re.M | re.I)
 MAX_REPLACED = 5   # pull requests followed through `Replaces #n`
@@ -106,7 +108,7 @@ MAX_REPLACED = 5   # pull requests followed through `Replaces #n`
 
 def number(digits):
     """The number written in a comment, cut to 9 digits: int() raises on more than 4300 of them."""
-    return int(digits[:9])
+    return int(digits.lstrip("0")[:9] or 0)
 
 
 def readable_lines(body, skip=(">", "|")):
@@ -183,7 +185,8 @@ def finding_numbers(body):
         m = FINDING_RE.match(line)
         title = None if m or VERDICT_LINE_RE.match(line) else SECTION_TITLE_RE.match(line)
         if title:
-            into = named if FINDINGS_TITLE_RE.match(next(g for g in title.groups() if g).strip()) else None
+            text = next(g for g in title.groups() if g).strip()
+            into = named if FINDINGS_TITLE_RE.match(text) and not CHECKS_TITLE_RE.match(text) else None
         elif m and into is not None:
             into.append(next(g for g in m.groups() if g).lower())
     return named or first
@@ -207,7 +210,8 @@ def review_cycles(commits, reviews, comments, review_comments, author):
     verdict, `commit_id` of a GitHub review, `original_commit_id` of a review comment), never on a time.
     Findings: a negative or unreadable verdict; an approval that asks for nits or numbers findings; a GitHub review
     requesting changes; a review comment opened by someone else than `author`. Only bots and repository members count.
-    Not a cycle: a merge commit; a `nits:` commit on a head an adversarial approval covers; a commit after a clean approval.
+    Not a cycle: a merge commit; a `nits:` commit on a head an adversarial approval covers and no negative review waits on;
+    a commit after a clean approval.
     A negative review of a commit no longer in the list (force-push) counts as one cycle per reviewed head.
     `open`, what waits on the head: "fix" (negative findings), "nits" (findings of an approval, or review comments on a
     head it approves: a fix of them is a cycle, but nobody has to ask for one) or "".
@@ -252,7 +256,7 @@ def review_cycles(commits, reviews, comments, review_comments, author):
         if len(c.get("parents") or []) < 2:
             nits = message.startswith("nits:")
             holds = holds and nits
-            count += bool(waiting) and not holds
+            count += bool(waiting) and (waiting == "fix" or not holds)
             waiting = ""
         here = sorted(placed.get(i, []))
         verdicts = [kind for _, kind, adversarial in here if adversarial]
