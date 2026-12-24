@@ -78,16 +78,13 @@ MAX_LEFTOVERS = 100   # leftover candidates re-checked (rulesets, open PRs), so 
 PLAIN_REF_RE = re.compile(r"(?!-)[A-Za-z0-9._/@+-]+")   # printable as is: no Markdown or shell meaning
 STATUS_PREFIX = "status: "
 CLAIMED, NEEDS_DECISION = "status: claimed", "status: needs-decision"
-MEMBERS = {"OWNER", "MEMBER", "COLLABORATOR"}   # only their claims count (CONVENTIONS.md §GitHub comments)
 CI_OK = ("success", "neutral", "skipped")
 STAGES = ("waiting for merge", "waiting for review", "waiting for CI", "CI red", "draft")
-CLAIM_RE = re.compile(r"^/claim[ \t]+(\S+)")
-RELEASE_RE = re.compile(r"^/(?:release|unclaim)(?:[ \t]+(\S+))?[ \t]*$")
 CLAIM_LINE_RE = re.compile(r"^Claim:[ \t]*(\S+)", re.M)
 
 
 def _load_flow():
-    """flow-metrics.py, vendored in the same folder: the single parser of verdict lines (as in merge-gate.py)."""
+    """flow-metrics.py, vendored in the same folder: the single parser of verdict and claim lines."""
     path = pathlib.Path(__file__).resolve().with_name("flow-metrics.py")
     spec = importlib.util.spec_from_file_location("flow_metrics_shared", path)
     module = importlib.util.module_from_spec(spec)
@@ -96,6 +93,8 @@ def _load_flow():
 
 
 flow = _load_flow()
+# The claim commands are read by flow-metrics.py only (#292)
+CLAIM_RE, RELEASE_RE, claim_holder = flow.CLAIM_RE, flow.RELEASE_RE, flow.claim_replay
 
 
 class FetchError(Exception):
@@ -138,26 +137,6 @@ def paged(http, path, key=None):
 
 def _labels(item):
     return [lb["name"] if isinstance(lb, dict) else lb for lb in item.get("labels", [])]
-
-
-def _first_line(body):
-    text = (body or "").strip()
-    return text.splitlines()[0].strip() if text else ""
-
-
-def claim_holder(comments):
-    """(id, since) of the active claim after replaying the comments in order, or None."""
-    holder = None
-    for c in comments:
-        if c.get("author_association") not in MEMBERS:
-            continue
-        line = _first_line(c.get("body"))
-        claim, release = CLAIM_RE.match(line), RELEASE_RE.match(line)
-        if claim and holder is None:
-            holder = (claim.group(1), c.get("created_at") or "")
-        elif release and holder and release.group(1) in (None, holder[0]):
-            holder = None
-    return holder
 
 
 def ci_state(runs, combined):

@@ -278,5 +278,17 @@ class FirstLineAnchorTests(unittest.TestCase):
         self.assertTrue(ir.RELEASE_RE.pattern.startswith("^"))
 
 
+class SharedClaimCasesTests(unittest.TestCase):
+    """One first-line rule for the three claim readers (#292): the same cases, in fixtures/claim-cases.json."""
+
+    def test_shared_cases(self):
+        cases = json.loads((ROOT / "scripts" / "tests" / "fixtures" / "claim-cases.json").read_text(encoding="utf-8"))
+        for case in cases:
+            comments = [{"body": b, "author_association": "OWNER", "created_at": "2026-12-01T00:00:00Z"}
+                        for b in case["comments"]]
+            with self.subTest(case["name"]):
+                self.assertEqual((ir.live_claim(comments) or (None,))[0], case["holder"])
+
+
 if __name__ == "__main__":
     unittest.main()

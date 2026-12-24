@@ -1,0 +1,9 @@
+[
+  {"name": "plain", "comments": ["/claim a.b"], "holder": "a.b"},
+  {"name": "blank lines before the command", "comments": ["\n\r\n/claim a.b"], "holder": "a.b"},
+  {"name": "spaces before the command", "comments": ["   \t/claim a.b"], "holder": "a.b"},
+  {"name": "trailing text", "comments": ["/claim a.b and more words\r\nContext: x"], "holder": "a.b"},
+  {"name": "not on the first line", "comments": ["Context: x\n/claim a.b"], "holder": null},
+  {"name": "release after blank lines", "comments": ["/claim a.b", "\n  /release a.b"], "holder": null},
+  {"name": "release with trailing words is not one", "comments": ["/claim a.b", "/release a.b done"], "holder": "a.b"}
+]

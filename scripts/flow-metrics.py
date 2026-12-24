@@ -719,20 +719,28 @@ def tested_pushes(runs):
     return pushes
 
 
-def claim_holder(comments):
-    """Id of the active `/claim` after replaying the issue comments in order (members only, first claim wins,
-    `/release` or `/unclaim` hands it back), or None. Same rule as orch-state.py."""
+def claim_replay(comments):
+    """(id, since) of the active claim after replaying the issue comments in order, or None: members only, first claim
+    wins, `/release` or `/unclaim` hands it back. The command is the comment's first line, leading blank lines and
+    surrounding spaces ignored (CONVENTIONS.md §GitHub comments). The one reading rule: orch-state.py and
+    issue-reconcile.py call it too (#292)."""
     holder = None
     for c in comments if isinstance(comments, list) else []:
         if c.get("author_association") not in MEMBERS:
             continue
-        line = ((c.get("body") or "").replace("\r", "").split("\n", 1)[0]).strip()
+        line = ((c.get("body") or "").strip().splitlines() or [""])[0].strip()
         claim, release = CLAIM_RE.match(line), RELEASE_RE.match(line)
         if claim and holder is None:
-            holder = claim.group(1)
-        elif release and holder and release.group(1) in (None, holder):
+            holder = (claim.group(1), c.get("created_at") or "")
+        elif release and holder and release.group(1) in (None, holder[0]):
             holder = None
     return holder
+
+
+def claim_holder(comments):
+    """Id of the active claim (`claim_replay`), or None."""
+    holder = claim_replay(comments)
+    return holder[0] if holder else None
 
 
 def analyse(data, now, stall_hours=24, draft_stall_hours=120, max_ci_runs=6, max_review_rounds=3, window_days=14,

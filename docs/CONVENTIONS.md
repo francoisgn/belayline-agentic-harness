@@ -343,7 +343,8 @@ CI. Thresholds, if any, are written next to the boundary command in the project'
 There is nothing to turn on: adopting this is reading this section.
 
 ## GitHub comments
-- **Claim**: a comment whose **first line** is `/claim <id>`, with a `Context:` line (branch, worktree, session:
+- **Claim**: a comment whose **first line** is `/claim <id>` (leading blank lines and surrounding spaces are
+  ignored, as is any text after the id on that line; the same for `/release`, which takes no other text), with a `Context:` line (branch, worktree, session:
   [ORCHESTRATION](ORCHESTRATION.md) §7) and the plan in 3 to 5 bullets. `<id>` is the
   agent's id ([ORCHESTRATION](ORCHESTRATION.md) §7), or `human/<login>` for a human; it does not change until the
   end of the work. The issue's comments are **replayed in order**: the first claim wins, another `/claim` is

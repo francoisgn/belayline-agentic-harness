@@ -47,6 +47,11 @@ _rp = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_rp)
 API, PER_PAGE, linked_issues, FetchError, paged, labels_of = (_rp.API, _rp.PER_PAGE, _rp.linked_issues,
                                                               _rp.FetchError, _rp.paged, _rp._labels)
+# The claim commands are read by the sibling flow-metrics.py, as orch-state.py does (#292)
+_spec = importlib.util.spec_from_file_location("flow_metrics_shared", pathlib.Path(__file__).with_name("flow-metrics.py"))
+flow = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(flow)
+CLAIM_RE, RELEASE_RE, live_claim = flow.CLAIM_RE, flow.RELEASE_RE, flow.claim_replay
 
 STATUS_PREFIX, TYPE_PREFIX = "status: ", "type: "
 TRIAGE, READY, CLAIMED, BLOCKED = "status: needs-triage", "status: ready", "status: claimed", "status: blocked"
@@ -54,10 +59,7 @@ ON_HOLD, DECISION = "status: on-hold", "status: needs-decision"
 STATUSES = (TRIAGE, READY, CLAIMED, BLOCKED, ON_HOLD, DECISION)
 EPIC = "type: epic"
 EXEMPT = ("dependencies",)                        # as issue-hygiene.yml (`exempt-labels`)
-MEMBERS = ("OWNER", "MEMBER", "COLLABORATOR")
 STALE = datetime.timedelta(hours=24)
-CLAIM_RE = re.compile(r"^/claim[ \t]+(\S+)")
-RELEASE_RE = re.compile(r"^/(?:release|unclaim)(?:[ \t]+(\S+))?[ \t]*$")
 REF_RE = re.compile(r"(?<![\w/])#(\d{1,9})\b")   # `#n` of this repository, not `owner/repo#n`
 
 # Same parser as issue-hygiene.yml, between `// begin blocker` and `// end blocker` (a test feeds both the same bodies)
@@ -128,22 +130,6 @@ def collect(repo, http):
     for cs in comments.values():
         cs.sort(key=lambda c: c.get("created_at") or "")
     return items, comments, calls
-
-
-def live_claim(comments):
-    """(id, created_at) of the claim that holds after replaying the members' comments in order, or None."""
-    holder = None
-    for c in comments:
-        if c.get("author_association") not in MEMBERS:
-            continue
-        first = (c.get("body") or "").strip().splitlines()[:1]
-        first = first[0].strip() if first else ""
-        claim, release = CLAIM_RE.match(first), RELEASE_RE.match(first)
-        if claim and holder is None:
-            holder = (claim.group(1), c.get("created_at") or "")
-        elif release and holder and release.group(1) in (None, holder[0]):
-            holder = None
-    return holder
 
 
 def _time(text):
