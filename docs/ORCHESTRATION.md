@@ -146,7 +146,8 @@ Before moving the PR to "Ready for review":
   `.github/repo-settings.json` by a PR, let the `settings` job apply it (without that job, also turn on "Automatically
   delete head branches" in the repository's settings), then check that the live setting matches the file.
   - `python3 .harness/scripts/orch-state.py --leftovers --repo <owner/name>` (read-only, deletes nothing) lists the
-    remote branches of merged or closed PRs that are left, and reports a setting that differs from the file.
+    remote branches of merged or closed PRs that are left, every session's, and reports a setting that differs from
+    the file.
   - An environment that cannot delete a remote branch (a cloud session may be refused): say so when you
     create the branch, or at the first refusal; never work around it, push no throwaway branch from there, and hand the
     exact list to an agent that can delete.

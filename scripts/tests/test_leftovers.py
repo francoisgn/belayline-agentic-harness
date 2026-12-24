@@ -5,6 +5,7 @@ import json
 import pathlib
 import tempfile
 import unittest
+import urllib.parse
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("orch_state", ROOT / "scripts" / "orch-state.py")
@@ -30,7 +31,9 @@ def pull(number, ref, n, merged=True, base="master", repo=REPO):
 
 
 class Fake:
-    def __init__(self, branches=(), closed=(), opened=(), live=True, rules=None, fail=()):
+    def __init__(self, branches=(), closed=(), opened=(), live=True, rules=None, fail=(), late=(), answers=None,
+                 full_name=REPO, error="HTTP 500"):
+        self.late, self.answers, self.full_name, self.error = list(late), answers or {}, full_name, error
         self.data = {"branches": list(branches), "closed": list(closed), "open": list(opened)}
         self.live, self.rules, self.fail, self.calls = live, rules or {}, fail, []
 
@@ -39,22 +42,32 @@ class Fake:
         self.calls.append(path)
         for part in self.fail:
             if part in path:
-                raise st.FetchError(f"GET {path}: HTTP 500")
+                raise st.FetchError(f"GET {path}: {self.error}")
+        for part, answer in self.answers.items():
+            if part in path:
+                return answer
         if path == f"/repos/{REPO}":
-            info = {"full_name": REPO, "default_branch": "master"}
+            info = {"full_name": self.full_name, "default_branch": "master"}
             if self.live is not None:
                 info["delete_branch_on_merge"] = self.live
             return info
         if "/rules/branches/" in path:
             name = path.split("/rules/branches/")[1].split("?")[0]
             return [{"type": t} for t in self.rules.get(name, [])]
+        query = urllib.parse.parse_qs(path.partition("?")[2])
+        if "head" in query:   # one branch asked: `late` are the open PRs the paged list missed
+            owner, _, ref = query["head"][0].partition(":")
+            return [p for p in self.data["open"] + self.late if p["head"]["ref"] == ref and p["head"]["repo"]
+                    and p["head"]["repo"]["full_name"].split("/")[0].lower() == owner.lower()]
+        if "base" in query:
+            return [p for p in self.data["open"] + self.late if p["base"]["ref"] == query["base"][0]]
         kind = "branches" if "/branches?" in path else "closed" if "state=closed" in path else "open"
         page = int(path.rsplit("&page=", 1)[1])
         return self.data[kind][(page - 1) * 100:page * 100]
 
 
 class LeftoverTests(unittest.TestCase):
-    def check(self, http, config=None, declared=True, env=ENV):
+    def check(self, http, config=None, declared=True, env=ENV, settings=None):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             if config is not None:
@@ -63,14 +76,141 @@ class LeftoverTests(unittest.TestCase):
                 (root / ".harness" / "config.json").write_text(text, encoding="utf-8")
             if declared is not None:
                 (root / ".github").mkdir()
-                (root / ".github" / "repo-settings.json").write_text(
-                    json.dumps({"repository": {"delete_branch_on_merge": declared}}), encoding="utf-8")
+                text = settings or json.dumps({"repository": {"delete_branch_on_merge": declared}})
+                (root / ".github" / "repo-settings.json").write_text(text, encoding="utf-8")
             out = io.StringIO()
             code = st.run(["--leftovers", "--root", str(root)], http=http, env=env, out=out)
         return code, out.getvalue()
 
     def listed(self, out):
         return [line for line in out.splitlines() if line.startswith("- `")]
+
+    def one(self, **kw):
+        """`fix/a`, merged by PR 7 at its head."""
+        return Fake([branch("fix/a", 2)], [pull(7, "fix/a", 2)], **kw)
+
+    def test_any_ruleset_rule_leaves_the_branch_out_and_is_counted(self):
+        for rule in ("pull_request", "update", "non_fast_forward", "required_status_checks"):
+            code, out = self.check(self.one(rules={"fix/a": [rule]}))
+            self.assertEqual((code, self.listed(out)), (0, []), out)
+            self.assertIn("1 branch left out: a ruleset applies", out)
+            self.assertNotIn("No leftover", out)
+
+    def test_protected_branches_falls_back_as_guard_git_does(self):
+        http = Fake([branch("beta", 2)], [pull(7, "beta", 2)])
+        for value in ([], [1], "prod", None):
+            self.assertEqual(self.listed(self.check(http, config={"protected_branches": value})[1]), [], value)
+        self.assertEqual(self.listed(self.check(http)[1]), [])
+        mixed = Fake([branch("beta", 2), branch("prod", 3)], [pull(7, "beta", 2), pull(8, "prod", 3)])
+        self.assertEqual(self.listed(self.check(mixed, config={"protected_branches": ["prod", 1]})[1]), [])
+
+    def test_open_pull_request_missed_by_the_paged_list_is_found_before_listing(self):
+        for late in (pull(9, "fix/a", 2), pull(9, "other", 4, base="fix/a"),
+                     pull(9, "other", 4, base="fix/a", repo="someone/app")):
+            _, out = self.check(self.one(late=[late]))
+            self.assertEqual(self.listed(out), [], out)
+            self.assertIn("1 branch left out: an open pull request uses it", out)
+            self.assertNotIn("No leftover", out)
+
+    def test_unreadable_recheck_leaves_the_branch_out(self):
+        for part in ("&head=", "&base=", "/rules/"):
+            for http in (self.one(fail=(part,)), self.one(answers={part: {"message": "x"}}),
+                         self.one(answers={part: None})):
+                _, out = self.check(http)
+                self.assertEqual(self.listed(out), [], out)
+                self.assertIn("1 branch left out: its rulesets or pull requests could not be read", out)
+                self.assertNotIn("No leftover", out)
+
+    def test_candidates_past_the_limit_are_said_not_checked(self):
+        names = [f"b{i}" for i in range(150)]
+        http = Fake([branch(n, i + 1) for i, n in enumerate(names)],
+                    [pull(i + 1, n, i + 1) for i, n in enumerate(names)], rules={n: ["update"] for n in names})
+        _, out = self.check(http)
+        self.assertNotIn("No leftover", out)
+        self.assertNotIn("after deleting", out)
+        self.assertIn("100 branches left out: a ruleset applies", out)
+        self.assertIn("50 more, not checked", out)
+
+    def test_output_says_whose_branches_to_delete_and_what_to_check_first(self):
+        _, out = self.check(self.one())
+        self.assertIn("Delete only your own branches, unless the operator asked for all of them", out)
+        self.assertIn("head is still that sha", out)
+
+    def test_merged_into_another_branch_says_which(self):
+        http = Fake([branch("fix/a", 2)], [pull(7, "fix/a", 2, base="batch/x")])
+        self.assertEqual(self.listed(self.check(http)[1]), ["- `fix/a` `0000002` PR #7 merged into `batch/x`"])
+        self.assertIn("PR #7 merged into `master`", self.check(self.one(), config={"integration_branch": "dev"})[1])
+        http = Fake([branch("fix/a", 2)], [pull(7, "fix/a", 2, base="dev")])
+        self.assertEqual(self.listed(self.check(http, config={"integration_branch": "dev"})[1]),
+                         ["- `fix/a` `0000002` PR #7 merged"])
+
+    def test_of_several_pull_requests_the_merge_into_the_integration_branch_is_named(self):
+        closed = [pull(7, "fix/a", 2), pull(9, "fix/a", 2, merged=False), pull(11, "fix/a", 2, base="batch/x")]
+        _, out = self.check(Fake([branch("fix/a", 2)], closed))
+        self.assertEqual(self.listed(out), ["- `fix/a` `0000002` PR #7 merged"])
+        closed = [pull(11, "fix/a", 2, base="batch/x"), pull(13, "fix/a", 2, merged=False)]
+        _, out = self.check(Fake([branch("fix/a", 2)], closed))
+        self.assertIn("PR #11 merged into `batch/x`", out)
+
+    def test_cut_branch_list_gives_no_list(self):
+        branches = [branch(f"b{i}", i + 1) for i in range(st.MAX_PAGES * 100)]
+        code, out = self.check(Fake(branches, [pull(1, "b0", 1)]))
+        self.assertEqual((code, self.listed(out)), (2, []), out)
+        self.assertIn("too many", out)
+
+    def test_cut_closed_list_is_said(self):
+        closed = [pull(i + 1, f"c{i}", i + 1) for i in range(st.MAX_PAGES * 100)]
+        _, out = self.check(Fake([branch("wip", 2)], closed))
+        self.assertIn("older leftovers may be missing", out)
+        self.assertNotIn("No leftover", out)
+        self.assertNotIn("without a pull request", out)
+
+    def test_closed_pull_requests_are_read_before_open_ones(self):
+        http = self.one()
+        self.check(http)
+        lists = [c for c in http.calls if "/pulls?" in c and "head=" not in c and "base=" not in c]
+        self.assertIn("state=closed", lists[0])
+        self.assertIn("state=open", lists[-1])
+
+    def test_a_plan_without_rulesets_has_none_to_apply(self):
+        http = self.one(fail=("/rules/",), error="HTTP 403 Upgrade to GitHub Pro to enable this feature.")
+        self.assertEqual(len(self.listed(self.check(http)[1])), 1)
+
+    def test_unreadable_repository_exits_2_with_a_cut_and_defused_error(self):
+        for part in (f"/repos/{REPO}", "/branches?"):
+            code, out = self.check(self.one(fail=(part,), error="@someone " + "x" * 900))
+            self.assertEqual(code, 2, out)
+            self.assertNotIn("@someone", out)
+            self.assertNotIn("x" * 400, out)
+
+    def test_malformed_api_item_gives_a_note(self):
+        code, out = self.check(Fake([{"name": "fix/a"}]))
+        self.assertEqual(code, 2)
+        self.assertIn("Branches not listed", out)
+
+    def test_config_or_settings_file_that_is_not_an_object(self):
+        code, out = self.check(self.one(), config="[]")
+        self.assertEqual((code, self.listed(out)), (2, []), out)
+        code, out = self.check(self.one(), settings="[]")
+        self.assertEqual(code, 0)
+        self.assertIn("Setting not compared", out)
+
+    def test_repository_name_is_the_canonical_one_in_any_case(self):
+        http = Fake([branch("fix/a", 2)], [pull(7, "fix/a", 2, repo="NEW/App")], full_name="new/app",
+                    answers={"/repos/new/app/branches?": [branch("fix/a", 2)],
+                             "/repos/new/app/pulls?state=closed": [pull(7, "fix/a", 2, repo="NEW/App")],
+                             "/repos/new/app/pulls?state=open": [], "/repos/new/app/rules/": []})
+        _, out = self.check(http)
+        self.assertEqual(len(self.listed(out)), 1, out)
+        self.assertTrue(all("/repos/new/app/" in c for c in http.calls[1:]), http.calls)
+
+    def test_a_forks_open_pull_request_does_not_keep_our_branch(self):
+        _, out = self.check(self.one(opened=[pull(9, "fix/a", 5, repo="someone/app")]))
+        self.assertEqual(len(self.listed(out)), 1, out)
+
+    def test_open_pull_request_is_not_counted_as_without_one(self):
+        _, out = self.check(Fake([branch("fix/a", 2)], [], [pull(9, "fix/a", 2)]))
+        self.assertNotIn("without a pull request", out)
 
     def test_merged_or_closed_at_the_same_head_is_listed_with_sha_number_and_state(self):
         code, out = self.check(Fake([branch("master", 1), branch("fix/a", 2), branch("fix/b", 3)],

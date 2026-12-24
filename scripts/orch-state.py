@@ -26,8 +26,8 @@ Text from GitHub is written with `@` defused, so the State never mentions a pers
 
 Leftovers (`--leftovers`, #341): a separate, read-only mode (GETs only: it writes no comment and deletes nothing).
 It lists the remote branches whose PR is merged or closed at exactly the branch's head, never the default,
-integration or protected branches (config, branch protection, a ruleset that refuses deletion), nor the head or base
-of an open PR, and reports a live `delete_branch_on_merge` that differs from `.github/repo-settings.json`. At most
+integration or protected branches (`protected_branches` read as by guard-git.py, branch protection, any active rule of
+a ruleset), nor the head or base of an open PR (asked again for each branch just before listing it), and reports a live `delete_branch_on_merge` that differs from `.github/repo-settings.json`. At most
 MAX_PAGES pages per list and MAX_LEFTOVERS branches. A list it cannot read whole gives a note, never a partial
 guess. Off: `.harness/config.json` › `leftovers_check: false`.
 
@@ -72,8 +72,7 @@ MAX_PAGES = 50    # a bound, so a misbehaving API cannot loop forever
 MAX_ITEMS = 20    # lines per list before the oldest are linked
 MAX_CHARS = 6000  # the whole State: about 1.5 k tokens to read when resuming
 TITLE_CHARS = 60
-MAX_LEFTOVERS = 100   # leftover branches listed, and asked to the rulesets, in one run
-DEFAULT_PROTECTED = ["main", "master", "develop", "beta"]   # as guard-git.py
+MAX_LEFTOVERS = 100   # leftover candidates re-checked (rulesets, open PRs), so listed at most, in one run
 PLAIN_REF_RE = re.compile(r"(?!-)[A-Za-z0-9._/@+-]+")   # printable as is: no Markdown or shell meaning
 STATUS_PREFIX = "status: "
 CLAIMED, NEEDS_DECISION = "status: claimed", "status: needs-decision"
@@ -319,15 +318,49 @@ def _ref(name):
     return f"`{encoded}` (unusual name, percent-encoded)"
 
 
-def _protected_by_ruleset(repo, http, name):
-    """True or False from the rules that apply to the branch; None when they cannot be read."""
+def _protected_patterns(config):
+    """`protected_branches` by guard-git.py's own rule (an empty or malformed list: its defaults); the names written in
+    a malformed list are kept too. guard-git.py: ../hooks/ when vendored, ../plugins/harness/scripts/ in the harness."""
+    here = pathlib.Path(__file__).resolve().parent
+    paths = (here.parent / "hooks" / "guard-git.py", here.parent / "plugins" / "harness" / "scripts" / "guard-git.py")
+    try:
+        spec = importlib.util.spec_from_file_location("guard_git_shared", next(p for p in paths if p.is_file()))
+        guard = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(guard)
+        value = config.get("protected_branches")
+        patterns = guard._string_list(value, guard.DEFAULT_PROTECTED)
+    except (StopIteration, OSError, ImportError, SyntaxError, AttributeError) as e:
+        raise FetchError(f"protected branches unknown: guard-git.py not loaded ({e.__class__.__name__})") from None
+    return patterns + [x for x in value if isinstance(x, str)] if isinstance(value, list) else patterns
+
+
+def _left_out_because(repo, http, name):
+    """Why a candidate is not listed, or None. Asked just before listing it: an open PR can slip between two pages of
+    the whole list. Anything unreadable leaves the branch out."""
+    unread = "its rulesets or pull requests could not be read"
+    owner = repo.split("/")[0]
+    try:
+        for side, value in (("head", f"{owner}:{name}"), ("base", name)):
+            query = f"state=open&{side}={urllib.parse.quote(value, safe='')}&per_page={PER_PAGE}"
+            opened = http(f"/repos/{repo}/pulls?{query}")
+            if not isinstance(opened, list):
+                return unread
+            if opened:
+                return "an open pull request uses it"
+    except FetchError:
+        return unread
     try:
         rules = http(f"/repos/{repo}/rules/branches/{urllib.parse.quote(name, safe='/')}?per_page={PER_PAGE}")
-        return any(r.get("type") == "deletion" for r in rules)
     except FetchError as e:
-        return False if "Upgrade to GitHub" in str(e) else None   # a plan without rulesets has none to apply
-    except (TypeError, AttributeError):
-        return None
+        return None if "Upgrade to GitHub" in str(e) else unread   # a plan without rulesets has none to apply
+    if not isinstance(rules, list):
+        return unread
+    return "a ruleset applies" if rules else None
+
+
+def _merged_into(p):
+    """The base a merged PR went into ("unknown" if not said), None for a PR not merged."""
+    return ((p.get("base") or {}).get("ref") or "unknown") if p.get("merged_at") else None
 
 
 def branch_leftovers(repo, http, default, config):
@@ -344,41 +377,48 @@ def branch_leftovers(repo, http, default, config):
 
     kept = {default, config.get("integration_branch")} | {(p.get("base") or {}).get("ref") for p in opened}
     kept |= {p["head"]["ref"] for p in opened if own(p)}
-    patterns = config.get("protected_branches")
-    patterns = patterns if isinstance(patterns, list) else DEFAULT_PROTECTED
+    patterns = _protected_patterns(config)
+    integration = config.get("integration_branch") or default
     heads = {}
     for p in closed:
         if own(p):
             heads.setdefault(p["head"]["ref"], []).append(p)
-    used = set(heads) | {p["head"]["ref"] for p in opened if own(p)}
 
     found, orphans = [], 0
     for b in branches:
         name, head = b["name"], b["commit"]["sha"]
-        if name in kept or b.get("protected") or any(fnmatch.fnmatchcase(name, str(x)) for x in patterns):
+        if name in kept or b.get("protected") or any(fnmatch.fnmatchcase(name, x) for x in patterns):
             continue
-        orphans += name not in used
+        orphans += name not in heads   # a branch of an open PR is already kept
         same = [p for p in heads.get(name, []) if p["head"]["sha"] == head]   # another sha: reused since
         if same:
-            last = max(same, key=lambda p: (bool(p.get("merged_at")), p["number"]))
-            found.append((last["number"], name, head, "merged" if last.get("merged_at") else "closed without merge"))
+            last = max(same, key=lambda p: (_merged_into(p) == integration, bool(p.get("merged_at")), p["number"]))
+            state, into = "closed without merge", _merged_into(last)
+            if into is not None:
+                state = "merged" if into == integration else f"merged into {_ref(into)}"
+            found.append((last["number"], name, head, state))
 
-    lines, unknown = [], 0
+    lines, left = [], {}
     for number, name, head, state in sorted(found)[:MAX_LEFTOVERS]:
-        ruled = _protected_by_ruleset(repo, http, name)
-        unknown += ruled is None
-        if ruled is False:
+        why = _left_out_because(repo, http, name)
+        if why:
+            left[why] = left.get(why, 0) + 1
+        else:
             lines.append(f"- {_ref(name)} `{head[:7]}` PR #{number} {state}")
-    if not lines:
-        lines = ["No leftover branch found."]
+
+    listed, unchecked, cut = bool(lines), len(found) - MAX_LEFTOVERS, len(closed) >= MAX_PAGES * PER_PAGE
+    if listed:
+        lines += ["", "Delete only your own branches, unless the operator asked for all of them. Before deleting one, "
+                      "check that its head is still that sha; a PR closed without a merge only when superseded or "
+                      "abandoned on record (ORCHESTRATION.md §5)."]
     else:
-        lines += ["", "Before deleting one, check that its head is still that sha; a PR closed without a merge only when "
-                      "superseded or abandoned on record (ORCHESTRATION.md §5)."]
-    if len(found) > MAX_LEFTOVERS:
-        lines.append(f"… and {len(found) - MAX_LEFTOVERS} more, not checked: run again after deleting these.")
-    if unknown:
-        lines.append(f"{unknown} branch{'es' if unknown > 1 else ''} left out: its rulesets could not be read.")
-    if len(closed) >= MAX_PAGES * PER_PAGE:
+        partial = left or unchecked > 0 or cut
+        lines = ["No branch confirmed as leftover (see below)." if partial else "No leftover branch found."]
+    lines += [f"{n} branch{'es' if n > 1 else ''} left out: {why}." for why, n in sorted(left.items())]
+    if unchecked > 0:
+        again = ": run again after deleting these" if listed else ""
+        lines.append(f"… and {unchecked} more, not checked (at most {MAX_LEFTOVERS} a run){again}.")
+    if cut:
         lines.append("Closed pull requests: too many to read all, so older leftovers may be missing.")
     elif orphans:
         lines.append(f"For information: {orphans} branch{'es' if orphans > 1 else ''} without a pull request.")
