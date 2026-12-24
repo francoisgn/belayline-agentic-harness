@@ -1,6 +1,6 @@
 ---
 name: feedback-triage
-description: Turns a batch of test feedback (notes, screenshots, messages) into a `type: epic` umbrella issue with a tracking table and one labelled issue per point, without duplicates. Use when the operator pastes test feedback or a list of remarks.
+description: 'Turns a batch of test feedback (notes, screenshots, messages) into a `type: epic` umbrella issue with a tracking table and one labelled issue per point, without duplicates. Use when the operator pastes test feedback or a list of remarks.'
 argument-hint: "[reference prefix, e.g. Sim]"
 ---
 
