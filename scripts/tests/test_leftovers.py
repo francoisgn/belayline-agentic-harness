@@ -134,7 +134,10 @@ class LeftoverTests(unittest.TestCase):
     def test_output_says_whose_branches_to_delete_and_what_to_check_first(self):
         _, out = self.check(self.one())
         self.assertIn("Delete only your own branches, unless the operator asked for all of them", out)
-        self.assertIn("head is still that sha", out)
+        self.assertIn("head is still that sha and that no open PR uses it", out)
+
+    def test_a_run_leaves_no_bytecode_behind(self):   # a temporary file in every adopting project otherwise
+        self.assertTrue(st.sys.dont_write_bytecode)
 
     def test_merged_into_another_branch_says_which(self):
         http = Fake([branch("fix/a", 2)], [pull(7, "fix/a", 2, base="batch/x")])

@@ -62,6 +62,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+sys.dont_write_bytecode = True   # the modules loaded below must leave no __pycache__ in a project (#341)
+
 VERSION = "1"
 API = "https://api.github.com"
 MARKER = "<!-- harness:state -->"
@@ -409,7 +411,7 @@ def branch_leftovers(repo, http, default, config):
     listed, unchecked, cut = bool(lines), len(found) - MAX_LEFTOVERS, len(closed) >= MAX_PAGES * PER_PAGE
     if listed:
         lines += ["", "Delete only your own branches, unless the operator asked for all of them. Before deleting one, "
-                      "check that its head is still that sha; a PR closed without a merge only when superseded or "
+                      "check that its head is still that sha and that no open PR uses it; a PR closed without a merge only when superseded or "
                       "abandoned on record (ORCHESTRATION.md §5)."]
     else:
         partial = left or unchecked > 0 or cut
