@@ -60,8 +60,8 @@ class NotRunStepTests(unittest.TestCase):
         self.assertIn("abc1234", lines[0])
         self.assertIn("no complete review is confirmed for head abc1234", lines[0])
         self.assertIn("no complete review confirmed for head `abc1234`", summary.splitlines()[0])
-        self.assertNotIn("not reviewed", log + summary)   # a review may have been posted before the failure
-        self.assertIn("A review comment it may have posted before failing may be incomplete", summary)
+        self.assertNotIn("not reviewed", log + summary)
+        self.assertIn("no review comment is posted for this run", summary)
         self.assertNotIn("SECRET-PROMPT", log + summary)
         self.assertEqual(flow.verdict_matches(summary), [])
         return lines[0], summary
@@ -163,6 +163,31 @@ class NotRunStepTests(unittest.TestCase):
                 line, summary = self.warning(refused(f"bad {text} end", "unknown", None))
                 self.assertNotIn(secret or text, line + summary)
                 self.assertIn("***", line)
+
+    def test_redaction_stops_at_a_separator_and_passes_every_space(self):
+        line, _ = self.warning(refused("?token=opaque-value&page=2 token=other-value,next=3 Bearer  spaced-value",
+                                       "unknown", None))
+        for kept in ("&page=2", ",next=3"):
+            self.assertIn(kept, line)
+        for secret in ("opaque-value", "other-value", "spaced-value"):
+            self.assertNotIn(secret, line)
+
+    def test_the_bound_applies_to_the_redacted_text(self):
+        _, summary = self.warning(refused("Bearer " + "x" * 200 + " " + "y" * 500, "unknown", None))
+        quoted = [row for row in summary.splitlines() if row.startswith("    ")]
+        self.assertEqual(len(quoted[0]) - 4, 300)
+
+    def test_a_delimiter_across_the_bound_is_still_broken_up(self):
+        for delimiter in ("::", "##["):
+            for before in range(296, 301):
+                with self.subTest(delimiter=delimiter, before=before):
+                    line, _ = self.warning([{"type": "result", "subtype": "success", "is_error": True,
+                                             "result": "y" * before + delimiter + "tail"}])
+                    self.assertNotIn(delimiter, line[len("::warning::"):])
+
+    def test_a_billing_message_past_the_bound_still_gives_the_hint(self):
+        line, _ = self.warning(refused("y" * 400 + " Credit balance is too low", "unknown", None))
+        self.assertIn("engine: api", line)
 
     def test_a_token_named_in_prose_is_not_redacted(self):
         line, _ = self.warning(refused("OIDC token exchange failed", "unknown", None))
