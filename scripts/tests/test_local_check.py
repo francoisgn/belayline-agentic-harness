@@ -116,6 +116,33 @@ class Outcomes(unittest.TestCase):
         self.assert_result(proc, EXIT_INCOMPLETE, "INCOMPLETE")
         self.assertIn("no-such-tool-xyz", proc.stdout.split("Result:")[1])
 
+    def fake_tool(self, version):
+        bin_dir = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, bin_dir)
+        tool = bin_dir / "fakelint"
+        tool.write_text("#!/bin/sh\nprintf 'fakelint\\nversion: %s\\n'\n" % version)
+        tool.chmod(0o755)
+        return {"PATH": "%s:%s" % (bin_dir, os.environ["PATH"])}
+
+    def test_tool_older_than_required_is_incomplete_and_the_step_does_not_run(self):
+        for version in ("0.10.0", "0.9.0"):
+            with self.subTest(version=version):
+                proc = self.run_check(with_steps(step("lint", "exit 3", tools="fakelint>=0.11")),
+                                      env=self.fake_tool(version))
+                self.assert_result(proc, EXIT_INCOMPLETE, "INCOMPLETE")
+                self.assertIn("fakelint >= 0.11, found %s" % version, proc.stdout)
+
+    def test_tool_at_or_above_the_required_version_runs(self):
+        for version in ("0.11", "0.11.0", "0.100.1", "1.0.0"):
+            with self.subTest(version=version):
+                proc = self.run_check(with_steps(step("lint", "true", tools="fakelint>=0.11")),
+                                      env=self.fake_tool(version))
+                self.assert_result(proc, EXIT_OK, "OK")
+
+    def test_missing_versioned_tool_is_incomplete(self):
+        proc = self.run_check(with_steps(step("lint", "true", tools="no-such-tool-xyz>=1.0")))
+        self.assert_result(proc, EXIT_INCOMPLETE, "INCOMPLETE")
+
     def test_failure_wins_over_incomplete(self):
         proc = self.run_check(with_steps(step("bad", "false") + "\n" + step("x", "x", tools="no-such-tool-xyz")))
         self.assert_result(proc, EXIT_FAILED, "FAILED")
@@ -171,6 +198,10 @@ class HarnessScript(unittest.TestCase):
         ci = ci_steps(CI.read_text(encoding="utf-8"))
         drifted = ci_steps(CI.read_text(encoding="utf-8").replace("shellcheck scripts", "shellcheck -x scripts"))
         self.assertNotEqual(ci, drifted)
+
+    def test_shellcheck_step_requires_the_version_its_disables_need(self):
+        tools = {m.group(1): m.group(2) for m in STEP_RE.finditer(OWN.read_text(encoding="utf-8"))}
+        self.assertEqual(tools["ShellCheck"], "shellcheck>=0.11")
 
     def test_executable(self):
         for path in (OWN, TEMPLATE):

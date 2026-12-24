@@ -126,10 +126,11 @@ Workflow hygiene (checked by zizmor and by review):
 - never a `${{ … }}` coming from an event in a `run:`: go through `env:`;
 - never a `pull_request_target` that checks out the PR's code; every required check passes **without a secret**
   (fork PRs);
-- tools run in a container at a fixed version (`semgrep/semgrep:1.122.0`, `aquasec/trivy:0.62.1`,
-  `ghcr.io/gitleaks/gitleaks:v8.30.1`, `zizmor==1.31.1`) or a binary with a verified
-  SHA-256 digest (SwiftLint, actionlint 1.7.7: a GitHub Releases download, because anonymous Docker Hub pulls from
-  GitHub runners hit `429 Too Many Requests`; a service container image goes through `mirror.gcr.io/library/`);
+- tools run at a fixed version and never come from Docker Hub, whose anonymous pulls from GitHub runners hit
+  `429 Too Many Requests`: an image from another registry (`ghcr.io/aquasecurity/trivy:0.62.1` pinned by digest,
+  `ghcr.io/gitleaks/gitleaks:v8.30.1`), a package or binary with a verified SHA-256 digest (`semgrep==1.122.0` from
+  PyPI with a hash lock, actionlint 1.7.7 and SwiftLint from GitHub Releases) or `zizmor==1.31.1`; a service container
+  image goes through `mirror.gcr.io/library/`;
 - pre-commit: hook repositories frozen by SHA (Dependabot does not read this file: update by hand); no
   reformatting hook (test data stays byte for byte).
 
@@ -149,6 +150,17 @@ that file on public GitHub (23,276 repositories, January 2025 to 7 November 2026
 Full pipeline in one call: `security.yml` (Semgrep CE, Trivy `fs`, gitleaks, in one job; default Semgrep rules
 `p/default p/secrets p/github-actions`, add those of the language, e.g. `p/swift`); `docs-security.yml`
 for docs and workflows. Call both without doubling gitleaks (input `gitleaks: false` on one of them).
+
+**What `security.yml` needs and costs** (#270). Semgrep installs from PyPI into a Python 3.12 that the runner already
+has (tool cache, then `python3.12`; [image contents](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2604-Readme.md)),
+with no setup action. The install takes about 21 s, against about 9 s to pull the 1.34 GB image before it: about 12 s
+more per run, so at most one more billed minute (measured 2026-12-24 in a cloud container without a pip cache, not on
+a GitHub runner). A self-hosted runner (the workflow says `ubuntu-latest`) needs Linux x86_64, Docker (Trivy,
+gitleaks), Python 3.12 with `venv` and `ensurepip`, and access to PyPI, `ghcr.io` and the Semgrep registry; without
+that Python the job is red and says that nothing was scanned.
+GitHub keeps the five most used Python versions on its images
+([policy](https://github.com/actions/runner-images/blob/main/README.md)): the day 3.12 leaves, a pin to an older release
+turns red until it is updated, so the lock must move to a newer Python before that.
 
 **Accepted advisories** (input `trivy-ignorefile` of `security.yml`, default empty: no ignore file). A project that
 accepts an advisory, for example one fixed only in a major version its framework cannot take yet, records it in its
