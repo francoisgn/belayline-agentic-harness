@@ -5,6 +5,7 @@
   before running it (the `run:` blocks are checked with the runner's shellcheck). `scripts/actionlint.sh` does the
   same for this repository's CI; `scripts/local-check.sh` uses an `actionlint` and a `shellcheck` on PATH and reports
   INCOMPLETE without either, never green.
-  **Action**: bump your pin of the reusable workflows (`uses: …/docs-security.yml@<sha>`) to a commit with this
-  change to escape the Docker Hub 429s. A project with its own `local-check.sh` that runs actionlint through docker
-  can install the `actionlint` binary and run it directly.
+  **Action**: run `/harness-update` to the release that carries this change; it moves your pin of the reusable
+  workflows. Only if the 429s block you before that release, pin `docs-security.yml` by hand to a `master` commit with
+  the change. A project with its own `local-check.sh` that runs actionlint through docker can install the `actionlint`
+  binary and run it directly.

@@ -107,15 +107,19 @@ jobs:
         if: ${{ !cancelled() && inputs.zizmor }}
         run: pipx run zizmor==1.31.1 --offline --min-severity low .github/workflows
 
-      - name: Install actionlint 1.7.7 (release binary, sha256 verified)
+      # The one place of the harness where actionlint's version and sha256 are written: scripts/actionlint.sh reads them
+      # from here (this workflow runs in the adopter's checkout, so it cannot read them from a file of the harness).
+      - name: Install actionlint (release binary, sha256 verified)
         if: ${{ !cancelled() && inputs.actionlint }}
         env:
+          ACTIONLINT_VERSION: 1.7.7
           ACTIONLINT_SHA256: 023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757  # actionlint_1.7.7_checksums.txt of the v1.7.7 release
         # A GitHub Releases download, not the Docker Hub image: anonymous Docker Hub pulls from GitHub runners hit
         # 429 Too Many Requests. Checksum verified before extraction, never piped to a shell.
         run: |
-          curl -sSfL -o "$RUNNER_TEMP/actionlint.tar.gz" https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz
-          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c -
+          URL="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -sSfL -o "$RUNNER_TEMP/actionlint.tar.gz" "$URL" || { echo "::error::actionlint could not be downloaded"; exit 1; }
+          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c - || { echo "::error::actionlint: sha256 mismatch"; exit 1; }
           mkdir -p "$RUNNER_TEMP/actionlint-bin"
           tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP/actionlint-bin" actionlint
           echo "$RUNNER_TEMP/actionlint-bin" >> "$GITHUB_PATH"

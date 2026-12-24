@@ -13,8 +13,9 @@
 #   step "<CI step name>" "<tools>" "<paths>" <<'CMD'
 #   <the command, as in the workflow's run:>
 #   CMD
-# <tools>: commands that must exist (`docker` also needs a running daemon); `os:<uname -s>` (os:Darwin) limits the
-#          step to that host, it is skipped elsewhere and the result is INCOMPLETE.
+# <tools>: commands that must exist (`docker` also needs a running daemon); `<cmd>>=<version>` (shellcheck>=0.11) also
+#          requires that version or later, read from `<cmd> --version`; `os:<uname -s>` (os:Darwin) limits the step to
+#          that host, it is skipped elsewhere and the result is INCOMPLETE.
 # <paths>: space-separated globs of the files the step checks, used by --quick ("" = the step always runs).
 set -uo pipefail
 
@@ -71,9 +72,18 @@ touches() {
   return 1
 }
 
+# Is dotted version $1 at least $2? Numeric, part by part.
+# shellcheck disable=SC2329 # called by step
+at_least() {
+  awk -v have="$1" -v want="$2" 'BEGIN {
+    n = split(have, h, "."); m = split(want, w, ".")
+    for (i = 1; i <= (n > m ? n : m); i++) if (h[i] + 0 != w[i] + 0) exit !(h[i] + 0 > w[i] + 0)
+    exit 0 }'
+}
+
 # shellcheck disable=SC2329 # called from the steps region, empty in the skeleton
 step() {
-  local name="$1" tools="$2" paths="$3" cmd tool host="" list missing=() rc
+  local name="$1" tools="$2" paths="$3" cmd tool have host="" list missing=() rc
   cmd="$(cat)"
   COUNT=$((COUNT + 1))
   if [ "$MODE" = quick ] && [ -n "$paths" ] && ! touches "$paths"; then
@@ -87,6 +97,12 @@ step() {
       docker)
         if ! command -v docker >/dev/null 2>&1; then missing+=(docker)
         elif ! docker info >/dev/null 2>&1; then missing+=("docker daemon"); fi ;;
+      *">="*)
+        if ! command -v "${tool%%>=*}" >/dev/null 2>&1; then missing+=("${tool%%>=*}")
+        else
+          have="$("${tool%%>=*}" --version 2>&1 | grep -oE '[0-9]+(\.[0-9]+)+' | head -n 1)"
+          at_least "$have" "${tool#*>=}" || missing+=("${tool%%>=*} >= ${tool#*>=}, found ${have:-unknown}")
+        fi ;;
       *) command -v "$tool" >/dev/null 2>&1 || missing+=("$tool") ;;
     esac
   done
@@ -148,7 +164,7 @@ CMD
 step "Harness README meets the standard it asks for (README-STANDARD.md)" "python3" "README.md docs/* scripts/readme-check.py" <<'CMD'
 python3 scripts/readme-check.py
 CMD
-step "ShellCheck" "shellcheck" "*.sh" <<'CMD'
+step "ShellCheck" "shellcheck>=0.11" "*.sh" <<'CMD'
 shellcheck scripts/*.sh scripts/tests/*.sh plugins/harness/scripts/*.sh templates/scripts/*.sh
 CMD
 step "Python (hook syntax)" "python3" "*.py" <<'CMD'
