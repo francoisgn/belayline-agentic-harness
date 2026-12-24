@@ -43,7 +43,7 @@ def disagreements(files, version, sha256, images):
             if got != sha256:
                 bad.append("%s: actionlint sha256 %s" % (path, got))
         for name, ref in images.items():
-            for got in re.findall(r"\b[\w./-]*%s:v?(\d+\.\d+\.\d+(?:@sha256:[0-9a-f]+)?)" % name, text):
+            for got in re.findall(r"(?i)\b[\w./-]*%s(?::|==|/| )v?(\d+\.\d+\.\d+(?:@sha256:[0-9a-f]+)?)" % name, text):
                 if got.split("@")[0] != ref:
                     bad.append("%s: %s %s" % (path, name, got))
     return bad
@@ -68,6 +68,10 @@ class SingleSourceTest(unittest.TestCase):
     def test_the_sha256_is_written_once(self):
         self.assertEqual([p for p, t in self.files.items() if self.sha256 in t], [SOURCE])
         self.assertEqual(self.files[SOURCE].count(self.sha256), 1)
+
+    def test_every_written_form_of_a_semgrep_copy_is_compared(self):
+        files = {"x": "semgrep==9.9.9\nSemgrep 9.9.9\nhttps://pypi.org/project/semgrep/9.9.9/\nsemgrep:9.9.9\n"}
+        self.assertEqual(len(disagreements(files, self.version, self.sha256, self.images)), 4)
 
     def test_a_disagreeing_copy_is_reported(self):
         files = {"x": "actionlint 9.9.9\nACTIONLINT_SHA256=%s\nimage aquasec/trivy:9.9.9\n"

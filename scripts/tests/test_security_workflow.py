@@ -15,6 +15,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import textwrap
 import unittest
@@ -190,14 +191,25 @@ class SemgrepLockTest(unittest.TestCase):
     def test_the_lock_source_is_cited(self):
         self.assertIn("https://pypi.org/project/semgrep/1.122.0/", WORKFLOW.read_text(encoding="utf-8"))
 
+    def test_the_trivy_advisory_is_cited(self):
+        self.assertIn("https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23",
+                      WORKFLOW.read_text(encoding="utf-8"))
+
 
 FAKE_PYTHON = """#!/bin/bash
-# `python -I -m venv DIR`: a venv whose python records pip calls and whose semgrep records its arguments.
+# The interpreter check (`-I -c CODE`) runs CODE under the version in FAKE_VERSION. `-I -m venv DIR` makes a venv whose
+# python records each pip call (and the requirements file it reads) and whose semgrep records its arguments.
+printf '%s %s\\n' "$0" "$*" >> "$PY_LOG"
+if [ "$2" = -c ]; then
+  exec "$REAL_PYTHON" -I -c "import sys; sys.version_info = ($FAKE_VERSION, 0); exec(sys.argv[1])" "$3"
+fi
 dir="${@: -1}"
 mkdir -p "$dir/bin"
 cat > "$dir/bin/python" <<'PY'
 #!/bin/bash
 printf '%s\\n' "$*" >> "$PIP_LOG"
+for last; do :; done
+cat "$last" >> "$PIP_LOG.files.$(wc -l < "$PIP_LOG")"
 exit "${PIP_STATUS:-0}"
 PY
 cat > "$dir/bin/semgrep" <<'SG'
@@ -214,21 +226,42 @@ class SemgrepStepTest(unittest.TestCase):
     def setUp(self):
         self.tmp = pathlib.Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.python = self.tmp / "python3.12"
-        self.python.write_text(FAKE_PYTHON)
-        self.python.chmod(0o755)
-        (self.tmp / "work").mkdir()
-        (self.tmp / "runner").mkdir()
+        for name in ("work", "runner", "tools", "path"):
+            (self.tmp / name).mkdir()
+        # A closed PATH: the machine's own python3.12 must not be found.
+        for tool in ("bash", "cat", "chmod", "grep", "mkdir", "sort", "wc"):
+            os.symlink(shutil.which(tool), self.tmp / "path" / tool)
+        self.python = self.cached("3.12.16")
         self.log = self.tmp / "semgrep.args"
         self.pip = self.tmp / "pip.log"
+        self.py = self.tmp / "python.log"
+
+    def fake(self, path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(FAKE_PYTHON)
+        path.chmod(0o755)
+        return path
+
+    def cached(self, version):
+        return self.fake(self.tmp / "tools" / "Python" / version / "x64" / "bin" / "python3.12")
 
     def run_step(self, **env):
-        e = dict(os.environ, CONFIGS="p/default p/secrets", PYTHON=str(self.python),
-                 RUNNER_TEMP=str(self.tmp / "runner"), STUB_LOG=str(self.log), PIP_LOG=str(self.pip))
+        e = dict(os.environ, CONFIGS="p/default p/secrets", RUNNER_TOOL_CACHE=str(self.tmp / "tools"),
+                 RUNNER_TEMP=str(self.tmp / "runner"), STUB_LOG=str(self.log), PIP_LOG=str(self.pip),
+                 PY_LOG=str(self.py), REAL_PYTHON=sys.executable, FAKE_VERSION="3, 12", PATH=str(self.tmp / "path"))
         e.update(env)
         script = self.tmp / "step.sh"
         script.write_text(step_script(SEMGREP_STEP))
         return subprocess.run([BASH, "-e", str(script)], cwd=self.tmp / "work", env=e, capture_output=True, text=True)
+
+    def interpreters(self):
+        return [line.split()[0] for line in self.py.read_text().splitlines() if " -m venv " in line]
+
+    def assert_nothing_scanned(self, r):
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("::error::", r.stdout)
+        self.assertIn("nothing was scanned", r.stdout)
+        self.assertFalse(self.log.exists())
 
     def test_scan_arguments_are_unchanged_and_every_install_checks_hashes(self):
         r = self.run_step()
@@ -237,28 +270,69 @@ class SemgrepStepTest(unittest.TestCase):
                          ["scan", "--config", "p/default", "--config", "p/secrets", "--error", "--metrics=off",
                           "--disable-version-check"])
         calls = self.pip.read_text().splitlines()
-        self.assertTrue(calls)
+        self.assertEqual(len(calls), 2)
         for call in calls:
             self.assertIn("--require-hashes", call)
             self.assertIn("--no-deps", call)
             self.assertTrue(call.startswith("-I -m pip "), "run from the checkout: isolated mode")
         self.assertEqual(list((self.tmp / "work").iterdir()), [], "nothing written into the scanned checkout")
 
+    def test_the_interpreter_is_always_isolated_from_the_checkout(self):
+        self.assertEqual(self.run_step().returncode, 0)
+        for line in self.py.read_text().splitlines():
+            self.assertEqual(line.split()[1], "-I", line)
+
+    def test_the_build_tool_is_the_pinned_one(self):
+        self.assertEqual(self.run_step().returncode, 0)
+        first, second = self.pip.read_text().splitlines()
+        build = (self.tmp / "pip.log.files.1").read_text().splitlines()
+        self.assertEqual(len(build), 1)
+        self.assertTrue(build[0].startswith("setuptools=="), build)
+        self.assertNotIn("--no-build-isolation", first)
+        self.assertIn("--no-build-isolation", second, "an isolated build fetches unpinned build tools")
+
+    def test_old_container_paths_of_local_rules_still_work(self):
+        r = self.run_step(CONFIGS="/src/rules /src /src/ /src/a/b.yml rules ./rules p/default /srcery/x")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.log.read_text().splitlines()[2:-3:2],
+                         ["./rules", ".", "./", "./a/b.yml", "rules", "./rules", "p/default", "/srcery/x"])
+
     def test_findings_still_fail_the_step(self):
         self.assertEqual(self.run_step(STUB_STATUS="1").returncode, 1)
 
     def test_failed_download_or_checksum_is_an_error_and_nothing_is_scanned(self):
-        r = self.run_step(PIP_STATUS="1")
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("::error::", r.stdout)
-        self.assertIn("nothing was scanned", r.stdout)
-        self.assertFalse(self.log.exists())
+        self.assert_nothing_scanned(self.run_step(PIP_STATUS="1"))
+
+    def test_the_newest_python_312_of_the_tool_cache_is_used(self):
+        shutil.rmtree(self.tmp / "tools" / "Python")
+        self.cached("3.12.2")
+        newest = self.cached("3.12.9")  # after 3.12.2 in the order of the shell's glob
+        self.fake(self.tmp / "path" / "python3.12")
+        self.assertEqual(self.run_step().returncode, 0)
+        self.assertEqual(self.interpreters(), [str(newest)])
+
+    def test_python312_on_the_path_when_the_tool_cache_has_none(self):
+        on_path = self.fake(self.tmp / "path" / "python3.12")
+        for cache in (str(self.tmp / "empty"), ""):
+            with self.subTest(cache=cache):
+                self.py.unlink(missing_ok=True)
+                self.pip.unlink(missing_ok=True)
+                r = self.run_step(RUNNER_TOOL_CACHE=cache)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertEqual(self.interpreters(), [str(on_path)])
 
     def test_no_python_is_an_error(self):
-        r = self.run_step(PYTHON="")
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("::error::", r.stdout)
-        self.assertFalse(self.log.exists())
+        self.assert_nothing_scanned(self.run_step(RUNNER_TOOL_CACHE=str(self.tmp / "empty")))
+
+    def test_another_python_version_is_not_used(self):
+        for version in ("3, 11", "3, 13"):
+            with self.subTest(version=version):
+                self.assert_nothing_scanned(self.run_step(FAKE_VERSION=version))
+
+    def test_no_action_beyond_checkout(self):
+        # An adopter that lists the allowed actions changes nothing to move to this release.
+        uses = re.findall(r"(?m)^\s*(?:- )?uses:\s*([^@\s]+)@", WORKFLOW.read_text(encoding="utf-8"))
+        self.assertEqual(uses, ["actions/checkout"])
 
 
 if __name__ == "__main__":

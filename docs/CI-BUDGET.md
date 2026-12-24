@@ -151,6 +151,14 @@ Full pipeline in one call: `security.yml` (Semgrep CE, Trivy `fs`, gitleaks, in 
 `p/default p/secrets p/github-actions`, add those of the language, e.g. `p/swift`); `docs-security.yml`
 for docs and workflows. Call both without doubling gitleaks (input `gitleaks: false` on one of them).
 
+**What `security.yml` needs and costs** (#270). Semgrep installs from PyPI into a Python 3.12 that the runner already
+has (tool cache, then `python3.12`; [image contents](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2604-Readme.md)),
+with no setup action. The install takes about 21 s, against about 9 s to pull the 1.34 GB image before it: about 12 s
+more per run, so at most one more billed minute (measured 2026-12-24 in a cloud container without a pip cache, not on
+a GitHub runner). A self-hosted runner (the workflow says `ubuntu-latest`) needs Linux x86_64, Docker (Trivy,
+gitleaks), Python 3.12 with `venv` and `ensurepip`, and access to PyPI, `ghcr.io` and the Semgrep registry; without
+that Python the job is red and says that nothing was scanned.
+
 **Accepted advisories** (input `trivy-ignorefile` of `security.yml`, default empty: no ignore file). A project that
 accepts an advisory, for example one fixed only in a major version its framework cannot take yet, records it in its
 audit script; Trivy does not read that exception and keeps the job red on every PR and every weekly run, where a new

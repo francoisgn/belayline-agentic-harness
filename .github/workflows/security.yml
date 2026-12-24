@@ -57,16 +57,6 @@ jobs:
           persist-credentials: false
           fetch-depth: 0   # gitleaks reads the history
 
-      # Python for Semgrep: the version of the lock below, whatever the runner image; `python-path` only, the job's
-      # environment is left unchanged.
-      - name: SAST · Python for Semgrep
-        id: semgrep-python
-        if: ${{ !cancelled() && inputs.semgrep }}
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
-        with:
-          python-version: "3.12"
-          update-environment: false
-
       # Named registry rules (`p/…`): usable without metrics; `--config auto` would require them (to confirm on the
       # first real run, otherwise switch to --metrics=auto).
       # Semgrep CE comes from PyPI, not the Docker Hub image: anonymous Docker Hub pulls from GitHub runners hit 429
@@ -74,15 +64,36 @@ jobs:
       # holds the package set of the semgrep/semgrep:1.122.0 image, one sha256 each (the Linux x86_64 wheel; peewee has
       # no wheel: its source archive, built with the pinned setuptools), checked by pip before anything is installed.
       # Files and digests: https://pypi.org/project/semgrep/1.122.0/#files and the same page of each package.
-      # A version bump regenerates the whole lock.
+      # Python 3.12, the version of the lock: no setup action (an adopter that lists allowed actions changes nothing).
+      # The newest one of the runner's tool cache, then `python3.12` on PATH; GitHub lists both in its image contents
+      # (https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2604-Readme.md, `ubuntu-latest`, and
+      # Ubuntu2404-Readme.md). None found: the step fails. A self-hosted runner: docs/CI-BUDGET.md §3.
+      # A version bump regenerates the whole lock. rpds-py is 0.22.3, not the image's 0.22.1, which is yanked on PyPI.
+      # On Linux x86_64, with X the new version, in an empty directory outside any checkout:
+      #   docker run --rm --entrypoint python3 semgrep/semgrep:X -c 'from importlib.metadata import distributions as d
+      #   print(*sorted({p.metadata["Name"] + "==" + p.version for p in d()}), sep="\n")' > image.txt
+      #   python3.12 -m venv v && v/bin/python -m pip install --quiet --dry-run --ignore-installed --report report.json \
+      #     -c image.txt semgrep==X setuptools   # pip warns of a yanked version: raise it in image.txt, run again
+      #   v/bin/python -c 'import json, re
+      #   for i in json.load(open("report.json"))["install"]:
+      #       n = re.sub("[-_.]+", "-", i["metadata"]["name"]).lower()
+      #       h = i["download_info"]["archive_info"]["hashes"]["sha256"]
+      #       print(n + "==" + i["metadata"]["version"], "--hash=sha256:" + h)' | LC_ALL=C sort
       - name: SAST · Semgrep CE
         if: ${{ !cancelled() && inputs.semgrep }}
         env:
           CONFIGS: ${{ inputs.semgrep-configs }}
-          PYTHON: ${{ steps.semgrep-python.outputs.python-path }}
         run: |
+          PYTHON=""
+          while IFS= read -r p; do
+            if [ -x "$p" ] && "$p" -I -c 'import ensurepip, sys, venv; sys.exit(sys.version_info[:2] != (3, 12))'; then
+              PYTHON="$p"
+              break
+            fi
+          done < <(printf '%s\n' "${RUNNER_TOOL_CACHE:-}"/Python/3.12.*/x64/bin/python3.12 | sort -rV
+                   command -v python3.12)
           if [ -z "$PYTHON" ]; then
-            echo "::error::Semgrep: no Python 3.12 (see the step above); nothing was scanned"
+            echo "::error::Semgrep: no Python 3.12 with venv in the tool cache or on PATH: nothing was scanned"
             exit 1
           fi
           REQ="$RUNNER_TEMP/semgrep-requirements.txt"
@@ -124,7 +135,7 @@ jobs:
           referencing==0.35.1 --hash=sha256:eda6d3234d62814d1c64e305c1331c9a3a6132da475ab6382eaa997b21ee75de
           requests==2.32.3 --hash=sha256:70761cfe03c773ceb22aa2f671b4757976145175cdfca038c02654d061d6dcc6
           rich==13.5.3 --hash=sha256:9257b468badc3d347e146a4faa268ff229039d4c2d176ab0cffb4c4fbc73d5d9
-          rpds-py==0.22.1 --hash=sha256:d280b4bf09f719b89fd9aab3b71067acc0d0449b7d1eba99a2ade4939cef8296
+          rpds-py==0.22.3 --hash=sha256:e67ba3c290821343c192f7eae1d8fd5999ca2dc99994114643e2f2d3e6138b15
           ruamel-yaml==0.18.10 --hash=sha256:30f22513ab2301b3d2b577adc121c6471f28734d3d9728581245f1e76468b4f1
           ruamel-yaml-clib==0.2.8 --hash=sha256:d176b57452ab5b7028ac47e7b3cf644bcfdc8cacfecf7e71759f7f51a59e5c92
           semgrep==1.122.0 --hash=sha256:42fe84f4fbd60a6338437328af933405d9b4e2b8e12bc7a4aceea8d22650311e
@@ -145,12 +156,23 @@ jobs:
             exit 1
           fi
           ARGS=()
-          for c in $CONFIGS; do ARGS+=(--config "$c"); done
+          # The Docker image mounted the repository at /src: a local rules path written that way still works.
+          for c in $CONFIGS; do
+            case "$c" in
+              /src) c=. ;;
+              /src/*) c="./${c#/src/}" ;;
+            esac
+            ARGS+=(--config "$c")
+          done
           PATH="$VENV/bin:$PATH" semgrep scan "${ARGS[@]}" --error --metrics=off --disable-version-check
 
       # The same image as Docker Hub's aquasec/trivy:0.62.1 (same digest), from ghcr.io, which has no anonymous pull
       # limit: https://github.com/aquasecurity/trivy/pkgs/container/trivy. Docker checks the digest on the pull. No
-      # release binary: the files of the v0.62.1 GitHub release answer 404 (read 2026-12-24).
+      # release binary: the files of the v0.62.1 GitHub release answer 404 (read 2026-12-24). In the March 2026
+      # compromise of the Trivy repository the attacker deleted releases v0.27.0 to v0.69.1
+      # (https://snyk.io/articles/trivy-github-actions-supply-chain-compromise/). The project's advisory lists
+      # "v0.69.3 or earlier" and "images referenced by digest" as not affected (read 2026-12-24):
+      # https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23
       - name: SCA · Trivy (dependencies)
         if: ${{ !cancelled() && inputs.trivy }}
         env:
