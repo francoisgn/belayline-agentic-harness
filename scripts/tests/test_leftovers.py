@@ -126,7 +126,8 @@ class LeftoverTests(unittest.TestCase):
 
     def test_in_a_fork_a_branch_with_an_open_pull_request_upstream_is_left_out(self):   # #348
         upstream = "/repos/up/app/pulls?state=open&head=acme%3Afix%2Fa&"
-        repo = {"full_name": REPO, "default_branch": "master", "fork": True, "parent": {"full_name": "up/app"}}
+        repo = {"full_name": REPO, "default_branch": "master", "fork": True, "parent": {"full_name": "up/app"},
+                "source": {"full_name": "up/app"}}
         _, out = self.check(self.one(answers={upstream: [pull(9, "fix/a", 2)]}), declared=None)
         self.assertEqual(len(self.listed(out)), 1, out)   # not a fork: the parent is not asked
         for answer, why in (([pull(9, "fix/a", 2)], "an open pull request uses it"),
@@ -139,7 +140,10 @@ class LeftoverTests(unittest.TestCase):
         self.assertEqual(len(self.listed(self.check(http)[1])), 1)
         _, out = self.check(self.one(repository={"full_name": REPO, "default_branch": "master", "fork": True}))
         self.assertEqual(self.listed(out), [], out)
-        self.assertIn("1 branch left out: this fork's parent is not said", out)
+        self.assertIn("1 branch left out: this fork's parent or root repository is not said", out)
+        _, out = self.check(self.one(answers={"/repos/up/app/pulls?": []}, repository={   # the root is not said
+            "full_name": REPO, "default_branch": "master", "fork": True, "parent": {"full_name": "up/app"}}))
+        self.assertEqual(self.listed(out), [], out)
 
     def test_in_a_fork_of_a_fork_the_root_repository_is_asked_too(self):   # #348
         root = "/repos/root/app/pulls?state=open&head=acme%3Afix%2Fa&"

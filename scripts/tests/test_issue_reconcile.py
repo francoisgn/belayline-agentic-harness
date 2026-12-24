@@ -49,7 +49,8 @@ def run(argv, http, env=ENV):
 
 class SiblingTests(unittest.TestCase):
     def test_a_missing_or_older_flow_metrics_is_said_and_exits_2(self):
-        for older in (None, "CLAIM_RE = RELEASE_RE = None\n"):
+        for older in (None, "CLAIM_RE = RELEASE_RE = None\n", "def broken(:\n", "<<<<<<< ours\n", "import no_such_module\n",
+                      "x = 1\0\n"):
             with self.subTest(older=older), tempfile.TemporaryDirectory() as tmp:
                 for name in ("issue-reconcile.py", "readme-progress.py", "pr-issue-line.py"):
                     shutil.copy(ROOT / "scripts" / name, tmp)

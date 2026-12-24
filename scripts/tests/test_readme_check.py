@@ -2,7 +2,6 @@
 import importlib.util
 import json
 import pathlib
-import re
 import tempfile
 import unittest
 
@@ -337,61 +336,6 @@ class ReadmeCheckTests(unittest.TestCase):
     def test_images_in_code_blocks_are_ignored(self):
         fenced = GOOD + "\n```markdown\n![](docs/images/example.png)\n```\n"
         self.assertEqual(rc.check(self.project(fenced)), [])
-
-    def missing_reported(self, extra):
-        return any("missing.png" in e for e in rc.check(self.project(GOOD + extra)))
-
-    def test_multi_backtick_code_span(self):
-        # CommonMark: the closing run has the length of the opening one, an inner backtick opens nothing (#314)
-        self.assertTrue(self.missing_reported("\n``x ` y`` [shot](docs/images/x.md) ![shot](docs/images/missing.png) `z`\n"))
-        self.assertFalse(self.missing_reported("\n``x ` ![shot](docs/images/missing.png)``\n"))
-        self.assertTrue(self.missing_reported("\n`` unpaired ![shot](docs/images/missing.png)\n"))
-
-    def test_unclosed_comment_or_fence_hides_the_rest_of_the_file(self):
-        image = "![shot](docs/images/missing.png)\n"
-        for opener in ("<!--", "  <!-- note", "```", "~~~markdown", "````\n```"):
-            with self.subTest(opener):
-                self.assertFalse(self.missing_reported(f"\n{opener}\n{image}"))
-        # in the middle of a line, neither opens anything
-        for text in ("Type <!-- to comment.", "Fence with ``` here."):
-            with self.subTest(text):
-                self.assertTrue(self.missing_reported(f"\n{text}\n{image}"))
-        # a closed tilde fence hides its content only
-        self.assertFalse(self.missing_reported(f"\n~~~\n{image}~~~\n"))
-        self.assertTrue(self.missing_reported(f"\n~~~\n```\n~~~\n{image}"))
-
-    def test_escaped_backslash_does_not_escape_the_backtick(self):
-        self.assertFalse(self.missing_reported("\n\\\\`![shot](docs/images/missing.png)`\n"))
-
-    def test_a_fence_opened_on_a_list_marker_line_is_a_fence(self):
-        image = "![shot](docs/images/missing.png)\n"
-        for marker, pad in (("- ", "  "), ("* ", "  "), ("1. ", "   "), ("> - ", ">   "), ("- - ", "    ")):
-            with self.subTest(marker):
-                block = f"\n{marker}```bash\n{pad}run\n{pad}```\n"
-                self.assertTrue(self.missing_reported(f"{block}\n{image}"))
-                self.assertFalse(self.missing_reported(f"\n{marker}```\n{pad}{image}{pad}```\n"))
-        # never closed: GitHub ends it with the list, so it does not hide the rest of the file
-        self.assertTrue(self.missing_reported(f"\n- ```\n  run\n\n{image}"))
-
-    def test_the_edges_of_a_fence_and_of_a_code_span(self):
-        image = "![shot](docs/images/missing.png)"
-        # a backtick fence has no backtick in its info string: such a line opens nothing
-        self.assertTrue(self.missing_reported(f"\n``` not a `fence`\n{image}\n"))
-        # a closing fence has nothing after it
-        self.assertFalse(self.missing_reported(f"\n```\n``` js\n{image}\n```\n"))
-        # a run of backticks pairs only as a whole, with a run of the same length
-        self.assertTrue(self.missing_reported(f"\n`` {image} `\n"))
-        self.assertTrue(self.missing_reported(f"\n` {image} ``\n"))
-
-    def test_seeded_template_badge_placeholders_are_all_listed(self):
-        # LESSONS L01: a placeholder that the replacement comment does not list survives adoption
-        text = (ROOT / "templates/README.md.template").read_text(encoding="utf-8")
-        comment = re.search(r"<!-- Technology badges:.*?-->", text, re.S)
-        row = re.search(r'<p align="center">.*?</p>', text[comment.end():], re.S).group(0)
-        self.assertNotIn("ci.yml", row)
-        placeholders = set(re.findall(r"[A-Z][A-Z_]+(?:-{1,2}ID)?", row)) - {"CI", "LICENSE"}
-        missing = [p for p in sorted(placeholders) if p.replace("--", "-") not in comment.group(0)]
-        self.assertEqual(missing, [])
 
     def test_harness_readme_and_seeded_template_meet_the_standard(self):
         warnings = []

@@ -54,8 +54,8 @@ try:
     flow = importlib.util.module_from_spec(_spec)
     _spec.loader.exec_module(flow)
     CLAIM_RE, RELEASE_RE, live_claim = flow.CLAIM_RE, flow.RELEASE_RE, flow.claim_replay
-except (OSError, AttributeError) as e:   # absent or older: exit 2, not the 1 of "labels differ". stdout: the summary
-    print(f"Not checked: flow-metrics.py next to issue-reconcile.py is missing or older ({e.__class__.__name__}). "
+except (OSError, AttributeError, ImportError, SyntaxError, ValueError) as e:   # absent, older or broken: exit 2, not the 1 of "labels differ". stdout: the summary
+    print(f"Not checked: flow-metrics.py next to issue-reconcile.py is missing, older or broken ({e.__class__.__name__}). "
           "Run harness-sync.sh, and take it out of the `exclude` list of the harness settings if it is there.")
     sys.exit(2)
 

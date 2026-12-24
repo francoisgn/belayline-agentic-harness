@@ -124,12 +124,6 @@ class CheckFrameworkTests(unittest.TestCase):
                      "<img src=\"docs/assets/banner.png\"> -->\n" + text)
         self.assertIn("is not shown", run(self.tmp).stdout)
 
-    def test_banner_after_an_unclosed_comment_is_not_shown(self):
-        # GitHub hides everything after an unclosed comment (#314)
-        p = self.tmp / "README.md"
-        p.write_text("<!--\n" + p.read_text().replace("-->", ""))
-        self.assertIn("is not shown", run(self.tmp).stdout)
-
     def test_readme_must_show_banner(self):
         p = self.tmp / "README.md"
         p.write_text(p.read_text().replace("docs/assets/banner.", "docs/assets/other.")

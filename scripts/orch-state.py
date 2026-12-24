@@ -322,7 +322,7 @@ def _left_out_because(repo, http, name, upstreams=()):
     owner = repo.split("/")[0]
     asked = [(repo, "head", f"{owner}:{name}"), (repo, "base", name)]
     if upstreams is None:
-        return "this fork's parent is not said, so its open pull requests cannot be checked"
+        return "this fork's parent or root repository is not said, so its open pull requests cannot be checked"
     # a fork's branch can be the head of a pull request in the parent or root repository (#348)
     asked += [(up, "head", f"{owner}:{name}") for up in upstreams]
     try:
@@ -439,7 +439,7 @@ def leftovers(repo, http, root):
         upstreams = []   # of a fork: its parent, and the root of the network when that is another one
         if info.get("fork"):
             parent, root_repo = ((info.get(k) or {}).get("full_name") for k in ("parent", "source"))
-            upstreams = list(dict.fromkeys(x for x in (parent, root_repo) if x)) if parent else None
+            upstreams = list(dict.fromkeys(x for x in (parent, root_repo) if x)) if parent and root_repo else None
         lines = branch_leftovers(repo, http, default, config, upstreams)
     except (FetchError, KeyError, TypeError, AttributeError) as e:
         code, lines = 2, [f"Branches not listed: {_text(e, 300)}"]

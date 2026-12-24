@@ -500,7 +500,9 @@ class DeferredNitTests(unittest.TestCase):
     def test_cycle_go_takes_a_whole_number_only(self):
         for text, ok in (("/cycle-go 4.0 ok", False), ("/cycle-go 4x ok", False), ("/cycle-go 4 ok", True),
                          ("/cycle-go 4\tok", True), ("/cycle-go 4: ok", True), ("/cycle-go 4, ok", True),
-                         ("/cycle-go 4:ok", True), ("/cycle-go 4,5 ok", False)):
+                         ("/cycle-go 4:ok", True), ("/cycle-go 4,5 ok", False), ("/cycle-go 4. ok", True), ("/cycle-go 4; ok", True),
+                         ("/cycle-go 4) ok", True), ("/cycle-go 4-ok", True), ("/cycle-go 4.5 ok", False),
+                         ("/cycle-go 4-5 ok", False), ("/cycle-go 4.", False)):
             go, _ = mg.find_cycle_go([over.override(text)], 4, mg.DEFAULTS, lambda login: "admin")
             self.assertEqual(go is not None, ok, text)
             if ok:
