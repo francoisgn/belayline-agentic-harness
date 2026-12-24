@@ -94,7 +94,8 @@ Detail and promotions: [BRANCHING-RELEASE](BRANCHING-RELEASE.md).
   required check of the integration branch: pin its source to GitHub Actions, since anyone with write access can post a
   status (`repo-settings.py` pins it when `.github/repo-settings.json` lists the check, [ADOPTION](ADOPTION.md)
   §Repository settings "as code"). A merge made without the gate and without an override gets a comment asking the operator for the reason, and
-  the dashboard counts both. A resolved review thread fires no event: run the gate before merging anyway.
+  the dashboard counts both. That record has no scope: a promotion
+  merged without a green gate gets the comment too, although no red status preceded it. A resolved review thread fires no event: run the gate before merging anyway.
   **Human-docs-only PR** (#234): the label `review: bypass` replaces the adversarial verdict when there is no verdict
   and every changed file, and the former name of a renamed one, is a human doc (`merge_gate.no_review_paths`:
   `README.md`, `docs/*.md`, images under `docs/`) and none an agent or CI instruction (`review_required_paths`:
