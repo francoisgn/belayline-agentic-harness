@@ -5,6 +5,10 @@ the review service's comment, by direct calls to the Claude Messages API instead
 Why: some Anthropic credit (promotional "API credit") pays for the Messages API but not for Claude Code; with it,
 `anthropics/claude-code-action` fails with `billing_error` while a Messages call succeeds (REVIEW-SERVICE.md §4).
 
+One subcommand serves the other engine: `last-reviewed`, run by ai-review.yml before the `claude-code` agent, prints the
+full sha its review may start from, or nothing (full review), and writes the previous review to `--previous`. Only a
+comment the API says `claude[bot]` wrote, never edited, verdict on its first line, naming a commit of this PR that is an
+ancestor of the head and not the head; no API call to Claude.
 Subcommands, called by doc-steward.yml and ai-review.yml when the caller sets `engine: api`:
   steward  one call per file the merged PRs' `Docs:` lines name (`docs` of the `doc-steward.py pending` report). Input:
            the file, then per PR naming it its title, body and diff excerpt, all truncated (PR text is untrusted data).
@@ -27,6 +31,7 @@ GitHub: GH_TOKEN (or GITHUB_TOKEN), read (steward) or pull-requests: write (revi
 Usage: claude-api.py steward --pending f --repo o/r --model m [--root .] [--instructions f] [--unplaced f]
                              [--summary f] [--max-files 10] [--max-file-bytes 48000] [--token-budget 400000]
                              [--time-budget 1080]
+       claude-api.py last-reviewed --repo o/r --pr n --head-sha s --base-ref b [--previous f] [--root .]
        claude-api.py review --repo o/r --pr n --head-sha s --diff f --model m [--instructions f …] [--summary f]
 Exit codes: 0 done (what was not updated is listed); 2 nothing done: no credential, unreadable input; 3 the API
 refused (credential, billing, permission, model) or stayed unavailable after one retry: the run stops there, what
@@ -44,6 +49,7 @@ import os
 import pathlib
 import re
 import secrets
+import subprocess
 import sys
 import time
 import urllib.error
@@ -93,6 +99,11 @@ FINAL_LINE = re.compile(r"^\W*(?:APPROVED|CHANGES REQUESTED|COMPLIANT|GAPS|OUT O
 HIDDEN_MARKER = re.compile(r"<!--\s*(?:belayline-|harness:)", re.I)
 BINARY_FILE = re.compile(r"^Binary files (.*) differ$", re.M)   # column 0: a line of a hunk starts with +, - or a space
 REVIEW_AUTHOR = "github-actions[bot]"   # who posts with the job's GITHUB_TOKEN: nobody else's marker counts
+# Who posts with engine claude-code: the pinned claude-code-action, given no `github_token`, exchanges the job's OIDC
+# token for the Claude GitHub App's token (src/github/token.ts; CLAUDE_BOT_LOGIN in src/github/constants.ts). A user
+# name cannot hold `[`, and an App's slug is its own. A fork that passes another token or App changes this.
+CLAUDE_CODE_AUTHOR = "claude[bot]"
+REVIEWED_HEAD = re.compile(r"\bhead\s+`?([0-9a-f]{7,40})\b", re.I)   # HEAD_RE of flow-metrics.py
 EXCLUDED_TOP = (".github", ".harness", ".git")
 
 
@@ -577,6 +588,68 @@ def existing_review(repo, pr, sha, http):
     return any((c.get("body") or "").startswith(marker) and (c.get("user") or {}).get("login") == REVIEW_AUTHOR for c in comments)
 
 
+def previous_review(comments):
+    """(body, sha it names or None) of the engine's latest review comment; (None, None) when there is none to believe."""
+    for c in reversed(comments):
+        user, body = c.get("user") or {}, c.get("body") or ""
+        if user.get("login") != CLAUDE_CODE_AUTHOR or user.get("type") != "Bot":
+            continue
+        verdict = VERDICT.match(body.split("\n", 1)[0])   # the first line: a quote or a code block is not one
+        if not verdict:
+            continue
+        # Anyone with write access can edit it, and so can the agent (`gh pr comment --edit-last`): the author the API
+        # gives stays. No older one is taken instead
+        if c.get("updated_at") != c.get("created_at"):
+            return None, None
+        head = REVIEWED_HEAD.search(verdict.group(2))
+        return body, head.group(1).lower() if head else None
+    return None, None
+
+
+def starting_point(sha, head, base_ref, root):
+    """The full sha `sha` names when it is one commit, an ancestor of `head`, not `head` and not already in the base."""
+    def git(*args):
+        return subprocess.run(["git", "-C", root, *args], capture_output=True, text=True)
+    # Objects only: a ref named like a short sha would win over it in a revision
+    found = git("rev-parse", f"--disambiguate={sha}").stdout.split()
+    commits = [o for o in found if git("cat-file", "-t", o).stdout.strip() == "commit"]
+    if len(commits) != 1 or commits[0] == head.lower():
+        return None
+    full = commits[0]
+    if git("merge-base", "--is-ancestor", full, head).returncode != 0:
+        return None
+    # 1 is "not an ancestor"; 0 is a commit of the base, anything else an error
+    return full if git("merge-base", "--is-ancestor", full, f"refs/remotes/origin/{base_ref}").returncode == 1 else None
+
+
+def last_reviewed(args, http):
+    """Print the starting point on stdout, alone; say why there is none on stderr, without any comment text."""
+    comments = []
+    try:
+        for page in range(1, _ds.MAX_PAGES + 1):
+            batch = http(f"/repos/{args.repo}/issues/{args.pr}/comments?per_page={_ds.PER_PAGE}&page={page}")
+            if not isinstance(batch, list) or not all(isinstance(c, dict) for c in batch):
+                raise FetchError("comments: a list of comments was expected")
+            comments += batch
+            if len(batch) < _ds.PER_PAGE:
+                break
+        else:
+            raise FetchError(f"more than {len(comments)} comments: not all read")
+    except FetchError as e:
+        print(f"⚠ comments not readable, full review: {e}", file=sys.stderr)
+        return 2
+    body, sha = previous_review(comments)
+    if body and args.previous:
+        with open(args.previous, "w", encoding="utf-8") as f:
+            f.write(body)
+    since = starting_point(sha, args.head_sha, args.base_ref, args.root) if sha else None
+    if since:
+        print(since)
+    else:
+        print(f"no review by {CLAUDE_CODE_AUTHOR} to start from: full review", file=sys.stderr)
+    return 0
+
+
 def not_reviewed(diff, limit):
     """(count, text) of what the reviewer did not see, written by the script, not by the model: the cut end of the diff
     (one point), each file git shows as binary."""
@@ -686,6 +759,13 @@ def run(argv=None, env=None, http=None, post=None, out=sys.stdout, sleep=time.sl
     s.add_argument("--max-tokens", type=int, default=MAX_TOKENS)
     s.add_argument("--token-budget", type=int, default=TOKEN_BUDGET)
     s.add_argument("--time-budget", type=int, default=TIME_BUDGET, help="seconds")
+    last = sub.add_parser("last-reviewed")
+    last.add_argument("--repo", default=env.get("GITHUB_REPOSITORY"))
+    last.add_argument("--pr", type=int, required=True)
+    last.add_argument("--head-sha", required=True)
+    last.add_argument("--base-ref", required=True)
+    last.add_argument("--previous", help="file the previous review is written to")
+    last.add_argument("--root", default=".")
     r = sub.add_parser("review")
     r.add_argument("--repo", default=env.get("GITHUB_REPOSITORY"))
     r.add_argument("--pr", type=int, required=True)
@@ -708,6 +788,8 @@ def run(argv=None, env=None, http=None, post=None, out=sys.stdout, sleep=time.sl
             print("⚠ nothing done: no token (GH_TOKEN or GITHUB_TOKEN)", file=out)
             return 2
         http = _ds.github(token)
+    if args.cmd == "last-reviewed":
+        return last_reviewed(args, http)
     post = post or post_json
     return (steward if args.cmd == "steward" else review)(args, env, http, post, out, sleep, clock)
 
