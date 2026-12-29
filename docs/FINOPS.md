@@ -96,9 +96,11 @@ flowchart LR
 Rules:
 1. **The value of the `difficulty:` label is authoritative** (ORCHESTRATION §2). Under-assigning (Haiku on a financial
    rule) costs review rounds and bugs; over-assigning (Opus on a rename) costs tokens with no measurable gain.
-2. **Delegate early**: as soon as a task can be split (including initial planning, research, reading a
-   large file), a subagent of the right tier takes it; the main agent keeps the conclusion, not the files read.
-   Do not delegate what fits in a few tool calls (the brief would cost more than the work).
+2. **Delegate only sizeable, independent pieces**, one precise brief each, to a subagent of the right tier; the main
+   agent keeps the conclusion, not the files read. Do single-file or sequential work, a lookup, and what fits in a few
+   tool calls directly: each subagent first loads its own context, and subagents were 73–81 % of the usage measured
+   above (#147, which refines this rule). The independent review by another model stays required
+   ([ORCHESTRATION](ORCHESTRATION.md) §3): it is not a delegation to save.
 3. **A stronger model reviews, a fitting model writes.** Measure: if a fast tier needs more than two review
    rounds on a type of task, raise the label for that type; if a frontier tier never finds anything to fix
    in a solid author's work, the review can go down one notch for that type.

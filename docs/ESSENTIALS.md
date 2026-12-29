@@ -59,9 +59,9 @@ section of its own `AGENTS.md`, its settings in `.harness/config.json`; report a
 - **Compliance**: if `.harness/config.json` enables compliance frameworks, `/compliance-review` before "Ready" (COMPLIANCE.md).
 - **Naming**: every agent has an identifier `<project>.<orchestrator>.<role>.<target>` used in its titles, tags,
   comments (`Agent: …`) and commits (ORCHESTRATION.md §7).
-- **FinOps**: the right model for the task (the strongest reviews), delegate early, context lives in the repository;
+- **FinOps**: the right model per task (the strongest reviews), delegate only large, independent work, context lives in the repository;
   loops bounded to 3 review cycles (`merge-gate.py` counts: read it before a fix, past 3 ask the operator) and 6
   CI-tested pushes per PR (FINOPS.md).
-- **CI budget**: pushing often to a draft costs nothing: the costly CI (macOS, long jobs) runs only on "Ready"
+- **CI budget**: draft pushes are free: the costly CI (macOS, long jobs) runs only on "Ready"
   or a label; one commit per review round; never a push "to see if CI passes" on a ready PR (CI-BUDGET.md §2).
 - Before saying "done", "already fixed" or "duplicate": re-read the current state (head, comments, issue state).
