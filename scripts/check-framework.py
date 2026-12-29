@@ -50,13 +50,17 @@ DOC_LINK_RE = re.compile(r"(?:\.harness|\$\{CLAUDE_PLUGIN_ROOT\})/docs/([A-Za-z0
 
 # Frontmatter (#296). A strict YAML parser must read it: the Claude API, claude.ai uploads and other agents refuse what
 # Claude Code tolerates. No PyYAML (no dependency), so only the forms used here are accepted: one `key: value` per line,
-# the value plain, 'single-quoted' or "double-quoted" (escapes `\\"` and `\\\\` only). Anything else is a gap.
+# the value plain, 'single-quoted' or "double-quoted" (escapes `\\"` and `\\\\` only). Anything else is a gap. Stricter than
+# YAML in places: `1.2.3` reads as a number here (quote it), and `metadata`, whose only form is a map, is refused.
 KEY_LINE_RE = re.compile(r"^([A-Za-z0-9_-]+):(?:[ \t]+(.*?))?[ \t]*$")
 QUOTED_RES = {"'": re.compile(r"'((?:[^']|'')*)'"), '"': re.compile(r'"((?:[^"\\]|\\["\\])*)"')}
 QUOTED_NAMES = {"'": "single-quoted", '"': "double-quoted"}
 # Plain scalars YAML reads as null, a boolean, a number or a date: not a string
-NOT_A_STRING_RE = re.compile(r"(?i)~|null|true|false|yes|no|on|off|[-+]?\.?\d[\d_.:e+-]*|0x[0-9a-f]+|[-+]?\.(inf|nan)"
-                             r"|\d{4}-\d\d?-\d\d?.*")
+NOT_A_STRING_RE = re.compile(r"(?i)~|null|true|false|yes|no|on|off|[-+]?\.?\d[\d_.:e+-]*|[-+]?0x[0-9a-f_]+"
+                             r"|[-+]?0b[01_]+|[-+]?\.(inf|nan)|\d{4}-\d\d?-\d\d?.*")
+# What YAML does not allow as written, or reads as a line break; a comment holds none either
+CONTROL_RE = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff\ufffe\uffff]")
+CLOSING_RE = re.compile(r"^---[ \t]*$", re.M)
 STRING_KEYS = {"name", "description", "argument-hint", "license", "compatibility", "allowed-tools", "tools", "model"}
 # Agent Skills specification (https://agentskills.io/specification), then the two Claude Code extensions used here
 SKILL_KEYS = {"name", "description", "license", "compatibility", "metadata", "allowed-tools",
@@ -77,6 +81,8 @@ def scalar(raw):
         return (m.group(1).replace("''", "'") if raw[0] == "'" else re.sub(r'\\(["\\])', r"\1", m.group(1))), None
     if raw[0] in "[]{}#&*!|>%@`," or re.match(r"[-?:](\s|$)", raw):
         return raw, f"unquoted value starts with `{raw[0]}`"
+    if raw in ("=", "<<"):
+        return raw, f"unquoted value is the YAML indicator `{raw}`"
     for found, rule in ((": " in raw, "holds `: `"), (" #" in raw, "holds ` #` (a comment)"),
                         (raw.endswith(":"), "ends with `:`"), ("\t" in raw, "holds a tab")):
         if found:
@@ -88,7 +94,10 @@ def parse_frontmatter(block):
     """(meta, gaps) of the lines between the two `---`. A refused value is kept as written."""
     meta, gaps = {}, []
     for n, line in enumerate(block.split("\n"), 2):  # line 1 is the opening `---`
-        if not line.strip() or line.startswith("#"):
+        if CONTROL_RE.search(line):
+            gaps.append(f"frontmatter line {n}: control character or Unicode line break")
+            continue
+        if not line.strip(" ") or line.startswith("#"):
             continue
         m = KEY_LINE_RE.match(line)
         if not m:
@@ -107,11 +116,11 @@ def parse_frontmatter(block):
 
 
 def split_frontmatter(text):
-    """(block, body); block is None when the text does not open with `---`."""
-    if not text.startswith("---\n"):
+    """(block, body); block is None when the text does not open with `---` or no line `---` closes it."""
+    end = CLOSING_RE.search(text, 4) if text.startswith("---\n") else None
+    if not end:
         return None, text
-    end = text.find("\n---", 4)
-    return text[4:end], text[end + 4:]
+    return text[4:max(4, end.start() - 1)], text[end.end():]
 
 
 def frontmatter(path):
@@ -122,9 +131,8 @@ def frontmatter(path):
 def frontmatter_gaps(text):
     block = split_frontmatter(text)[0]
     if block is None:
-        return ["frontmatter: missing (the file must start with `---`)"]
-    if not re.search(r"\n---[ \t]*(\n|$)", text[3:]):
-        return ["frontmatter: no closing `---`"]
+        return ["frontmatter: no closing `---`" if text.startswith("---\n")
+                else "frontmatter: missing (the file must start with `---`)"]
     return parse_frontmatter(block)[1]
 
 

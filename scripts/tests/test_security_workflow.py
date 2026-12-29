@@ -177,6 +177,15 @@ def requirements():
 
 
 class SemgrepLockTest(unittest.TestCase):
+    def test_the_lock_is_in_the_order_the_documented_command_prints(self):
+        # the comment's own `| sort` command, on the lock shuffled: a bump must show only real changes (#354)
+        m = re.search(r"(?m)^\s*#.*\| (LC_ALL=C sort[^\n]*)$", WORKFLOW.read_text(encoding="utf-8"))
+        self.assertTrue(m, "no sort command in the comment")
+        lines = requirements()
+        out = subprocess.run([BASH, "-c", m.group(1)], input="\n".join(reversed(lines)) + "\n",
+                             capture_output=True, text=True, check=True).stdout.splitlines()
+        self.assertEqual(out, lines)
+
     def test_every_package_is_pinned_with_a_sha256(self):
         lines = requirements()
         for line in lines:

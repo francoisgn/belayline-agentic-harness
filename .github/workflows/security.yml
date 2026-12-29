@@ -78,7 +78,7 @@ jobs:
       #   for i in json.load(open("report.json"))["install"]:
       #       n = re.sub("[-_.]+", "-", i["metadata"]["name"]).lower()
       #       h = i["download_info"]["archive_info"]["hashes"]["sha256"]
-      #       print(n + "==" + i["metadata"]["version"], "--hash=sha256:" + h)' | LC_ALL=C sort
+      #       print(n + "==" + i["metadata"]["version"], "--hash=sha256:" + h)' | LC_ALL=C sort -t= -k1,1
       - name: SAST · Semgrep CE
         if: ${{ !cancelled() && inputs.semgrep }}
         env:

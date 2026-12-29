@@ -540,6 +540,14 @@ class ReviewTests(unittest.TestCase):
                 self.assertEqual(read and read.group(1), expected)
                 self.assertEqual(len(fm.verdict_matches(line)), 1)
 
+    def test_a_count_with_leading_zeros_is_read_whole(self):
+        self.diff.write_text("+x\n", encoding="utf-8")
+        self.review(FakeMessages("**AI review (m): APPROVED** — head abc1234 · unverified: 0000000003\n\nFine."))
+        self.assertIn(" · unverified: 3\n", self.gh.posts[0][1]["body"])
+
+    def test_the_prompt_asks_for_each_finding_numbered_once(self):
+        self.assertIn("numbered once each, in one list", ca.REVIEW_SYSTEM)
+
     def test_ambiguous_verdict_is_not_posted(self):
         for first in ("APPROVED | CHANGES REQUESTED**", "CHANGES REQUESTED | APPROVED**", "APPROVED or not**",
                       "APPROVED", "APPROVED** | CHANGES REQUESTED", "APPROVED** — **CHANGES REQUESTED**"):

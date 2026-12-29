@@ -389,5 +389,84 @@ class CheckFrameworkTests(unittest.TestCase):
         self.assertEqual(meta, {"name": "it's: here # kept", "argument-hint": 'a "b": c'})
         self.assertEqual(cf.frontmatter_gaps(p.read_text()), [])
 
+class FrontmatterRuleTests(unittest.TestCase):
+    """Each rule of the strict frontmatter check, one value at a time (#354)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("cf_rules", CHECK)
+        cls.cf = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.cf)
+
+    def gaps(self, *lines):
+        return self.cf.frontmatter_gaps("---\n" + "\n".join(lines) + "\n---\nbody\n")
+
+    def assertRefused(self, rule, *lines):
+        out = self.gaps(*lines)
+        self.assertTrue(any(rule in gap for gap in out), (lines, out))
+
+    def test_missing_or_unclosed_frontmatter(self):
+        self.assertIn("missing", self.cf.frontmatter_gaps("body\n")[0])
+        for text in ("---\nname: x\nbody\n", "---\nname: x\n--- x\n", "---\nname: x\n----\n"):
+            with self.subTest(text=text):
+                self.assertIn("no closing", self.cf.frontmatter_gaps(text)[0])
+
+    def test_a_line_that_only_looks_like_the_closing_one_does_not_close(self):
+        for near in ("---oops", "--- x", "----"):
+            with self.subTest(near=near):
+                self.assertRefused("not a `key: value` line", "name: x", near, "tools: Read")
+        self.assertEqual(self.cf.frontmatter_gaps("---\nname: x\n--- \t\nbody\n"), [])
+        self.assertEqual(self.cf.split_frontmatter("---\nname: x\n---\nbody\n"), ("name: x", "\nbody\n"))
+
+    def test_forbidden_first_characters_of_a_plain_value(self):
+        for char in "[]{}#&*!|>%@`,":
+            with self.subTest(char=char):
+                self.assertRefused("starts with", f"model: {char}x")
+        for value in ("- x", "? x", ": x", "-", "?", ":"):
+            with self.subTest(value=value):
+                self.assertRefused("starts with", f"model: {value}")
+
+    def test_tabs(self):
+        self.assertRefused("holds a tab", "model: a\tb")
+        self.assertRefused("not a `key: value` line", "name: x", "\t")
+        self.assertRefused("not a `key: value` line", "name: x", "\t# note")
+        self.assertEqual(self.gaps("name: x", "", "   "), [])
+
+    def test_control_characters_are_refused_in_values_and_comments(self):
+        for char in ("\x00", "\x07", "\x0b", "\x1b", "\x1c", "\r", "\x7f", "\x85", "\x9f", "\u2028", "\u2029", "\ufffe"):
+            for line in (f"model: a{char}b", f'model: "a{char}b"', f"# a{char}b"):
+                with self.subTest(line=line):
+                    self.assertRefused("control character", "name: x", line)
+        self.assertEqual(self.gaps("name: x", "# caf\xe9 \u2014 \xa0 \U0001F600"), [])
+
+    def test_merge_and_value_indicators(self):
+        for value in ("=", "<<"):
+            with self.subTest(value=value):
+                self.assertRefused("YAML indicator", f"model: {value}")
+
+    def test_values_yaml_does_not_read_as_strings(self):
+        for value in ("~", "null", "Null", "true", "FALSE", "yes", "no", "on", "off", "12", "-3", "+4.5", ".5", "1e3",
+                      "1_000", "1:30", "0x1F", "-0xFF", "+0x1", "0b101", "-0b1", ".inf", "-.Inf", ".nan", "2024-01-01"):
+            with self.subTest(value=value):
+                self.assertRefused("not a string", f"model: {value}")
+
+    def test_every_string_key_is_checked(self):
+        for key in ("name", "description", "argument-hint", "license", "compatibility", "allowed-tools", "tools", "model"):
+            with self.subTest(key=key):
+                self.assertRefused("not a string", f"{key}: true")
+
+    def test_description_limit_of_the_specification(self):
+        meta = {"name": "x", "description": "x" * 1024}
+        self.assertEqual(self.cf.skill_spec_gaps(meta), [])
+        meta["description"] += "x"
+        self.assertIn("1024", self.cf.skill_spec_gaps(meta)[0])
+
+    def test_each_angle_bracket_alone_is_refused(self):
+        for text in ("a < b", "a > b"):
+            with self.subTest(text=text):
+                self.assertIn("`<` or `>`", self.cf.skill_spec_gaps({"name": "x", "description": text})[0])
+
+
 if __name__ == "__main__":
     unittest.main()
