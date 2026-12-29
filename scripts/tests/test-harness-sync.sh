@@ -464,7 +464,7 @@ c6 '[".claude/skills/status-report/*"]'
   || fail "block names: --force on an excluded, modified skill: $(cat "$WORK/out")"
 # A harness that no longer ships a file its template still names, and an item naming two docs, the second one absent:
 # right on the first run, and a second run changes nothing.
-S6="$WORK/src6"; mkdir "$S6"; (cd "$ROOT" && tar cf - --exclude=./.git --exclude=./.claude .) | (cd "$S6" && tar xf -)
+S6="$WORK/src6"; mkdir "$S6"; cp -R "$ROOT"/* "$S6"/   # not the hidden .git and .claude
 c6 '[]'; [ "$(run6)" = 0 ] || fail "block names: before the removal: $(cat "$WORK/out")"
 rm -r "$S6/plugins/harness/skills/intent" "$S6/docs/LESSONS.md"
 sed 's#^{{LIST}}Skills: #{{LIST}}Pairs: both `.harness/docs/FINOPS.md` and `.harness/docs/LESSONS.md`, one `.harness/docs/FINOPS.md`.\
