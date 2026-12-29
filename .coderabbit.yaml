@@ -2,7 +2,8 @@
 # projects): one automatic review per ready head, not one per push (docs/REVIEW-SERVICE.md §3, §5).
 # Below 10 stars CodeRabbit gives no automatic review: .github/workflows/coderabbit-trigger.yml posts
 # `@coderabbitai review` once when a PR becomes ready. A later head is reviewed on request (`@coderabbitai review`).
-# Keys, defaults and meanings: https://docs.coderabbit.ai/reference/configuration (read 2026-11-15).
+# Keys, defaults and meanings: https://docs.coderabbit.ai/reference/configuration (read 2026-11-15; high_level_summary:
+# 2026-12-24).
 language: en-US
 reviews:
   # The bot comments, it does not edit the PR (docs/REVIEW-SERVICE.md §5, #336).

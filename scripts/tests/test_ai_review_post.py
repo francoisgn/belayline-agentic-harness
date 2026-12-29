@@ -84,6 +84,13 @@ class PostReviewTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(self.post(messages), (2, []))
 
+    def test_a_count_with_leading_zeros_is_read_whole(self):
+        _rc, [body] = self.post(run(OK.replace("head 0000000", "head 0000000 · unverified: 0000000003")))
+        self.assertIn(" · unverified: 3\n", body)
+
+    def test_the_agent_prompt_asks_for_each_finding_numbered_once(self):
+        self.assertIn("numbered once each, in one list", WORKFLOW)
+
     def test_credential_shapes_are_redacted(self):
         _rc, [body] = self.post(run(OK + "\n" + "\n".join(FAKE)))
         for secret in ("A" * 20, "b" * 20, "C" * 20, "d" * 12, "f" * 12, "g" * 30):

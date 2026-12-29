@@ -239,12 +239,12 @@ have the head reviewed another way.
 One case has no warning: a run still going at the job's `timeout-minutes` (20), such as a call that hangs, is
 cancelled. The check is then not green.
 
-- `claude-code` (default): a `::warning::` and a job summary line saying that no complete review is confirmed for the head (no comment
-  is posted), with the error fields
-  of the action's execution file (error kind of the last answer, HTTP status, message: 300 characters, credentials redacted; never the
-  prompt). A billing refusal points to `engine: api`. The same applies to what the action refuses before it calls
-  Claude (a permission of the caller, a bot actor, its installation): no error text then, and the cause is in the
-  error annotation of the `Review` step, which the run keeps. A turn limit (`max-turns`) is reported the same way.
+- `claude-code` (default): a `::warning::` and a job summary line saying that no complete review is confirmed for the
+  head (no comment is posted), with the error fields of the action's execution file (error kind of the last answer, HTTP
+  status, message: 300 characters, credentials redacted; never the prompt). A billing refusal points to `engine: api`.
+  The same applies to what the action refuses before it calls Claude (a permission of the caller, a bot actor, its
+  installation): no error text then, and the cause is in the error annotation of the `Review` step, which the run keeps.
+  A turn limit (`max-turns`) is reported the same way.
 - `claude-code`, run ended well but its answer fails a check or cannot be posted: a `::warning::`, no comment.
 - `api`: a `::warning::` naming the likely causes; the script's message is in the log.
 - Both: an invalid `engine` input or half a federation pair still fails the `Credentials` step.
@@ -279,24 +279,28 @@ whether or not automatic reviews are enabled for the repository"
 **A review bot comments; it does not edit a ready PR's title, description or labels.** This holds for CodeRabbit and
 any other bot a project adds. An edit is a `pull_request: edited` event: it restarts the workflows that listen to it,
 and rewrites a body its author had finished. CodeRabbit writes outside its comments in these cases
-(reference read 2026-12-24):
+(reference read 2026-12-24; the comment command 2026-12-29):
 - `reviews.high_level_summary` left at `true`: the summary goes into the description;
 - `reviews.high_level_summary_placeholder` (default `@coderabbitai summary`) written in a description: "If
   `high_level_summary` is false, the summary is still generated when this placeholder is present";
+- `@coderabbitai summary` posted as a comment: "CodeRabbit updates the summary text to the description"
+  ([commands guide](https://docs.coderabbit.ai/guides/commands));
 - `reviews.auto_title_placeholder` (default `@coderabbitai`) written in a title: "Add this keyword to the PR title to
   auto-generate a title";
 - `reviews.auto_apply_labels` turned on (default `false`): "Automatically apply suggested labels to the PR."
 
-So write neither placeholder in a PR. **A project that already has a `.coderabbit.yaml` changes nothing by updating**:
+So write neither placeholder in a PR, nor that command in a comment. **A project that already has a `.coderabbit.yaml` changes nothing by updating**:
 the sync never rewrites it. Add `high_level_summary: false` under its `reviews:` key. To keep a summary, its own choice,
-the reference offers `reviews.high_level_summary_in_walkthrough: true`, "Include the high-level summary in the
-walkthrough comment" (not tested here).
+replace that line, under the same `reviews:` key, with `high_level_summary_in_walkthrough: true`, "Include the high-level summary in the
+walkthrough comment", and leave `high_level_summary` at `true`: `false` is documented "to stop CodeRabbit from writing a
+summary" ([PR summaries](https://docs.coderabbit.ai/pr-reviews/summaries), read 2026-12-29; not tested here).
 
 **What is left of #313 since 1.1.0.** The template's `harness.yml` no longer listens to `edited`, so a bot edit starts
 `harness-pr.yml` only, which owns no required check. A PR can still end `blocked` with every check green where the
 project's `harness.yml` was not split yet ([ADOPTION](ADOPTION.md), the #313 upgrade), or where a workflow of its own
 listens to `edited` and carries a required check. In that case compare the last two runs of that workflow on the head
-and their triggering actor before suspecting the ruleset.
+and their triggering actor before suspecting the ruleset; the workaround is in
+[CONVENTIONS](CONVENTIONS.md#pull-requests) (draft, then "Ready for review" again).
 
 **Who asks for the review of a later head.** `.harness/config.json` › `coderabbit.agent_requests_review`, default
 `false`; an operator turns it on for the repositories where agents may post the request themselves (operator

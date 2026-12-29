@@ -11,21 +11,22 @@ References: `.harness/docs/CONVENTIONS.md` (§Pull requests, §Ledger, §GitHub 
 §3 (adversarial review), `.harness/docs/CI-BUDGET.md` §2 (otherwise the same files under
 `${CLAUDE_PLUGIN_ROOT}/docs/`).
 
-1. **Local checks**: the project's local check, `scripts/local-check.sh` (or the command `CLAUDE.md` › Build and
+1. **Local checks**: `scripts/local-check.sh` (or the command `CLAUDE.md` › Build and
    tests names; none: `/local-check`). FAILED: fix. INCOMPLETE: the lot is **not** called verified; the PR's
-   **Tests** says which steps did not run and why (from the summary). `git status`: no tracked file forgotten, no artefact.
+   **Tests** says which steps did not run and why. `git status`: no tracked file forgotten, no artefact.
    Each new test seen **failing** without the change. App code not compilable here: reread with compiler rigour, noted. **Binary artefacts**:
    `python3 .harness/scripts/archive-artifact.py --check` (1: rebuild, archive; 2: say it in the PR).
 2. **Self-review**: skill `/lessons-check` (or by hand against `LESSONS.md`). Docs, plan, regulation updated in the
    same commits; **README**: `/readme-update`. Version and ledger files (CHANGELOG, What's New…) **not** touched.
-3. **Adversarial review** (intent review): a fresh subagent, **of another model** than the author (pass `model`
-   explicitly: the agent pins none), read-only, **isolated from your context**, receives only the diff (`git diff
+3. **Adversarial review** (intent review): a fresh subagent, **of another model** than the author (pass `model`:
+   the agent pins none), read-only, **isolated from your context**, receives only the diff (`git diff
    origin/<integration>...HEAD`), the spec, `ESSENTIALS.md`, `LESSONS.md`, with the instruction from ORCHESTRATION.md
-   §3. Never your conclusions. If it cannot be isolated it gives no verdict and the PR is not Ready. Post on the PR only
+   §3. Never your conclusions. Not isolated: no verdict, PR not Ready. Post on the PR only
    its verdict block, nothing if a marker is missing (REVIEW-ROUNDS §Traceability). **Before each fix**, run
-   `merge-gate.py <pr>`: `correction cycles` at `3 of 3` or more: operator's go (`/cycle-go`, §Convergence). Fix
-   each High/Medium finding in **one** commit, have it rechecked: one round with no finding on the head ends the loop;
-   list settled findings in the PR with their outcome tag (`[fixed]`, `[declined: false positive]`,
+   `.harness/scripts/merge-gate.py <pr>`: `correction cycles: 3 of 3` or more: operator's go for the next cycle, unless
+   already there (`/cycle-go`, §Convergence); a `nits:` commit on an approved head needs none. Fix
+   each High/Medium finding in **one** commit, recheck: a round with no finding on the head ends the loop;
+   list settled findings in the PR, each tagged (`[fixed]`, `[declined: false positive]`,
    `[declined: not worth it]`, `[deferred: #n]`), not reopened without new evidence. A big lot says why in the PR. The
    code review (diff only) is the review service's, on the ready PR; else the AI workflow's or a human's (say which).
 4. **Commits**: atomic per issue, in the project's language and style (`git log`), session attribution at the end of
@@ -52,7 +53,7 @@ References: `.harness/docs/CONVENTIONS.md` (§Pull requests, §Ledger, §GitHub 
    Ledger (`CONVENTIONS.md` §Ledger): the section is the entry; entries go in the blocks of `### Ledger`, in the
    project's script format; no entry → `None (<reason>)`; no label to set.
    No ledger: no section. `pr_kpis` on: a `kpis` block (FINOPS §4), `pr-kpis.py --check`.
-6. **Ready for review** when everything is finished and reviewed: this is when the costly CI runs. After that, one
+6. **Ready for review** when all is finished and reviewed: the costly CI runs then. After that, one
    commit and one push per review round (`/review-round`); never a push "to see" on a ready PR.
 7. **Closing comments** on each issue: done, PR link, what is left, decisions made (ambiguous: the simplest
    option), to validate on the device; attribution footer.

@@ -230,7 +230,7 @@ jobs:
             echo "Exploitable security flaw: verdict CHANGES REQUESTED and, under the verdict line, only \"security"
             echo "finding, detail withheld; re-run the review in a session\", with no public detail."
             echo "Format: first line **AI review (<model>): APPROVED** or **AI review (<model>): CHANGES REQUESTED**, then"
-            echo "\" — head $HEAD_SHA\" on that line, never a second verdict line; then numbered findings,"
+            echo "\" — head $HEAD_SHA\" on that line, never a second verdict line; then findings, numbered once each, in one list,"
             echo "Verified list, Unverified list (claims you could not check; then end the first line with"
             echo "\"· unverified: N\"); give each finding what the author needs to act on it and no more,"
             echo "do not restate the diff;"
