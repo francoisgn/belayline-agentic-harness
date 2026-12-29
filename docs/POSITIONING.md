@@ -130,7 +130,7 @@ Belayline adds what a runtime layer does not see. Each item points to the doc th
 - **pluggable compliance reviewers** ([COMPLIANCE](COMPLIANCE.md));
 - **lessons that move from project to project**;
 - **rules vendored at a version** and updated by PR ([ADOPTION](ADOPTION.md));
-- **efficiency at the level of the split**: the right model tier for each task, early delegation, bounded loops
+- **efficiency at the level of the split**: the right model tier for each task, delegation of sizeable pieces only, bounded loops
   ([FINOPS](FINOPS.md) §2–§3). The harness does not collect or compute token usage (an operator may read the
   trend in the provider's console, FINOPS §4), does not compare an API key with a subscription, and does not
   compute anyone's return on investment: each user knows their own economics. It offers a layer that makes the work
