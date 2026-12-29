@@ -24,8 +24,8 @@
 **TL;DR**: agents write fast, but without a harness they drift (lost context, review loops, CI that burns minutes,
 uneven quality). The harness gives every project **the same method, the same guardrails, the same lessons and the
 same checks**, fetched at a given version and updated by PR. The context lives in the repository, not in the agent.
-The operator talks to a single orchestrator, which delegates each task to the right model tier and has it reviewed by
-a stronger model. Each building block can be kept, replaced or extended.
+The operator talks to a single orchestrator, which delegates the sizeable tasks to the right model tier and has
+every change reviewed by another model. Each building block can be kept, replaced or extended.
 
 ![The mechanisms: the operator talks to one orchestrator, which delegates to lot agents, stewards and reviewers that read and write the repository; ready PRs go to CI and code review, a dashboard reads both and reports drift back, the versioned harness enters by a sync PR, under bounded guardrails](docs/diagrams/mechanisms.svg)
 
