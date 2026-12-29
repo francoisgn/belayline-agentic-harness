@@ -270,15 +270,68 @@ do_tree() {
   while IFS= read -r file; do copy_one "$SRC/$dir/$file" "$rel_dir/$file"; done <"$WORK/tree"
 }
 
+# #359: the managed blocks name only the skills and docs that are there after this sync.
+# True if $1 (relative to the target) is there after the sync, from $2 (its source): vendored, or excluded, gated or
+# no longer shipped but kept (the project's own file, or a vendored one modified locally). Same answer under --check and
+# --dry-run.
+will_exist() {
+  local rel="$1" recorded
+  if [ -f "$2" ] && ! is_excluded "$rel" && ! is_gated "$rel"; then return 0; fi
+  [ -f "$TARGET/$rel" ] || return 1
+  recorded="$(old_sha "$rel")"
+  [ -z "$recorded" ] || { [ "$FORCE" = 0 ] && [ "$(sha "$TARGET/$rel")" != "$recorded" ]; }
+}
+# A block template names a skill as `/name` and a doc as .harness/docs/NAME.md. Two marks make a name optional:
+#   {{?text?}}    (not nested) dropped when a skill or doc named in text is absent;
+#   {{LIST}}head: item, item.    at the start of a line: the items naming an absent one are dropped, and the line
+#                 with them when none is left.
+# shellcheck disable=SC2016 # literal backticks (Markdown), nothing to expand
+REF_RE='\.harness/docs/[A-Za-z0-9._/-]+\.md|`/[a-z0-9-]+`'
+render_block() {
+  local tpl="$1" ref
+  { grep -oE "$REF_RE" "$tpl" || true; } | tr -d '`' | LC_ALL=C sort -u | while IFS= read -r ref; do
+    case "$ref" in
+      /*) if will_exist ".claude/skills$ref/SKILL.md" "$SRC/plugins/harness/skills$ref/SKILL.md"; then echo "$ref"; fi ;;
+      *) if will_exist "$ref" "$SRC/docs/${ref#.harness/docs/}"; then echo "$ref"; fi ;;
+    esac
+  done >"$WORK/present"
+  sed -e "s/{{HARNESS_VERSION}}/$VERSION/g" "$tpl" | awk -v present="$WORK/present" '
+    BEGIN { while ((getline r < present) > 0) there[r] = 1 }
+    function kept(s,   r) {
+      while (match(s, /\.harness\/docs\/[A-Za-z0-9._\/-]+\.md|`\/[a-z0-9-]+`/)) {
+        r = substr(s, RSTART, RLENGTH); gsub(/`/, "", r)
+        if (!(r in there)) return 0
+        s = substr(s, RSTART + RLENGTH)
+      }
+      return 1
+    }
+    {
+      line = $0; filled = (line != "")
+      while ((i = index(line, "{{?")) && (j = index(line, "?}}")) > i) {
+        seg = substr(line, i + 3, j - i - 3)
+        line = substr(line, 1, i - 1) (kept(seg) ? seg : "") substr(line, j + 3)
+      }
+      if (index(line, "{{LIST}}") == 1) {
+        line = substr(line, 9); p = index(line, ": ")
+        head = substr(line, 1, p + 1); body = substr(line, p + 2); sub(/\.$/, "", body)
+        n = split(body, item, ", "); out = ""
+        for (k = 1; k <= n; k++) if (kept(item[k])) out = out (out == "" ? "" : ", ") item[k]
+        line = (out == "" ? "" : head out ".")
+      }
+      if (filled && line == "") { dropped = 1; next }
+      # Blank lines wait for the next text: none is doubled, or left at an end, where a line was dropped
+      if (line == "") { if (!dropped || (blank == 0 && printed)) blank++; next }
+      for (; blank > 0; blank--) print ""
+      print line; printed = 1; dropped = 0
+    }
+    END { if (!dropped) for (; blank > 0; blank--) print "" }'
+}
+
 do_block() {
   local src="$1" rel="$2" id="$3" tpl="${4:-}" dest="$TARGET/$2" begin end base out nb ne legacy
   begin="<!-- harness:begin $id -->"
   end="<!-- harness:end $id -->"
-  # {{COMPLIANCE_REVIEW}}: the `/compliance-review` skill is listed only when it is vendored (#299).
-  local cr=""
-  # shellcheck disable=SC2016 # literal backticks (Markdown), nothing to expand
-  if grep -qxF skill "$WORK/compliance-keep"; then cr='`/compliance-review`, '; fi
-  { printf '%s\n' "$begin"; sed -e "s/{{HARNESS_VERSION}}/$VERSION/g" -e "s|{{COMPLIANCE_REVIEW}}|$cr|g" "$SRC/$src"; printf '%s\n' "$end"; } >"$WORK/block"
+  { printf '%s\n' "$begin"; render_block "$SRC/$src"; printf '%s\n' "$end"; } >"$WORK/block"
   base="$WORK/base" out="$WORK/out"
   if [ -f "$dest" ]; then cp "$dest" "$base"
   elif [ -n "$tpl" ] && [ "$SKIP_SEED" = 0 ]; then cp "$SRC/$tpl" "$base"
