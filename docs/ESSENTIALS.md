@@ -1,7 +1,7 @@
 # Harness essentials
 
-Rules shared by every project that follows Belayline. Imported into every session: it stays short. Detail: the
-other files of this folder. The project's rules win: its departures from the harness are in the "Harness overrides"
+Rules shared by every project that follows Belayline. Detail: this
+folder; skip any cited file or skill this project lacks. The project's rules win: its departures from the harness are in the "Harness overrides"
 section of its own `AGENTS.md`, its settings in `.harness/config.json`; report an unsettled conflict in an issue.
 
 ## Guardrails

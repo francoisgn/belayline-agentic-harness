@@ -185,9 +185,9 @@ def anti_bloat_gaps(root):
                 errors.append(f"README.md: announces {m.group(2)} agents, plugins/harness/ holds {len(agents)}")
     block = root / "templates/CLAUDE.md.block"
     if block.is_file():
-        # {{COMPLIANCE_REVIEW}} is rendered by harness-sync.sh as `/compliance-review`, when that skill is vendored (#299)
-        text = block.read_text(encoding="utf-8").replace("{{COMPLIANCE_REVIEW}}", "`/compliance-review`, ")
-        m = re.search(r"^Skills: (.+)$", text, re.M)
+        text = block.read_text(encoding="utf-8")
+        # {{LIST}}: harness-sync.sh keeps the items of that line that the project vendors (#359)
+        m = re.search(r"^(?:\{\{LIST\}\})?Skills: (.+)$", text, re.M)
         listed = set(re.findall(r"`/([a-z0-9-]+)`", m.group(1))) if m else set()
         actual = {p.parent.name for p in skills}
         errors += [f"templates/CLAUDE.md.block: skill /{n} is not in the skill list" for n in sorted(actual - listed)]

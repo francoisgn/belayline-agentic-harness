@@ -254,7 +254,8 @@ the first time):
   issues, PRs and docs. It only sets that. The harness itself is in English and has no translated copies.
 - `exclude`: glob patterns on the **destinations** (`*` crosses `/`). An excluded file is not vendored; if it
   already was and has not been modified, the next sync removes it. Excluding `CLAUDE.md` or `AGENTS.md` turns off
-  the management of the corresponding block.
+  the management of the corresponding block. The blocks name only the skills and docs the project has after the sync,
+  so they follow `exclude` (and `compliance`).
 
 Other keys, read by the hooks and the skills (missing: default values):
 

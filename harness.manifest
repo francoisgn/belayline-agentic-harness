@@ -7,7 +7,9 @@
 #   tree       like copy, for every file of a directory (recursive).
 #   block      managed block between <!-- harness:begin ID --> and <!-- harness:end ID -->; the rest of the file is
 #              never touched. Missing file: created from TEMPLATE (which contains the markers). Missing markers: block
-#              appended at the end of the file. {{HARNESS_VERSION}} is replaced by the version.
+#              appended at the end of the file. {{HARNESS_VERSION}} is replaced by the version. The block names only the
+#              skills and docs the project has after the sync: TEMPLATE marks {{?text?}} and {{LIST}}, see
+#              render_block in scripts/harness-sync.sh.
 #   seed       created only if it does not exist (a project file from then on, never rewritten).
 #   jsonmerge  JSON merge: adds the missing keys and list items, never changes an existing value.
 #   refbump    rewrites the references `<harness repository>/.github/workflows/<file>@<ref>` to the synced commit
