@@ -291,7 +291,7 @@ and rewrites a body its author had finished. CodeRabbit writes outside its comme
 
 So write neither placeholder in a PR, nor that command in a comment. **A project that already has a `.coderabbit.yaml` changes nothing by updating**:
 the sync never rewrites it. Add `high_level_summary: false` under its `reviews:` key. To keep a summary, its own choice,
-replace that line with `reviews.high_level_summary_in_walkthrough: true`, "Include the high-level summary in the
+replace that line, under the same `reviews:` key, with `high_level_summary_in_walkthrough: true`, "Include the high-level summary in the
 walkthrough comment", and leave `high_level_summary` at `true`: `false` is documented "to stop CodeRabbit from writing a
 summary" ([PR summaries](https://docs.coderabbit.ai/pr-reviews/summaries), read 2026-12-29; not tested here).
 
