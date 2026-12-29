@@ -7,6 +7,29 @@ Pending changes are fragments in [`changelog.d/`](changelog.d/README.md), moved 
 
 ## Unreleased
 
+## 1.2.1 — 2026-12-29
+
+From 1.2.0: one sync, from a clean clone of the harness at `v1.2.1` (`<clone>/scripts/harness-sync.sh --target .
+--skip-seed`); nothing else to do, except a `review` job in a workflow file of your
+own (not `harness*.yml`), whose pin is moved by hand (1.2.0, step 1).
+
+🔴 From 1.1.0 or earlier: 1.2.0 fixes security flaws of the AI review. Read its notice and follow its steps below, with
+`v1.2.1` instead of `v1.2.0`.
+
+- **Agents are no longer told to delegate early** (#361)
+  ESSENTIALS, loaded in every session, FINOPS and ORCHESTRATION now say to delegate only sizeable, independent pieces;
+  FINOPS §2 has the detail: one precise brief each, single-file or sequential work done directly. An orchestrator may
+  therefore write a small change itself. Recent models already delegate readily, and
+  subagents were 73–81 % of the usage measured in two Mac projects (#147). The independent review by another model
+  stays required.
+  **Action**: run `harness-sync.sh`. A project that wants another rule writes it in the "Harness overrides" section of
+  its `AGENTS.md`.
+
+- **The managed blocks name only the skills and docs the project has** (#359): whatever `exclude` or `compliance`
+  leaves out is no longer listed in the blocks of `CLAUDE.md` and `AGENTS.md`, and `ESSENTIALS.md` says to skip a
+  cited file or skill the project lacks.
+  **Action**: none, the next sync rewrites the blocks (`--check` reports the drift until then).
+
 ## 1.2.0 — 2026-12-24
 
 🔴 **Security: update promptly if you use the AI review** (`ai-review.yml` with `engine: claude-code`, the default, v0.4.0
