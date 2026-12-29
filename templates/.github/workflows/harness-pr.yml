@@ -54,7 +54,7 @@ jobs:
       contents: read
       issues: write
       pull-requests: read
-    uses: francoisgn/belayline-agentic-harness/.github/workflows/pr-hygiene.yml@v1.1.0
+    uses: francoisgn/belayline-agentic-harness/.github/workflows/pr-hygiene.yml@v1.2.0
     with:
       # Model A (develop → beta → master). Model B (one integration branch): empty (""). harness-sync.sh empties it
       # when it creates this file on branch_model B; a copy made by hand keeps the model A value below: empty it.
@@ -89,7 +89,7 @@ jobs:
       pull-requests: read
       issues: write
       checks: read
-    uses: francoisgn/belayline-agentic-harness/.github/workflows/merge-gate.yml@v1.1.0
+    uses: francoisgn/belayline-agentic-harness/.github/workflows/merge-gate.yml@v1.2.0
     # with:
     #   ref: develop   # the integration branch, when it is not the default branch
 
@@ -107,7 +107,7 @@ jobs:
   #     pull-requests: write
   #     issues: write
   #     id-token: write
-  #   uses: francoisgn/belayline-agentic-harness/.github/workflows/doc-steward.yml@v1.1.0
+  #   uses: francoisgn/belayline-agentic-harness/.github/workflows/doc-steward.yml@v1.2.0
   #   with:
   #     mode: ${{ github.event_name == 'schedule' && 'audit' || 'merge' }}
   #     model: claude-sonnet-5-5
