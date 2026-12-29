@@ -20,8 +20,8 @@ flowchart LR
 ```
 
 - **The orchestrator is the operator's single point of contact (SPOC)** and the **only** long-lived agent.
-  It routes, tracks, restarts, reports; it writes only a small change that a brief would cost more than (§2, rule 2),
-  and another model reviews it like any other. Its context is **compressed** (summaries, links to state) and
+  It routes, tracks, restarts, reports; it does only small or sequential work itself (§2, rule 2), and another
+  model reviews it like any other. Its context is **compressed** (summaries, links to state) and
   it runs on a solid model, not necessarily the most expensive: routing takes judgement, not generation.
 - **Context lives in the repository, not in the agent.** What an agent must know to resume (plan, decisions,
   progress, blockers) is in an issue, a PR, an ADR, `LESSONS.md` or a lot spec. An agent you kill therefore
