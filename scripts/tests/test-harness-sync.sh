@@ -415,6 +415,7 @@ same_as_template() {
     [ "$(blk "$f" | sed '1d;$d')" = "$(plain "$f.block")" ] || return 1
   done
 }
+doubled() { blk CLAUDE.md | awk 'p == "" && $0 == "" && NR > 1 { print NR } { p = $0 }'; }   # doubled blank lines
 own_kept() { head -1 "$T6/CLAUDE.md" | cmp -s - "$WORK/own-before"; }
 c6 '[]'
 [ "$(run6)" = 0 ] || fail "block names: first sync: $(cat "$WORK/out")"
@@ -433,11 +434,16 @@ cp "$T6/CLAUDE.md" "$WORK/blk.before"
 c6 '[".claude/skills/*"]'
 [ "$(run6)" = 0 ] && [ -z "$(absent)" ] && ! grep -q '^Skills:' <<<"$(blk CLAUDE.md)" && grep -q '^Read as ' <<<"$(blk CLAUDE.md)" \
   || fail "block names: every skill excluded: $(cat "$WORK/out")$(blk CLAUDE.md)"
+# A paragraph dropped between two others leaves one blank line, not two.
+c6 '[".harness/docs/ESSENTIALS.md"]'
+[ "$(run6)" = 0 ] && [ -z "$(absent)" ] && ! grep -q ESSENTIALS <<<"$(blk CLAUDE.md)" && [ -z "$(doubled)" ] \
+  || fail "block names: ESSENTIALS excluded: $(cat "$WORK/out")$(blk CLAUDE.md)"
 # Everything excluded: no name, no empty list line, no leftover mark, no double blank line.
 c6 '[".claude/skills/*", ".harness/docs/*"]'
 [ "$(run6 --dry-run)" = 0 ] && [ "$(run6)" = 0 ] || fail "block names: everything excluded: $(cat "$WORK/out")"
 [ -z "$(named CLAUDE.md)$(named AGENTS.md)" ] && ! grep -qE '^(Skills|Read as )|\{\{|\?\}\}' <<<"$(blk CLAUDE.md)" \
-  && ! grep -qE '\{\{|\?\}\}' <<<"$(blk AGENTS.md)" && [ -z "$(blk CLAUDE.md | awk 'p == "" && $0 == "" && NR > 1; { p = $0 }')" ] \
+  && ! grep -qE '\{\{|\?\}\}' <<<"$(blk AGENTS.md)" && [ -z "$(doubled)" ] \
+  && [ -n "$(blk CLAUDE.md | tail -2 | head -1)" ] \
   && own_kept || fail "block names: everything excluded: $(blk CLAUDE.md)$(blk AGENTS.md)"
 [ "$(run6 --check)" = 0 ] || fail "block names: --check with everything excluded: $(cat "$WORK/out")"
 # Back to nothing excluded: all named again.
@@ -450,8 +456,24 @@ c6 '[".claude/skills/status-report/*"]'
 [ "$(run6)" = 3 ] && names CLAUDE.md .claude/skills/status-report/SKILL.md && [ "$(run6)" = 0 ] \
   && names CLAUDE.md .claude/skills/status-report/SKILL.md && [ -z "$(absent)" ] \
   || fail "block names: kept modified skill: $(cat "$WORK/out")"
+# --force removes that excluded file, so it is no longer named.
+echo "another change" >>"$T6/.claude/skills/status-report/SKILL.md"
+c6 '[]'; run6 --force >/dev/null; echo "local change" >>"$T6/.claude/skills/status-report/SKILL.md"
+c6 '[".claude/skills/status-report/*"]'
+[ "$(run6 --force)" = 0 ] && [ -z "$(absent)" ] && ! names CLAUDE.md .claude/skills/status-report/SKILL.md \
+  || fail "block names: --force on an excluded, modified skill: $(cat "$WORK/out")"
+# A harness that no longer ships a file its template still names, and an item naming two docs, the second one absent:
+# right on the first run, and a second run changes nothing.
+S6="$WORK/src6"; mkdir "$S6"; (cd "$ROOT" && tar cf - --exclude=./.git --exclude=./.claude .) | (cd "$S6" && tar xf -)
+c6 '[]'; [ "$(run6)" = 0 ] || fail "block names: before the removal: $(cat "$WORK/out")"
+rm -r "$S6/plugins/harness/skills/intent" "$S6/docs/LESSONS.md"
+sed 's#^{{LIST}}Skills: #{{LIST}}Pairs: both `.harness/docs/FINOPS.md` and `.harness/docs/LESSONS.md`, one `.harness/docs/FINOPS.md`.\
+&#' "$ROOT/templates/CLAUDE.md.block" >"$S6/templates/CLAUDE.md.block"
+run7() { "$SYNC" --source "$S6" --target "$T6" "$@" >"$WORK/out" 2>&1; echo $?; }
+[ "$(run7)" = 0 ] && [ -z "$(absent)" ] && grep -qxF 'Pairs: one `.harness/docs/FINOPS.md`.' <<<"$(blk CLAUDE.md)" \
+  && [ "$(run7 --check)" = 0 ] || fail "block names: file gone from the harness: $(absent)$(cat "$WORK/out")$(blk CLAUDE.md)"
 # ESSENTIALS is vendored whole: it says what to do with a file or skill that is not there.
-grep -qF 'cited file or skill this project lacks' "$T6/.harness/docs/ESSENTIALS.md" || fail "ESSENTIALS: absence not said"
+grep -qF 'cited file or skill this project lacks' <<<"$(tr '\n' ' ' <"$T6/.harness/docs/ESSENTIALS.md")" || fail "ESSENTIALS: absence not said"
 ok "managed blocks name only what is vendored"
 }
 

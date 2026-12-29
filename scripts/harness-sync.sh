@@ -271,11 +271,12 @@ do_tree() {
 }
 
 # #359: the managed blocks name only the skills and docs that are there after this sync.
-# True if $1 (relative to the target) is there after the sync, from $2 (its source): vendored, or excluded/gated but
-# kept (the project's own file, or a vendored one modified locally). Answers the same under --check and --dry-run.
+# True if $1 (relative to the target) is there after the sync, from $2 (its source): vendored, or excluded, gated or
+# no longer shipped but kept (the project's own file, or a vendored one modified locally). Same answer under --check and
+# --dry-run.
 will_exist() {
   local rel="$1" recorded
-  if ! is_excluded "$rel" && ! is_gated "$rel"; then [ -f "$2" ] || [ -f "$TARGET/$rel" ]; return; fi
+  if [ -f "$2" ] && ! is_excluded "$rel" && ! is_gated "$rel"; then return 0; fi
   [ -f "$TARGET/$rel" ] || return 1
   recorded="$(old_sha "$rel")"
   [ -z "$recorded" ] || { [ "$FORCE" = 0 ] && [ "$(sha "$TARGET/$rel")" != "$recorded" ]; }
@@ -318,10 +319,12 @@ render_block() {
         line = (out == "" ? "" : head out ".")
       }
       if (filled && line == "") { dropped = 1; next }
-      if (line == "" && dropped && last == "") next   # no double blank line where a line was dropped
-      if (line != "") dropped = 0
-      print line; last = line
-    }'
+      # Blank lines wait for the next text: none is doubled, or left at an end, where a line was dropped
+      if (line == "") { if (!dropped || (blank == 0 && printed)) blank++; next }
+      for (; blank > 0; blank--) print ""
+      print line; printed = 1; dropped = 0
+    }
+    END { if (!dropped) for (; blank > 0; blank--) print "" }'
 }
 
 do_block() {
