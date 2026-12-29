@@ -10,7 +10,8 @@ Pending changes are fragments in [`changelog.d/`](changelog.d/README.md), moved 
 ## 1.2.1 — 2026-12-29
 
 From 1.2.0: one sync, from a clean clone of the harness at `v1.2.1` (`<clone>/scripts/harness-sync.sh --target .
---skip-seed`); nothing else to do, except a `review` job outside `harness.yml`, whose pin is moved by hand (1.2.0, step 1).
+--skip-seed`); nothing else to do, except a `review` job in a workflow file of your
+own (not `harness*.yml`), whose pin is moved by hand (1.2.0, step 1).
 
 🔴 From 1.1.0 or earlier: 1.2.0 fixes security flaws of the AI review. Read its notice and follow its steps below, with
 `v1.2.1` instead of `v1.2.0`.
