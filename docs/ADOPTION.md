@@ -392,8 +392,9 @@ script `.harness/scripts/repo-settings.py`) applies it at merge:
   `edited`, `labeled` and `unlabeled`, and publishes `skipped` (successful) only on `closed` or on a PR that is no
   longer open; `merge-gate.yml` publishes `skipped` only on a `closed` PR that was not merged. What the merge gate
   offers as a required check is the commit **status** `merge-gate` (below), which the gate's script posts and which
-  no skipped job can fake. If you **already** require `pr / Flow, issue, changelog`, the upgrade does not break it:
-  the context keeps its name and its app, and is published from the workflow "Harness PR" instead.
+  no skipped job can fake. A PR review starts `harness-pr.yml` too (the merge gate re-reads verdicts posted as
+  reviews) and publishes `pr / Flow, issue, changelog` as `skipped`: if you **already** require that context, remove it,
+  or a review turns a red one green.
   `scripts/tests/test_required_checks_metadata.py` checks the templates and the harness's own workflows for all of
   this: no required context produced by a metadata-started workflow, no caller job reading `github.event.action`
   (through `needs:` included) unless it runs only after the fact, and the two template files kept apart.
@@ -440,12 +441,16 @@ script `.harness/scripts/repo-settings.py`) applies it at merge:
   }
   ```
 
-  The script sends the entry with its source pinned to GitHub Actions (`"integration_id": 15368`), because anyone
-  with write access can post a status of that name; a ruleset where the pin was removed by hand is drift. An
+  The script sends the entry with its source pinned to GitHub Actions (`"integration_id": 15368`), so that a status
+  of that name posted with a person's token or by another app does not count; a ruleset where the pin was removed by
+  hand is drift. An
   `integration_id` written in the file is kept as it is. Add the entry only when the status shows on every PR (the
   `gate` job in place, `merge_gate.status_check` not `false`): a required check nobody sets blocks every merge. The
-  pin does not cover a PR that edits its own `harness-pr.yml`; the post-merge run of the gate records it. Off: leave
-  the entry out (nothing is sent for it).
+  pin does not prove that the gate posted the status: any workflow of the repository posts as GitHub Actions, one added
+  or changed on a branch by anyone with write access included, and `pull_request_target` would not prevent it. Run the
+  gate again before merging ([CONVENTIONS](CONVENTIONS.md) §Pull requests); the post-merge run records such a merge
+  unless the merged change also altered that run. Only a status required from an identity outside the repository's
+  workflows (a GitHub App whose key none of them reads) would close this. Off: leave the entry out (nothing is sent for it).
 - No bypass (`bypass_actors`) is declared: in an emergency, an admin disables the ruleset in Settings, then
   restores it through the file.
 - Without `--apply` (local): `GH_TOKEN=… python3 .harness/scripts/repo-settings.py --repo owner/name` prints the plan.

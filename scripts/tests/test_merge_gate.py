@@ -66,6 +66,21 @@ def fake_http(s, fail=()):
             assert payload and payload["variables"]["number"] == 12
             return {"data": {"repository": {"pullRequest": {"reviewThreads": {
                 "pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": s["threads"]}}}}}
+        short = path[len(f"{base}/commits/"):] if path.startswith(f"{base}/commits/") else ""
+        if short and "/" not in short:   # a short sha looked up, as GitHub does: one commit, else 422
+            answer = s.get("resolve", {}).get(short)
+            if answer is None:
+                known = {HEAD, OLD} | {c["sha"] for c in s.get("commits", [])}
+                found = [c for c in known if c.startswith(short)]
+                answer = found[0] if len(found) == 1 else 422
+            if isinstance(answer, int):
+                raise mg.FetchError(f"{path}: HTTP {answer}", status=answer)
+            return {"sha": answer}
+        if path.startswith(f"{base}/git/matching-refs/"):   # refs that start with a short sha looked up
+            if isinstance(s.get("refs"), int):
+                raise mg.FetchError(f"{path}: HTTP {s['refs']}", status=s["refs"])
+            start = "refs/" + path.split("/git/matching-refs/", 1)[1]
+            return [{"ref": r} for r in s.get("refs", []) if r.startswith(start)]
         if path == f"{base}/pulls/12":
             return s["pull"]
         if path.startswith(f"{base}/commits/{HEAD}/check-runs?"):

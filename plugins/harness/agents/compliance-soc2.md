@@ -40,7 +40,7 @@ Common criteria (CC series); exact criterion number to verify in the AICPA docum
 - Incident and restore runbooks; vendor register; SBOM.
 
 ## Response format
-`**Compliance review SOC 2 (<model>): COMPLIANT | GAPS | OUT OF SCOPE** — head <sha>`
+`**Compliance review SOC 2 (<model>): COMPLIANT | GAPS | OUT OF SCOPE** — head <full sha>`
 
 Numbered findings: **High / Medium / Low**, `file:line`, requirement + source (criterion), risk, proposed fix. Then a
 **Verified** list, then **To be confirmed by the compliance owner / SOC 2 auditor**. Give each finding what the author

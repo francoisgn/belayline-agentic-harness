@@ -513,6 +513,25 @@ cp "$WORK/config.good" "$T/.harness/config.json"
 [ -f "$T/.github/workflows/harness-pr.yml" ] || fail "#313: a seeding run must re-create harness-pr.yml"
 ok "#313: missing harness-pr.yml named on stdout, only when no run of the sync will create it"
 
+# #233: a harness-pr.yml of the project whose gate job has no pull_request_review trigger is named, never rewritten.
+NOTE233='is not run on a PR review'
+PR_WF="$T/.github/workflows/harness-pr.yml"
+cp "$PR_WF" "$WORK/harness-pr.keep"
+[ "$(run --skip-seed)" = 0 ] && ! grep -q "$NOTE233" "$WORK/out" || fail "#233 note on the template's harness-pr.yml"
+grep -v -e '^  pull_request_review:' -e 'types: \[submitted, edited, dismissed\]' "$WORK/harness-pr.keep" \
+  | sed 's/pull_request_review/removed/g' >"$PR_WF"
+printf '  # pull_request_review: a comment is not a trigger\n' >>"$PR_WF"
+cp "$PR_WF" "$WORK/harness-pr.old"
+[ "$(run --skip-seed)" = 0 ] && grep -q "$NOTE233" "$WORK/out" || fail "#233: missing review trigger not reported"
+grep -q '`' <<<"$(grep "$NOTE233" "$WORK/out")" && fail "#233 note carries a backtick: the sync PR body strips them"
+cmp -s "$PR_WF" "$WORK/harness-pr.old" || fail "#233: the sync rewrote harness-pr.yml"
+sed "s/'pull_request_review'/'other'/" "$WORK/harness-pr.keep" >"$PR_WF"   # the trigger, but not in the job's condition
+[ "$(run --skip-seed)" = 0 ] && grep -q "$NOTE233" "$WORK/out" || fail "#233: condition without the review not reported"
+grep -v 'merge-gate\.yml@' "$WORK/harness-pr.old" >"$PR_WF"
+[ "$(run --skip-seed)" = 0 ] && ! grep -q "$NOTE233" "$WORK/out" || fail "#233 note on a file without a gate job"
+cp "$WORK/harness-pr.keep" "$PR_WF"
+ok "#233: a gate job without the review trigger is named, the file left as it is"
+
 # #312: branch model B has one integration branch, so the seeded `flow` must be empty; model A keeps the template's.
 # The sync also names a `flow` that contradicts `branch_model`, in harness-pr.yml and in a pre-1.1.0 harness.yml that
 # still holds the pr job: adopters read that line in the body of their weekly sync PR, which strips backticks.

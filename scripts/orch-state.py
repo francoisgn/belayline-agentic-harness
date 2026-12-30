@@ -161,7 +161,8 @@ def approved_on(head, reviews, comments):
 
     Same parsing as merge-gate.py's approval line: verdict lines through flow.verdict_matches, the sha through
     flow.HEAD_RE; a GitHub approval without a harness verdict line does not count. Unlike the gate, the author's
-    permission is not read: the stage is a hint, the merge gate decides.
+    permission is not read, a short sha is not resolved (no API call) and a dismissed review is not told apart: the
+    stage is a hint, the merge gate decides.
     """
     items = [(r.get("body") or "", r["submitted_at"]) for r in reviews if r.get("submitted_at")]
     items += [(c.get("body") or "", c.get("created_at") or "") for c in comments]

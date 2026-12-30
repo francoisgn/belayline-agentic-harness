@@ -43,7 +43,7 @@ checks the change against the **intent**, the second checks the **code** on its 
   added in it, passes unread.
   Any other **form-only** delta (wording, formatting, links, line wrapping, or nits the reviewer itself asked for) gets a short
   confirmation from the same reviewer, on the delta only, posted as a verdict on the new head with the usual first
-  line (`**Adversarial review (<model>): APPROVED** — head <sha>`, or `CHANGES REQUESTED`). Any other delta (code,
+  line (`**Adversarial review (<model>): APPROVED** — head <full sha>`, or `CHANGES REQUESTED`). Any other delta (code,
   tests, configuration, a sourced fact, anything security-related) gets a full re-review.
 - **A `nits:` commit names the findings it answers** (#316; option 1 of the issue: cheap, deterministic, and it reads
   what the verdict already carries). Author: `nits: [1, 3] <what>`, with the numbers of the approving verdict.
@@ -196,11 +196,12 @@ right if **all** verdicts are visible on the PR, above all the first negative on
 - the author posts **every** adversarial and compliance review verdict as a PR comment, word for word (the text
   between the verdict markers, see the security point below), including `CHANGES REQUESTED` / `GAPS` (never only the
   last `APPROVED`); the first line follows the format of its source:
-  `**Adversarial review (<model>): APPROVED | CHANGES REQUESTED** — head <sha>`,
-  `**Compliance review <framework> (<model>): COMPLIANT | GAPS | OUT OF SCOPE** — head <sha>`, or
-  `**AI review (<model>): …**` for the review service. Also read (#243): a heading alone on its line,
-  `**Adversarial review (<model>, <id>, round <n>)**`, then a final line `APPROVED — head <sha>` (or
-  `CHANGES REQUESTED — head <sha>`, `APPROVED, with nits — head <sha>`); such a heading without a readable final
+  `**Adversarial review (<model>): APPROVED | CHANGES REQUESTED** — head <full sha>`,
+  `**Compliance review <framework> (<model>): COMPLIANT | GAPS | OUT OF SCOPE** — head <full sha>`, or
+  `**AI review (<model>): …**` for the review service. `<full sha>` is the 40 characters (`git rev-parse HEAD`): a
+  shorter one is still read, but the gate then looks it up and refuses one GitHub cannot resolve to that commit alone. Also read (#243): a heading alone on its line,
+  `**Adversarial review (<model>, <id>, round <n>)**`, then a final line `APPROVED — head <full sha>` (or
+  `CHANGES REQUESTED — head <full sha>`, `APPROVED, with nits — head <full sha>`); such a heading without a readable final
   line (`head:`, a dash other than — – -) is UNREADABLE and blocks the merge. A heading of another shape alone on its
   line (`**Adversarial review — round 2**`, a colon in the parenthesis, text after it, a bare `**Adversarial
   review**`) counts only when a line of its block starts with a verdict word (#280): read when that final line is

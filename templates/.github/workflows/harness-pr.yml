@@ -26,6 +26,10 @@ on:
   # checks out the integration branch, never the PR's code, and reads nothing from the comment into a shell.
   issue_comment:   # zizmor: ignore[dangerous-triggers]
     types: [created, edited, deleted]
+  # Merge gate: a verdict can also be posted, edited or dismissed as a PR review. A review also starts the `pr` job's
+  # workflow with `pr` skipped, which GitHub counts as successful: never require `pr / Flow, issue, changelog`.
+  pull_request_review:
+    types: [submitted, edited, dismissed]
   schedule:
     # Repeated verbatim in the condition of the `steward` job (github.event.schedule): changing it here without
     # changing it there silently disables the weekly doc audit.
@@ -47,8 +51,8 @@ jobs:
     # The hygiene really runs on `edited`, `labeled` and `unlabeled` — that is why this job is in this file; it is
     # published `skipped` (green) on `closed`, and on any event where the PR is no longer open. Requiring this
     # context is still not advised: every PR event starts this workflow, so its latest suite is decided by the last
-    # label rather than by the last push. If you already require `pr / Flow, issue, changelog`, it keeps working
-    # after the upgrade — same context name, same app, now published from the workflow "Harness PR".
+    # label rather than by the last push, and a review publishes it `skipped` (green) over a red one: if you require
+    # `pr / Flow, issue, changelog`, remove it from the required checks.
     if: github.event_name == 'pull_request'
     permissions:
       contents: read
@@ -76,13 +80,17 @@ jobs:
   # to the required checks of the integration branch to make every merge go through it (entry in
   # .github/repo-settings.json, source pinned to GitHub Actions: ADOPTION.md › Repository settings "as code"). What is
   # required there is the commit STATUS `merge-gate` that this job's script posts, never the check `gate / Merge gate`.
-  # The operator overrides with a comment `/merge-override <sha> <reason>` (reason mandatory, recorded); a merge made
+  # The operator overrides with a comment `/merge-override <full sha> <reason>` (reason mandatory, recorded); a merge made
   # without the gate gets a comment asking for the reason. Off: `.harness/config.json` › merge_gate.status_check:
   # false. Integration branch that is not the default branch: `ref: <integration branch>` (the gate is read from
   # there, never from the PR's head).
   gate:
     # The merged-only rule for a `closed` PR is inside merge-gate.yml, not here (#313).
-    if: github.event_name == 'pull_request' || (github.event_name == 'issue_comment' && github.event.issue.pull_request) || github.event_name == 'workflow_run'
+    # After `pr`, so the gate never reads the hygiene check as unfinished; `!cancelled()`: it runs when `pr` is skipped
+    # (comment, CI run, review) or failed. A review of a fork's PR is left out: its run has a read-only token and would
+    # end red; comment on that PR, or run the gate again, to refresh the status.
+    needs: pr
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' || (github.event_name == 'pull_request_review' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'issue_comment' && github.event.issue.pull_request) || github.event_name == 'workflow_run') }}
     permissions:
       contents: read
       statuses: write

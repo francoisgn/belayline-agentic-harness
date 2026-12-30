@@ -226,7 +226,7 @@ def review_cycles(commits, reviews, comments, review_comments, author):
     def place(sha, kind, at="", adversarial=False):
         if not sha:
             return
-        sha = sha.lower()
+        sha = sha.lower()   # a short sha is matched by prefix: a count and a warning only, the merge gate resolves it
         i = next((i for i, s in enumerate(shas) if s.startswith(sha)), None)
         if i is not None:
             placed.setdefault(i, []).append((at or "", kind, adversarial))
@@ -971,7 +971,7 @@ def render_markdown(r, repo):
                    "review still lists them; check that each was verified or accepted on the PR "
                    "(REVIEW-ROUNDS.md, traceability section).")
     if q.get("overridden"):
-        out.append(f"\n🟠 {q['overridden']} merged PR(s) overridden by the operator (`/merge-override <sha> <reason>`): the "
+        out.append(f"\n🟠 {q['overridden']} merged PR(s) overridden by the operator (`/merge-override <full sha> <reason>`): the "
                    "reason is on each PR (CONVENTIONS.md, merge procedure).")
     if q.get("bypassed"):
         out.append(f"\nℹ️ {q['bypassed']} merged PR(s) with `review: bypass` (doc-only, no adversarial review).")

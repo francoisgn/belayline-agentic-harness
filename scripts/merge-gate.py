@@ -3,7 +3,12 @@
 
 Read-only: it never merges. One line per check, `ok`, `missing` or `unchecked` (could not be read):
   PR open · not a draft · mergeable · CI green on the head sha (the latest run of each check, #249; commit statuses)
-  adversarial review APPROVED naming the head sha (an APPROVED on another sha is a "stale approval")
+  adversarial review APPROVED naming the head sha (an APPROVED on another sha is a "stale approval"; an APPROVED whose
+  review was dismissed does not approve)
+  The sha of a verdict or of an override identifies one commit: all 40 characters, or a short one that
+  `GET /commits/{sha}` resolves to that very commit. A short one GitHub cannot resolve (unknown or ambiguous, HTTP
+  422) or resolves to another commit, or that is also the name of a branch or tag, is missing; any other failure of
+  these calls leaves the approval unchecked.
   Only a verdict (review or comment) or a report comment whose author has `verdict_permission` (default write) counts;
   the others are printed as ignored. An author whose permission cannot be read or understood (deleted account, unknown
   role), on a verdict or report newer than every counted one, makes its line `unchecked`.
@@ -13,9 +18,9 @@ After an APPROVED head (#233), the approval is kept across a merge of a commit o
 base's version of every file it touches, and across commits whose message starts with `nits:` when the verdict asks for
 nits (at most `nit_max_files` files and `nit_max_lines` lines in all, only files of the approved diff); anything else,
 or a diff GitHub cannot list whole, is a stale approval.
-Operator override (#233): a comment whose first line is `/merge-override <sha> <reason>`, by someone with
+Operator override (#233): a comment whose first line is `/merge-override <full sha> <reason>`, by someone with
 `override_permission` (default admin), turns "not ready" into "may merge" for the head it names (the sha is required:
-no guess from times);
+no guess from times; one that cannot be resolved to the head is ignored);
 the missing lines stay printed, a reason is mandatory, ignored overrides are printed with why. `--merged` checks a
 merged PR (no open/draft/mergeable lines): the gate's workflow uses it to record a merge made without the gate. The
 gate's own commit status (`merge-gate`) and its own job (`--ignore-check`) are never read back as CI.
@@ -64,7 +69,9 @@ the batch rules above.
 Token: GH_TOKEN (or GITHUB_TOKEN), read access to pull requests, checks, commit statuses and issues.
 API (REST, 2022-11-28): GET /repos/{o}/{r}/pulls/{n} (docs.github.com/en/rest/pulls/pulls#get-a-pull-request:
 `mergeable` is null while GitHub computes it), /pulls/{n}/reviews (rest/pulls/reviews), /issues/{n}/comments,
-/commits/{sha}/check-runs (rest/checks/runs#list-check-runs-for-a-git-reference), /commits/{sha}/status
+/commits/{sha}/check-runs (rest/checks/runs#list-check-runs-for-a-git-reference), /commits/{sha}
+(rest/commits/commits#get-a-commit) with /git/matching-refs/{ref} (rest/git/refs#list-matching-references) for a short
+sha of a verdict or override, and /commits/{sha}/status
 (rest/commits/statuses#get-the-combined-status-for-a-specific-reference), /pulls/{n}/commits, /compare/{a}...{b}
 (rest/commits/commits#compare-two-commits: `files[].sha`, `status`, `additions`, `deletions`) after a stale approval,
 /collaborators/{login}/permission (rest/collaborators/collaborators#get-repository-permissions-for-a-user: `role_name`
@@ -93,6 +100,8 @@ API = "https://api.github.com"
 PER_PAGE = 100
 MAX_PAGES = 50   # a bound, so a misbehaving API cannot loop forever
 EXIT_MAY_MERGE, EXIT_NOT_READY, EXIT_COULD_NOT_CHECK, EXIT_WAITING = 0, 1, 2, 3
+SHA_LEN = 40
+FULL_SHA_HINT = "write the full 40-character sha"
 OK, MISSING, UNCHECKED = "ok", "missing", "unchecked"
 # A comment that carries this marker is a report: its `Open questions` section is read (latest one wins)
 REPORT_MARKER = "<!-- harness:report -->"
@@ -109,7 +118,7 @@ DEFAULTS = {"required_labels": [], "security_labels": ["type: security"], "body_
                                       ".cursorrules", "*/.cursorrules", ".harness/*", ".claude/*", ".github/*",
                                       ".cursor/*", ".windsurf/*", "plugins/*", "templates/*"]}
 STATUS_CONTEXT = "merge-gate"   # the commit status the gate's own workflow sets: never read back as CI
-# `/merge-override <sha> <reason>` on its own first line, by someone with `override_permission` (#233)
+# `/merge-override <full sha> <reason>` on its own first line, by someone with `override_permission` (#233)
 # A sha is a hex word with at least one digit, so a reason starting with "defaced…" is not read as one
 OVERRIDE_RE = re.compile(r"^/merge-override\b[ \t]*(?:((?=[0-9a-f]*[0-9])[0-9a-f]{7,40})\b)?[ \t]*(.*)$", re.I)
 # `/cycle-go <cycle> <reason>`: the operator's go for that correction cycle (#325)
@@ -213,6 +222,44 @@ def github(token):
         except ValueError as e:
             raise FetchError(f"{path}: {e}") from None
     return http
+
+
+class ShaUnreadable(Exception):
+    """A short sha could not be looked up (API failure): what names it is not judged, never taken as ok."""
+
+
+def commit_resolver(http, repo):
+    """`resolve(short) -> full sha`, or None when GitHub knows no single commit for it (HTTP 422: unknown or
+    ambiguous) or when a branch or a tag has that name (GitHub would answer with the ref's commit); raises
+    ShaUnreadable on any other failure. Each sha is looked up once per run."""
+    cache = {}
+
+    def resolve(short):
+        if short not in cache:
+            try:
+                if any(r.get("ref") == f"refs/{kind}/{short}" for kind in ("heads", "tags")
+                       for r in http(f"/repos/{repo}/git/matching-refs/{kind}/{short}")):
+                    cache[short] = None
+                    return None
+                answer = http(f"/repos/{repo}/commits/{short}")
+                found = str(answer.get("sha") or "").lower() if isinstance(answer, dict) else ""
+                cache[short] = found if len(found) == SHA_LEN else ShaUnreadable("no commit sha in the answer")
+            except FetchError as e:
+                cache[short] = None if e.status == 422 else ShaUnreadable(str(e))
+            except (AttributeError, TypeError):   # an answer of another shape
+                cache[short] = ShaUnreadable("the refs of that name could not be read")
+        if isinstance(cache[short], ShaUnreadable):
+            raise cache[short]
+        return cache[short]
+    return resolve
+
+
+def names_commit(named, full, resolve):
+    """True when `named`, the sha written in a comment (lower case), identifies the commit `full`."""
+    full = full.lower()
+    if len(named) == SHA_LEN or not full.startswith(named):
+        return named == full
+    return resolve(named) == full
 
 
 def paged(http, path, key=None):
@@ -335,6 +382,8 @@ def check_ci(http, repo, sha, ignore=()):
     except FetchError as e:
         errors.append(str(e))
     if red or pending:
+        if any(r.endswith("(cancelled)") for r in red):   # GitHub cancels a job that got no runner: still not green
+            red.append("a cancelled check stays red: re-run it, or update the branch")
         parts = ([f"red: {', '.join(red)}"] if red else []) + ([f"not finished: {', '.join(pending)}"] if pending else [])
         return MISSING, "; ".join(parts)
     if errors:
@@ -345,13 +394,16 @@ def check_ci(http, repo, sha, ignore=()):
 
 
 def latest_verdict(items):
-    """(verdict, head sha prefix or None, body) of the latest adversarial verdict, or None if there is none."""
+    """(verdict, head sha as written or None, body) of the latest adversarial verdict, or None if there is none.
+    `items`: [(body, time, its review was dismissed)]; a dismissed APPROVED reads as DISMISSED, a dismissed negative
+    verdict still counts (only a new verdict lifts it)."""
     verdicts = []
-    for body, at in items:
+    for body, at, dismissed in items:
         for m in flow.verdict_matches(body):
             if m.group(1) == "Adversarial":
                 head = flow.HEAD_RE.search(m.string[m.end():])
-                verdicts.append((at, m.group(2), head.group(1).lower() if head else None, body))
+                verdict = "DISMISSED" if dismissed and m.group(2) == "APPROVED" else m.group(2)
+                verdicts.append((at, verdict, head.group(1).lower() if head else None, body))
     if not verdicts:
         return None
     _, verdict, head, body = sorted(verdicts, key=lambda v: v[0])[-1]
@@ -409,26 +461,35 @@ def unread_wins(unread, kept):
     return unread is not None and unread >= max((at for at, _ in kept), default="")
 
 
-def check_approval(items, sha, after=None):
-    """Latest adversarial verdict: APPROVED and naming the head `sha`. `after(head, body)`, when given, judges the
-    commits that follow an APPROVED head: (True, detail) keeps the approval (base merges, declared nits)."""
+def check_approval(items, sha, resolve, after=None):
+    """Latest adversarial verdict: APPROVED and naming the head `sha` (`names_commit`). `after(head, body)`, when
+    given, judges the commits that follow an APPROVED head: (True, detail) keeps the approval (base merges, declared
+    nits)."""
     latest = latest_verdict(items)
     if latest is None:
         return MISSING, NO_VERDICT
     verdict, head, body = latest
+    if verdict == "DISMISSED":
+        return MISSING, "the latest verdict is an APPROVED whose review was dismissed: a new verdict"
     if verdict != "APPROVED":
         return MISSING, f"latest verdict is {verdict}" + (f" (head {head[:7]})" if head else "")
     if not head:
         return MISSING, "the APPROVED verdict names no head sha"
-    if sha.lower().startswith(head):
-        return OK, f"head {sha[:7]}"
-    stale = f"stale approval: given on {head[:7]}, the head is {sha[:7]}"
-    if after is not None:
-        kept, detail = after(head, body)
-        if kept:
-            return OK, f"head {sha[:7]}: approval on {head[:7]}, then {detail}"
-        if detail:
-            stale += f"; {detail}"
+    try:
+        if sha.lower().startswith(head):
+            if names_commit(head, sha, resolve):
+                return OK, f"head {sha[:7]}"
+            return MISSING, (f"the APPROVED verdict names {head}, which GitHub does not resolve to the head alone: "
+                             f"{FULL_SHA_HINT}")
+        stale = f"stale approval: given on {head[:7]}, the head is {sha[:7]}"
+        if after is not None:
+            kept, detail = after(head, body)
+            if kept:
+                return OK, f"head {sha[:7]}: approval on {head[:7]}, then {detail}"
+            if detail:
+                stale += f"; {detail}"
+    except ShaUnreadable as e:
+        return UNCHECKED, f"the sha {head} of the APPROVED verdict could not be looked up ({e})"
     return MISSING, stale
 
 
@@ -471,7 +532,7 @@ def nit_gap(message, verdict_body):
             f"(it numbers {', '.join(known) or 'none where the gate reads them'})", NIT_HINT if known else VERDICT_HINT)
 
 
-def after_approval(http, repo, pull, commits, approved, verdict_body, gate, warnings=None):
+def after_approval(http, repo, pull, commits, approved, verdict_body, gate, resolve, warnings=None):
     """(kept, detail): do the commits after the approved one keep the approval? Accepted, each checked on its own
     diff: a merge of a commit that is on the base branch, whose result is the base's version of every file it touches
     (nothing added outside the base), and commits whose message starts with `nits:` when the verdict asks for nits
@@ -480,12 +541,16 @@ def after_approval(http, repo, pull, commits, approved, verdict_body, gate, warn
     compare that reaches GitHub's 300-file cap: a new verdict on the head. `warnings`: a list that receives what a kept
     approval still has to say (`nit_findings`, #316)."""
     shas = [c.get("sha", "") for c in commits]
-    idx = next((i for i, s in enumerate(shas) if s.lower().startswith(approved)), None)
-    if idx is None:
+    listed = {s.lower(): i for i, s in enumerate(shas) if s.lower().startswith(approved)}
+    if not listed:
         return False, ""
     head = (pull.get("head") or {}).get("sha", "")
     if not shas or shas[-1] != head:
         return False, "the PR's commit list does not end at the head (GitHub lists at most 250): not judged"
+    full = approved if len(approved) == SHA_LEN else resolve(approved)
+    if full not in listed:
+        return False, f"GitHub does not resolve {approved} to one commit of the PR: {FULL_SHA_HINT}"
+    idx = listed[full]
     base_ref = (pull.get("base") or {}).get("ref")
     try:
         return _walk(http, repo, pull, commits, idx, shas[idx], verdict_body, gate, base_ref,
@@ -549,7 +614,7 @@ def _walk(http, repo, pull, commits, idx, approved_full, verdict_body, gate, bas
     return True, " and ".join(parts) + " (#233)"
 
 
-def find_override(http, repo, comments, sha, gate, read_permission=None):
+def find_override(http, repo, comments, sha, gate, read_permission=None, resolve=None):
     """(accepted (login, reason) or None, [why each other `/merge-override` was ignored]). An override is the
     operator's, annotated: it names the head it covers (no time-based guess: a status can be posted early and a branch
     can go back to an older head), a reason is mandatory, the author needs `override_permission`; the latest valid one
@@ -557,6 +622,7 @@ def find_override(http, repo, comments, sha, gate, read_permission=None):
     need = gate.get("override_permission", "admin")
     rank = _rank(need, "admin")
     read_permission = read_permission or permission_reader(http, repo)
+    resolve = resolve or commit_resolver(http, repo)
     accepted, ignored = None, []
     for c in sorted(comments, key=lambda c: c.get("created_at") or ""):
         first = ((c.get("body") or "").strip().splitlines() or [""])[0].strip()
@@ -566,10 +632,10 @@ def find_override(http, repo, comments, sha, gate, read_permission=None):
         login = (c.get("user") or {}).get("login") or "?"
         named, reason = (m.group(1) or "").lower(), m.group(2).strip()
         if not reason:
-            ignored.append(f"@{login}: no reason (`/merge-override <sha> <reason>`)")
+            ignored.append(f"@{login}: no reason (`/merge-override <full sha> <reason>`)")
             continue
         if not named:
-            ignored.append(f"@{login}: no sha: name the head it covers (`/merge-override {sha[:7]} <reason>`)")
+            ignored.append(f"@{login}: no sha: name the head it covers (`/merge-override {sha} <reason>`)")
             continue
         if not sha.lower().startswith(named):
             ignored.append(f"@{login}: names {named[:7]}, the head is {sha[:7]}")
@@ -581,6 +647,13 @@ def find_override(http, repo, comments, sha, gate, read_permission=None):
             continue
         if perm not in PERMISSIONS or PERMISSIONS.index(perm) < rank:
             ignored.append(f"@{login} has {perm}, `{need}` is needed")
+            continue
+        try:   # after the permission: only an operator's comment costs a lookup
+            if not names_commit(named, sha, resolve):
+                ignored.append(f"@{login}: GitHub does not resolve {named} to the head alone: {FULL_SHA_HINT}")
+                continue
+        except ShaUnreadable as e:
+            ignored.append(f"@{login}: {named} could not be looked up, {FULL_SHA_HINT} ({e})")
             continue
         accepted = (login, reason)
     return accepted, ignored
@@ -658,7 +731,7 @@ def check_bypass(http, repo, pull, gate):
     expected = pull.get("changed_files")
     if isinstance(expected, int) and len(entries) != expected:
         return MISSING, (f"label {gate['bypass_label']}: {len(entries)} of {expected} changed files listed, the rest "
-                         "cannot be checked: a review, or `/merge-override <sha> <reason>`")
+                         "cannot be checked: a review, or `/merge-override <full sha> <reason>`")
     paths = []
     for e in entries:
         paths += [p for p in (e.get("filename"), e.get("previous_filename")) if p]
@@ -669,7 +742,7 @@ def check_bypass(http, repo, pull, gate):
     if not paths or outside:
         what = ", ".join(outside[:3]) + (f" and {len(outside) - 3} more" if len(outside) > 3 else "") if outside else "no file"
         return MISSING, (f"label {gate['bypass_label']}, but {what} is not covered by it (human docs only; agent "
-                         "instructions are always reviewed): a review, or `/merge-override <sha> <reason>`")
+                         "instructions are always reviewed): a review, or `/merge-override <full sha> <reason>`")
     return OK, f"review bypassed (label {gate['bypass_label']}): {len(entries)} doc file(s)"
 
 
@@ -827,6 +900,7 @@ def evaluate(http, repo, number, gate, ledger, merged=False, ignore=()):
 
     comments = []   # stays empty when they cannot be read: no override is then taken into account
     read_permission = permission_reader(http, repo)
+    resolve = commit_resolver(http, repo)
     verdicts_ignored, warnings = [], []
     try:
         reviews = paged(http, f"/repos/{repo}/pulls/{number}/reviews?per_page={PER_PAGE}")
@@ -837,17 +911,18 @@ def evaluate(http, repo, number, gate, ledger, merged=False, ignore=()):
     else:
         login = lambda x: (x.get("user") or {}).get("login")   # noqa: E731
         is_verdict = lambda body: any(m.group(1) == "Adversarial" for m in flow.verdict_matches(body))   # noqa: E731
-        entries = [(r["submitted_at"], login(r), r.get("body") or "") for r in reviews if r.get("submitted_at")]
-        entries += [(c.get("created_at") or "", login(c), c.get("body") or "") for c in comments]
-        kept, why, unread = by_author([e for e in entries if is_verdict(e[2])], read_permission, gate)
+        entries = [(r["submitted_at"], login(r), (r.get("body") or "", r.get("state") == "DISMISSED"))
+                   for r in reviews if r.get("submitted_at")]
+        entries += [(c.get("created_at") or "", login(c), (c.get("body") or "", False)) for c in comments]
+        kept, why, unread = by_author([e for e in entries if is_verdict(e[2][0])], read_permission, gate)
         verdicts_ignored += [f"verdict ignored: {w}" for w in why]
-        items = [(body, at) for at, body in kept]
+        items = [(body, at, dismissed) for at, (body, dismissed) in kept]
         def after(approved, body):
             try:
-                return after_approval(http, repo, pull, pr_commits(), approved, body, gate, warnings)
+                return after_approval(http, repo, pull, pr_commits(), approved, body, gate, resolve, warnings)
             except FetchError as e:
                 return False, f"commits after it unreadable ({e})"
-        approval = check_approval(items, sha, after)
+        approval = check_approval(items, sha, resolve, after)
         if unread_wins(unread, kept):
             approval = (UNCHECKED, "the latest verdict's author permission is unreadable")
         bypass = gate.get("bypass_label")
@@ -891,7 +966,7 @@ def evaluate(http, repo, number, gate, ledger, merged=False, ignore=()):
     override, ignored = None, []
     comments_ = comments
     if any(OVERRIDE_RE.match(((c.get("body") or "").strip().splitlines() or [""])[0].strip()) for c in comments_):
-        override, ignored = find_override(http, repo, comments_, sha, gate, read_permission)
+        override, ignored = find_override(http, repo, comments_, sha, gate, read_permission, resolve)
     return sha, rows, override, verdicts_ignored + [f"override ignored: {w}" for w in ignored], warnings
 
 

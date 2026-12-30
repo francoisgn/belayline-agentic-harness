@@ -25,7 +25,7 @@ Identifier: the one given on the first line of the prompt (`<project>.<orchestra
 4. Check that the "Expected evidence" concerned by the diff is present.
 
 ## Response format
-`**Compliance review <framework> (<model>): COMPLIANT | GAPS | OUT OF SCOPE** — head <sha> — spec <path> v<spec-version>`
+`**Compliance review <framework> (<model>): COMPLIANT | GAPS | OUT OF SCOPE** — head <full sha> — spec <path> v<spec-version>`
 
 Numbered findings: **High / Medium / Low**, `file:line`, requirement + source (from the spec), risk, proposed fix. Then
 **Verified**, **To be confirmed by <confirmed_by>**, and if needed **Spec to complete**. Give each finding what the

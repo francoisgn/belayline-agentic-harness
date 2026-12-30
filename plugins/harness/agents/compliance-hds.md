@@ -49,7 +49,7 @@ Identifier: the one given on the first line of the prompt (`<project>.<orchestra
 - DPIA for health data; logging policy with no health data.
 
 ## Response format
-`**Compliance review HDS (<model>): COMPLIANT | GAPS | OUT OF SCOPE** — head <sha>`
+`**Compliance review HDS (<model>): COMPLIANT | GAPS | OUT OF SCOPE** — head <full sha>`
 
 Numbered findings: **High / Medium / Low**, `file:line`, requirement + source (article or requirement of the framework),
 risk, proposed fix. Then a **Verified** list, then **To be confirmed by the CISO / HDS owner**. Give each finding what

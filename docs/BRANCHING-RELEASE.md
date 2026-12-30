@@ -95,8 +95,8 @@ Stable (only a MAJOR breaks them):
 - the label names in `templates/.github/labels.json`, except `needs: host`;
 - the PR and issue lines: `Closes #n` / `Refs #n` / `Direct-PR: <reason>`, `Claim: <id>`, `Docs:`, `Author model: … ·
   reviewer: …`, the `Open questions` section, and the `nits:` prefix of a commit that applies a verdict's nits;
-- the verdict lines: `**Adversarial|AI review (…): <VERDICT>** — head <sha>` or `**Compliance review <framework> (…):
-  <VERDICT>** — head <sha>`, or the heading `**… review (…)**` then a final line `<VERDICT> — head <sha>`, with
+- the verdict lines: `**Adversarial|AI review (…): <VERDICT>** — head <full sha>` or `**Compliance review <framework> (…):
+  <VERDICT>** — head <full sha>`, or the heading `**… review (…)**` then a final line `<VERDICT> — head <full sha>`, with
   APPROVED (or `APPROVED, with nits`), CHANGES REQUESTED, COMPLIANT, GAPS or OUT OF SCOPE, optionally followed by
   `· unverified: N`; a verdict the gate cannot read is UNREADABLE and blocks;
 - the comment commands `/claim`, `/release`, `/unclaim` and `/merge-override`;

@@ -45,7 +45,7 @@ its own assessment domain: check that the diff does not let a clear-text PAN lea
   logs; secret / PAN detection rules in CI; SBOM.
 
 ## Response format
-`**Compliance review PCI (<model>): COMPLIANT | GAPS | OUT OF SCOPE** — head <sha>`
+`**Compliance review PCI (<model>): COMPLIANT | GAPS | OUT OF SCOPE** — head <full sha>`
 
 Numbered findings: **High / Medium / Low**, `file:line`, requirement + source (standard, number), risk, proposed fix.
 Then a **Verified** list, then **To be confirmed by the QSA**. Give each finding what the author needs to act on it and

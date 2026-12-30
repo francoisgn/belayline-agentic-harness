@@ -530,6 +530,20 @@ PY
   done <"$WORK/flow"
 }
 
+# #233: harness-pr.yml is a project file the sync never rewrites, so a `gate` job without the review trigger is named,
+# or one that has the trigger while the condition of its jobs, which lists the events, leaves reviews out.
+# Informational, like flow_report: on stdout, without a backtick, the exit code does not change.
+review_trigger_report() {
+  local rel=.github/workflows/harness-pr.yml
+  [ -f "$TARGET/$rel" ] && ! is_excluded "$rel" || return 0
+  grep -Eq '^[[:space:]]+uses:[[:space:]].*/\.github/workflows/merge-gate\.yml@' "$TARGET/$rel" || return 0
+  if grep -Eq "^[^#']*pull_request_review([^_[:alnum:]]|\$)" "$TARGET/$rel" \
+    && { grep -Eq "^[^#]*'pull_request_review'" "$TARGET/$rel" || ! grep -Eq "^[^#]*'issue_comment'" "$TARGET/$rel"; }; then
+    return 0
+  fi
+  printf '🟠 %s: its gate job is not run on a PR review, so a verdict posted as a review leaves the merge-gate status as it was. Add the pull_request_review trigger and the matching condition of the gate job: templates/.github/workflows/harness-pr.yml of the harness, or the CHANGELOG entry for #233.\n' "$rel"
+}
+
 # How far the project is behind this harness clone (#68), from the version and commit the lock recorded. Offline: only
 # the clone's own history is read, never a fetch. Says "could not compare" whenever it cannot count, never a guess.
 gap_report() {
@@ -638,6 +652,7 @@ if [ "$SKIP_SEED" = 1 ] && [ -f "$TARGET/.github/workflows/harness.yml" ] \
   printf '🟠 .github/workflows/harness-pr.yml is missing: 1.1.0 moved the pr, gate and steward jobs into that seeded workflow (#313). No automatic sync creates it. Copy templates/.github/workflows/harness-pr.yml from the harness, then run harness-sync.sh --skip-seed, which pins its references, or run harness-sync.sh yourself without --skip-seed; cut your own harness.yml down in the same PR. See the CHANGELOG entry for #313.\n'
 fi
 flow_report
+review_trigger_report
 [ -z "$GITIGNORE_NOTE" ] || printf '%s\n' "$GITIGNORE_NOTE"
 [ "$MODE" != check ] || gap_report
 [ "$SKIPPED" = 0 ] || printf '  (%s entry(ies) under .github/workflows/ skipped: --skip-workflows)\n' "$SKIPPED"
