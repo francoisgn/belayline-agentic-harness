@@ -14,9 +14,10 @@ Pending changes are fragments in [`changelog.d/`](changelog.d/README.md), moved 
 
 1. Sync from a clean clone of the harness at `v1.2.2`: `<clone>/scripts/harness-sync.sh --target . --skip-seed`. This
    brings the fix.
-2. If you use the `gate` job, add the lines of the #233 entry below to `.github/workflows/harness-pr.yml`, on your
-   default branch: without them, a verdict posted as a PR review does not refresh the `merge-gate` status. The sync says
-   when they are missing.
+2. If you use the `gate` job, add the lines of the #233 entry below to `.github/workflows/harness-pr.yml`: without them,
+   a verdict posted as a PR review does not refresh the `merge-gate` status. Do it on the branch your PRs target, and on
+   the default branch if it is another one. An open PR gets them once it has that branch's changes. The sync says when
+   they are missing.
 3. A `review` job in a workflow file of your own (not `harness*.yml`): move its pin by hand (1.2.0, step 1).
 
 From 1.1.0 or earlier: 1.2.0 fixes security flaws of the AI review. Read its notice and follow its steps below, with
