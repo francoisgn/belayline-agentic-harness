@@ -20,5 +20,5 @@
       if: ${{ !cancelled() && (github.event_name == 'pull_request' || (github.event_name == 'pull_request_review' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'issue_comment' && github.event.issue.pull_request) || github.event_name == 'workflow_run') }}
   ```
 
-  If `pr / Flow, issue, changelog` is a required check, remove it from the ruleset: a review publishes it skipped, which
-  GitHub counts as successful.
+  If `pr / Flow, issue, changelog` is a required check, remove it from the ruleset: a review starts that workflow without
+  its `pr` job, and the PR could wait for the check forever.

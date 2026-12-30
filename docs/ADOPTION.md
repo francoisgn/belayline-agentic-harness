@@ -393,8 +393,8 @@ script `.harness/scripts/repo-settings.py`) applies it at merge:
   longer open; `merge-gate.yml` publishes `skipped` only on a `closed` PR that was not merged. What the merge gate
   offers as a required check is the commit **status** `merge-gate` (below), which the gate's script posts and which
   no skipped job can fake. A PR review starts `harness-pr.yml` too (the merge gate re-reads verdicts posted as
-  reviews) and publishes `pr / Flow, issue, changelog` as `skipped`: if you **already** require that context, remove it,
-  or a review turns a red one green.
+  reviews) without its `pr` job, so its latest suite then has no `pr / Flow, issue, changelog`: if you **already**
+  require that context, remove it, or a review can leave the PR waiting for a status that never comes.
   `scripts/tests/test_required_checks_metadata.py` checks the templates and the harness's own workflows for all of
   this: no required context produced by a metadata-started workflow, no caller job reading `github.event.action`
   (through `needs:` included) unless it runs only after the fact, and the two template files kept apart.

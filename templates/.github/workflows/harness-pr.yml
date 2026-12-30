@@ -26,8 +26,8 @@ on:
   # checks out the integration branch, never the PR's code, and reads nothing from the comment into a shell.
   issue_comment:   # zizmor: ignore[dangerous-triggers]
     types: [created, edited, deleted]
-  # Merge gate: a verdict can also be posted, edited or dismissed as a PR review. A review also starts the `pr` job's
-  # workflow with `pr` skipped, which GitHub counts as successful: never require `pr / Flow, issue, changelog`.
+  # Merge gate: a verdict can also be posted, edited or dismissed as a PR review. A review also starts this
+  # workflow without its `pr` job, so its latest suite has no `pr / Flow, issue, changelog`: never require that context.
   pull_request_review:
     types: [submitted, edited, dismissed]
   schedule:
@@ -51,8 +51,8 @@ jobs:
     # The hygiene really runs on `edited`, `labeled` and `unlabeled` — that is why this job is in this file; it is
     # published `skipped` (green) on `closed`, and on any event where the PR is no longer open. Requiring this
     # context is still not advised: every PR event starts this workflow, so its latest suite is decided by the last
-    # label rather than by the last push, and a review publishes it `skipped` (green) over a red one: if you require
-    # `pr / Flow, issue, changelog`, remove it from the required checks.
+    # label rather than by the last push, and a review starts a suite without it, so the PR could wait for it
+    # forever: if you require `pr / Flow, issue, changelog`, remove it from the required checks.
     if: github.event_name == 'pull_request'
     permissions:
       contents: read

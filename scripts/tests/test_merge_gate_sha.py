@@ -201,5 +201,16 @@ class CancelledCheckTests(unittest.TestCase):
         self.assertNotIn("re-run", run(base.state(check_runs=runs))[1])
 
 
+class StateTests(unittest.TestCase):
+    def test_a_dismissed_approval_is_not_waiting_for_a_merge(self):   # orch-state.py reads verdicts as the gate does
+        spec = importlib.util.spec_from_file_location("orch_state_sha", HERE.parent / "orch-state.py")
+        st = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(st)
+        review = {"body": approval(HEAD)["body"], "submitted_at": "2026-11-10T11:00:00Z", "state": "COMMENTED"}
+        self.assertTrue(st.approved_on(HEAD, [review], []))
+        older = approval(HEAD)   # not a fallback on an older approval either
+        self.assertFalse(st.approved_on(HEAD, [dict(review, state="DISMISSED")], [older]))
+
+
 if __name__ == "__main__":
     unittest.main()
