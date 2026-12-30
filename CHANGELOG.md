@@ -7,6 +7,52 @@ Pending changes are fragments in [`changelog.d/`](changelog.d/README.md), moved 
 
 ## Unreleased
 
+## 1.2.2 — 2026-12-30
+
+🔴 **Security, low severity: the merge gate** (v0.4.0 to v1.2.1) accepted a verdict or an override by the start of a sha
+(#233). From 1.2.0 or 1.2.1:
+
+1. Sync from a clean clone of the harness at `v1.2.2`: `<clone>/scripts/harness-sync.sh --target . --skip-seed`. This
+   brings the fix.
+2. If you use the `gate` job, add the lines of the #233 entry below to `.github/workflows/harness-pr.yml`: without them,
+   a verdict posted as a PR review does not refresh the `merge-gate` status. Do it on the branch your PRs target, and on
+   the default branch if it is another one. An open PR gets them once it has that branch's changes. The sync says when
+   they are missing.
+3. A `review` job in a workflow file of your own (not `harness*.yml`): move its pin by hand (1.2.0, step 1).
+
+From 1.1.0 or earlier: 1.2.0 fixes security flaws of the AI review. Read its notice and follow its steps below, with
+`v1.2.2` instead of `v1.2.0`, then step 2 above.
+
+- **Deferred review nits** (#345, #332, #354). `/lot-finish` gives the merge gate's path and says which fix needs no
+  `/cycle-go`; the AI review asks for each finding numbered once, and reads `unverified: 003` as 3; the CodeRabbit notes
+  say that a `@coderabbitai summary` comment also edits the PR description; the harness's frontmatter check is stricter.
+  **Action**: none. An existing `.coderabbit.yaml` is never rewritten: do not post that comment on a ready PR.
+
+- **Merge gate: a verdict identifies one commit, and a review re-runs the gate** (#233). 🔴 v0.4.0 to v1.2.1 accepted
+  an approval or an override whose short sha is the start of the head's sha, so a PR author who already held a genuine
+  approval could keep it on code no reviewer read (merging still needs write access). A short sha now counts only when
+  GitHub resolves it to that very commit and no branch or tag has that name; write all 40 characters. An approval whose
+  review was dismissed no longer approves. The `gate` job runs on PR reviews (not on a fork's PR) and after the `pr`
+  job. A cancelled check stays red and the gate says what to do. The docs now say that pinning the `merge-gate` status
+  to GitHub Actions does not stop a workflow of the repository from posting it.
+  **Action**: run `harness-sync.sh`. In `.github/workflows/harness-pr.yml`, which the sync never rewrites, add under
+  `on:`
+
+  ```yaml
+    pull_request_review:
+      types: [submitted, edited, dismissed]
+  ```
+
+  and give the `gate` job these two lines in place of its `if:` (without a `pr` job in that file, leave out `needs:`):
+
+  ```yaml
+      needs: pr
+      if: ${{ !cancelled() && (github.event_name == 'pull_request' || (github.event_name == 'pull_request_review' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'issue_comment' && github.event.issue.pull_request) || github.event_name == 'workflow_run') }}
+  ```
+
+  If `pr / Flow, issue, changelog` is a required check, remove it from the ruleset: a review starts that workflow without
+  its `pr` job, and the PR could wait for the check forever.
+
 ## 1.2.1 — 2026-12-29
 
 From 1.2.0: one sync, from a clean clone of the harness at `v1.2.1` (`<clone>/scripts/harness-sync.sh --target .
