@@ -42,7 +42,7 @@ ISA catalogue, objectives and assessment levels (AL2 = plausibility check, AL3 =
 - For data protection: data processing agreement (or link), the processor's records of processing.
 
 ## Response format
-`**Compliance review TISAX (<model>): COMPLIANT | GAPS | OUT OF SCOPE** — head <sha>`
+`**Compliance review TISAX (<model>): COMPLIANT | GAPS | OUT OF SCOPE** — head <full sha>`
 
 Numbered findings: **High / Medium / Low**, `file:line`, requirement + source (ISA catalogue, objective, AL), risk,
 proposed fix. Then a **Verified** list, then **To be confirmed by the CISO / TISAX owner**. Give each finding what the

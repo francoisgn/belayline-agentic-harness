@@ -43,7 +43,7 @@ Annex A controls, **technological** theme unless stated (titles and numbers to v
 - Logging and log retention policy; change management procedure.
 
 ## Response format
-`**Compliance review ISO/IEC 27001 (<model>): COMPLIANT | GAPS | OUT OF SCOPE** — head <sha>`
+`**Compliance review ISO/IEC 27001 (<model>): COMPLIANT | GAPS | OUT OF SCOPE** — head <full sha>`
 
 Numbered findings: **High / Medium / Low**, `file:line`, requirement + source (Annex A theme, control to verify), risk,
 proposed fix. Then a **Verified** list, then **To be confirmed by the CISO / ISMS owner**. Give each finding what the

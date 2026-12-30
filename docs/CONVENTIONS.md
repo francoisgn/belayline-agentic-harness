@@ -68,7 +68,9 @@ Detail and promotions: [BRANCHING-RELEASE](BRANCHING-RELEASE.md).
   successful, so a label would clear a red scan. Suspect approvals only once the required contexts are all
   present.
 - **Merge procedure** (whoever merges): run the gate, `python3 .harness/scripts/merge-gate.py <pr>` (read-only; `ok`
-  / `missing` per line: draft, mergeable, CI green on the head, adversarial APPROVED naming the head (only a verdict
+  / `missing` per line: draft, mergeable, CI green on the head, adversarial APPROVED naming the head (write the full
+  sha; a short one counts only when GitHub resolves it to that commit alone; an APPROVED whose review was dismissed does not count;
+  only a verdict
   or a report whose author has `merge_gate.verdict_permission`, default write, counts), open threads,
   `Open questions` of the report, `merge_gate` labels, body lines; with batches on, a slice needs no adversarial
   verdict and a batch PR no open slice, §Batches). CI green judges the latest run of each check (app and job name, #249): **give
@@ -83,7 +85,7 @@ Detail and promotions: [BRANCHING-RELEASE](BRANCHING-RELEASE.md).
   method from `merge_gate.merge_method`, the project's: merge, squash or rebase; unset, `MERGE_METHOD` to replace).
   Known limit of that fallback: a thread still counts as answered after the reviewer writes again ("still broken"), when
   the author opened it, or when "security" appears only in a reply. **Operator override** (#233): the operator may always merge past the gate, and the
-  override is always annotated: a PR comment whose first line is `/merge-override <sha> <reason>` (reason
+  override is always annotated: a PR comment whose first line is `/merge-override <full sha> <reason>` (reason
   mandatory; `merge_gate.override_permission`, default admin) turns the gate's answer into "may merge" for that head,
   the missing lines staying on record; the sha is required (the gate prints it), so an override never moves to another
   head. With the `gate` job of `harness-pr.yml`
@@ -91,11 +93,16 @@ Detail and promotions: [BRANCHING-RELEASE](BRANCHING-RELEASE.md).
   when CI finishes). The status is
   scoped to PRs into the integration branch, `hotfix/*` PRs and batch slices: on any other PR (a promotion) only a
   green one is published, never a red one (#299). It can be a
-  required check of the integration branch: pin its source to GitHub Actions, since anyone with write access can post a
-  status (`repo-settings.py` pins it when `.github/repo-settings.json` lists the check, [ADOPTION](ADOPTION.md)
-  §Repository settings "as code"). A merge made without the gate and without an override gets a comment asking the operator for the reason, and
+  required check of the integration branch: pin its source to GitHub Actions (`repo-settings.py` pins it when
+  `.github/repo-settings.json` lists the check, [ADOPTION](ADOPTION.md) §Repository settings "as code"). The pin refuses
+  a status posted with a person's token or by another app, not one posted by a workflow of the repository: anyone with
+  write access can add, on a branch, a workflow that posts `merge-gate: success`, and `pull_request_target` would not
+  prevent it. Hence the gate is run again before merging (it reads verdicts and CI, not that status); only an identity
+  outside the repository's workflows, such as a GitHub App, would close this. A merge made without the gate and without an override gets a comment asking the operator for the reason, and
   the dashboard counts both. That record has no scope: a promotion
-  merged without a green gate gets the comment too, although no red status preceded it. A resolved review thread fires no event: run the gate before merging anyway.
+  merged without a green gate gets the comment too, although no red status preceded it. A verdict posted as a review re-runs it too
+  (not on a fork's PR: its token is read-only). A resolved review thread fires no event: run the gate before merging
+  anyway.
   **Human-docs-only PR** (#234): the label `review: bypass` replaces the adversarial verdict when there is no verdict
   and every changed file, and the former name of a renamed one, is a human doc (`merge_gate.no_review_paths`:
   `README.md`, `docs/*.md`, images under `docs/`) and none an agent or CI instruction (`review_required_paths`:

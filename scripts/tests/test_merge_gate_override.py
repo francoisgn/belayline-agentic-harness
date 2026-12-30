@@ -293,7 +293,7 @@ class OverrideTests(unittest.TestCase):
         # no time-based guess: a status can be posted on a sha before it is pushed, a branch can go back to an old head
         code, out = gate(self.blocked(override("/merge-override ship it")))
         self.assertEqual(code, mg.EXIT_NOT_READY, out)
-        self.assertIn(f"/merge-override {HEAD[:7]} <reason>", out)
+        self.assertIn(f"/merge-override {HEAD} <reason>", out)
 
     def test_a_sha_alone_is_not_a_reason(self):
         code, out = gate(self.blocked(override(f"/merge-override {HEAD[:7]}")))

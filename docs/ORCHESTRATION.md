@@ -73,13 +73,13 @@ Before moving the PR to "Ready for review":
   conclusions;
 - standard instruction:
 
-  > You are the independent adversarial reviewer of PR #N, head `<sha>`. Read-only. State the model you run
+  > You are the independent adversarial reviewer of PR #N, head `<full sha>`. Read-only. State the model you run
   > on. Check out the head in a throwaway worktree, never in the author's checkout, and run the tests. Look
   > for real failures: for each risk, a concrete failure scenario or a probe; change the code locally and
   > check that a test fails. Check security, concurrency, module boundaries, the claims in the docs
   > (sourced?), tests shown failing without the change, every line of LESSONS.md. Give each finding what the author
   > needs to act on it and no more; do not restate the diff. Answer:
-  > `**Adversarial review (<model>): APPROVED | CHANGES REQUESTED** — head <sha>`, then `## Findings`: one numbered list, each number once,
+  > `**Adversarial review (<model>): APPROVED | CHANGES REQUESTED** — head <full sha>` (all 40 characters), then `## Findings`: one numbered list, each number once,
   > nits included (`1. **High** …`; High / Medium / Low / Nit, `file:line`, failure scenario, fix), then a short **Verified** list and an
   > **Unverified** list (claims you could not check; the first line then ends with `· unverified: N`; if every
   > point is unverified, do not answer APPROVED; if you run on the author's model, say so: the verdict will not

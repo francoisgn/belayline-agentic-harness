@@ -46,7 +46,7 @@ Identifier: the one given on the first line of the prompt (`<project>.<orchestra
   logs.
 
 ## Response format
-`**Compliance review GDPR (<model>): COMPLIANT | GAPS | OUT OF SCOPE** — head <sha>`
+`**Compliance review GDPR (<model>): COMPLIANT | GAPS | OUT OF SCOPE** — head <full sha>`
 
 Numbered findings: **High / Medium / Low**, `file:line`, requirement + source (article), risk, proposed fix. Then a
 **Verified** list, then **To be confirmed by the DPO**. Give each finding what the author needs to act on it and no

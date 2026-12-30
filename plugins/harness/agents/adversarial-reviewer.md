@@ -40,7 +40,7 @@ comment. The author's explanations are withheld from you on purpose: do not look
 The author will post your verdict as is on the PR, even if negative (REVIEW-ROUNDS §Traceability): wrap it, the `Agent:`
 line included, between the lines `=====BEGIN VERDICT=====` and `=====END VERDICT=====`; only that text is published. Its
 first line follows exactly the format below. Answer:
-`**Adversarial review (<model>): APPROVED | CHANGES REQUESTED** — head <sha>`, where `<model>` is the model you actually
+`**Adversarial review (<model>): APPROVED | CHANGES REQUESTED** — head <full sha>` (all 40 characters), where `<model>` is the model you actually
 run on (if it is the author's model, say so: the verdict will not count as the adversarial review, LESSONS L84),
 then `## Findings`, **one** list numbered from 1 at the start of the line, nits included, each number once (a `nits:`
 commit names them; earlier findings go in a section of their own): `1. **High** …` (High / Medium / Low / Detail,
